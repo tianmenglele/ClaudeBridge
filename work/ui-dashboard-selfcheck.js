@@ -356,6 +356,17 @@ check(
     !/\bscheduleSchemeAClaudeMdSync\b/.test(serverJs) &&
     !/\bschemeAEnsure\b/.test(serverJs)
 );
+const mcpServerJs = fs.readFileSync(path.join(root, 'mcp-server/server.js'), 'utf8');
+check(
+  'mcpHttpNoKeepAliveRace',
+  /server\.keepAliveTimeout\s*=\s*120000/.test(mcpServerJs) &&
+    /server\.headersTimeout\s*=\s*125000/.test(mcpServerJs) &&
+    /server\.requestTimeout\s*=\s*0/.test(mcpServerJs) &&
+    /Buffer\.concat\(chunks\)\.toString\(['"]utf8['"]\)/.test(mcpServerJs) &&
+    /Connection:\s*['"]close['"]/.test(mcpServerJs) &&
+    /TCPKeepAlive=yes/.test(bridge) &&
+    /ServerAliveInterval=15/.test(bridge)
+);
 const claudeUsageJs = fs.readFileSync(path.join(root, 'server/claude-usage.js'), 'utf8');
 check(
   'claudeUsageModuleCache',

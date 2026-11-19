@@ -2705,10 +2705,11 @@ if (process.argv.includes('--stdio')) {
     }
 
     if ((urlObj.pathname === '/mcp' || urlObj.pathname === '/messages') && req.method === 'POST') {
-      let body = '';
-      req.on('data', (chunk) => { body += chunk.toString(); });
+      const chunks = [];
+      req.on('data', (chunk) => { chunks.push(chunk); });
       req.on('end', async () => {
         try {
+          const body = Buffer.concat(chunks).toString('utf8');
           const payload = JSON.parse(body);
           const clientId = urlObj.searchParams.get('clientId');
           const sseEntry = clientId ? sseClients.get(clientId) : null;
@@ -2723,19 +2724,19 @@ if (process.argv.includes('--stdio')) {
           }
           if (sseEntry && sseEntry.res && resp) {
             sseEntry.res.write(`event: message\ndata: ${JSON.stringify(resp)}\n\n`);
-            res.writeHead(202);
+            res.writeHead(202, { Connection: 'close' });
             res.end('Accepted');
             return;
           }
           if (!resp) {
-            res.writeHead(202);
+            res.writeHead(202, { Connection: 'close' });
             res.end();
             return;
           }
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' });
           res.end(JSON.stringify(resp));
         } catch (err) {
-          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.writeHead(400, { 'Content-Type': 'application/json', Connection: 'close' });
           res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: err.message } }));
         }
       });
@@ -2745,6 +2746,10 @@ if (process.argv.includes('--stdio')) {
     res.writeHead(404);
     res.end('Not Found');
   });
+
+  server.keepAliveTimeout = 120000;
+  server.headersTimeout = 125000;
+  server.requestTimeout = 0;
 
   server.listen(PORT, BIND_HOST, () => {
     console.log(`[mac-industrial-mcp] Listening on http://${BIND_HOST}:${PORT}/mcp (3D Viewer: http://127.0.0.1:${PORT}/viewer)`);

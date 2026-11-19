@@ -417,8 +417,9 @@ async function spawnReverseTunnelChild({ conn, remotePort, localPort, logName, l
     '-N',
     '-R', forward,
     '-o', 'ExitOnForwardFailure=yes',
-    '-o', 'ServerAliveInterval=30',
-    '-o', 'ServerAliveCountMax=3',
+    '-o', 'TCPKeepAlive=yes',
+    '-o', 'ServerAliveInterval=15',
+    '-o', 'ServerAliveCountMax=4',
     '-p', String(port),
     `${user}@${host}`,
   ];

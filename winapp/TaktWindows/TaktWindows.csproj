@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>ClaudeBridge</AssemblyName>
+    <RootNamespace>TaktWindows</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\claudebridge.ico</ApplicationIcon>
+    <PlatformTarget>x64</PlatformTarget>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <!-- WinForms needs Desktop runtime; ship self-contained so double-click works without extra install. -->
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <Version>1.0.0</Version>
+    <InformationalVersion>1.0.0+webview2</InformationalVersion>
+    <Product>云桥台 · ClaudeBridge</Product>
+    <Company>ClaudeBridge</Company>
+    <Authors>ClaudeBridge contributors</Authors>
+    <Description>ClaudeBridge local-first Windows workbench shell for VPS Claude Code and CloudCLI.</Description>
+    <Copyright>Copyright (c) ClaudeBridge contributors</Copyright>
+    <NeutralLanguage>zh-CN</NeutralLanguage>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\claudebridge.ico" LogicalName="ClaudeBridge.app.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+    <PackageReference Include="System.Text.Encoding.CodePages" Version="8.0.0" />
+  </ItemGroup>
+  <!-- WinForms shell only needs WinForms WebView2; drop Wpf ref before RAR to avoid MSB3277. -->
+  <Target Name="RemoveWebView2WpfRef" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="$([System.String]::Copy('%(Identity)').Contains('Microsoft.Web.WebView2.Wpf'))" />
+    </ItemGroup>
+  </Target>
+</Project>

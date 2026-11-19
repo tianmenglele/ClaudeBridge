@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>远程维护 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;/*#0a0c10*/--card:#10141e;--elev:#151b28;--fg:#eef2f7;--muted:#8c98ad;--hint:#5e697d;
+  --line:rgba(255,255,255,.07);--acc:#5b9dff;--ok:#6bcf8e;--warn:#f0c14d;--bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+
+main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+
+.page-hd{
+  background:linear-gradient(170deg,#151d2e 0%,var(--card) 100%);
+  border:1px solid rgba(91,157,255,.22);border-radius:11px;padding:14px 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.page-hd h1{margin:0 0 3px;font-size:17px;font-weight:750}
+.page-hd p{margin:0;color:var(--muted);font-size:12px}
+.conn-chip{
+  display:inline-flex;align-items:center;padding:5px 11px;border-radius:999px;font-size:11.5px;font-weight:650;
+  border:1px solid rgba(255,255,255,.1);background:#0c1018;color:var(--muted);
+}
+.conn-chip.ok{color:var(--ok);border-color:rgba(107,207,142,.4);background:rgba(107,207,142,.08)}
+.conn-chip.warn{color:var(--warn);border-color:rgba(240,193,77,.4);background:rgba(240,193,77,.08)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1.15fr;gap:12px;align-items:start}
+.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+@media (max-width:960px){.grid-2,.grid-3{grid-template-columns:1fr}}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.panel h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.risk-banner{margin:0;padding:7px 10px;border-radius:7px;border:1px solid rgba(240,80,60,.36);background:rgba(80,24,20,.32);color:#ffd2ca;font-size:11.5px;line-height:1.45}
+.tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag.A{color:#9ec7ff;border-color:rgba(91,157,255,.38);background:rgba(91,157,255,.1)}
+.tag.B{color:var(--warn);border-color:rgba(240,193,77,.4);background:rgba(240,193,77,.09)}
+.tag.C{color:var(--bad);border-color:rgba(255,142,142,.42);background:rgba(255,142,142,.09)}
+
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ip-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:600px){.ip-fields{grid-template-columns:1fr}}
+.field-lbl{display:grid;gap:4px;font-size:11.5px;color:var(--muted)}
+input[type=text],input[type=number]{
+  background:#090d14;border:1px solid rgba(255,255,255,.09);border-radius:7px;
+  color:var(--fg);padding:6px 9px;width:100%;font-size:12.5px;
+}
+input[type=text]:focus,input[type=number]:focus{outline:none;border-color:var(--acc)}
+label.check{display:flex;gap:6px;align-items:center;font-size:12px;color:var(--muted);cursor:pointer}
+.mini-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+button{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:7px;padding:6px 11px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+}
+button:hover:not(:disabled){background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button.primary{background:#254680;border-color:#487ad0;color:#f3f7ff}
+button.primary:hover:not(:disabled){background:#2d5396}
+button.danger{background:#2e161a;border-color:#74333d;color:#ffd0d0}
+button.danger:hover:not(:disabled){background:#3d1d22}
+button:disabled{opacity:.46;cursor:not-allowed}
+
+.mono{
+  font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-all;
+  background:#090d14;border:1px solid var(--line);border-radius:8px;padding:9px 10px;
+  max-height:175px;overflow:auto;color:#c9d6e8;margin:0;flex:1;
+}
+.muted{color:var(--muted);font-size:11.5px;margin:0}
+
+details.fold-panel > summary{cursor:pointer;list-style:none;font-size:13px;font-weight:700;color:#8eb6ff;user-select:none}
+details.fold-panel > summary::-webkit-details-marker{display:none}
+details.fold-panel > summary::after{content:"（点击展开）";font-weight:400;font-size:11.5px;color:var(--hint);margin-left:6px}
+details.fold-panel[open] > summary::after{content:"（点击收起）"}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.card{border:1px solid var(--line);border-radius:8px;padding:10px;background:#0d111a;display:grid;gap:5px}
+.card b{font-size:13px}.card p{margin:0;color:var(--muted);font-size:11.5px}
+
+dialog{border:1px solid #5a3040;border-radius:10px;background:#140e16;color:var(--fg);padding:0;max-width:500px;width:calc(100% - 24px)}
+dialog::backdrop{background:rgba(0,0,0,.6)}
+dialog .hd{padding:11px 14px;border-bottom:1px solid var(--line);font-weight:700}
+dialog .bd{padding:12px 14px;font-size:12.5px;line-height:1.5}
+dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-shell.js"></script>
+<script src="/takt-i18n.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a class="on" href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <section class="page-hd">
+      <div>
+        <h1>远程维护与高风险预演</h1>
+        <p>管理远程桌面转发、出入口 IP 核对与高风险桥接预演；高风险操作均需确认且绝不静默改防火墙。</p>
+      </div>
+      <div class="conn-chip" id="connHint">正在读取连接状态…</div>
+    </section>
+
+    <div class="grid-2">
+      <section class="panel">
+        <h2>远程桌面 (RDP) 隧道转发</h2>
+        <p class="muted" id="launchHint">通过 SSH 回环转发 127.0.0.1:13389 后在本机启动 mstsc 连接 VPS 桌面（不与 SSH/工作台入口重复）。</p>
+        <div class="row">
+          <button type="button" class="primary" id="btnRdpFwd">复制 RDP 转发命令</button>
+          <button type="button" id="btnRdpOpen">启动 mstsc · 127.0.0.1:13389</button>
+        </div>
+        <pre class="mono" id="launchOut">（尚无）</pre>
+      </section>
+
+      <section class="panel">
+        <h2>出入口 IP 核对 <span class="tag C">C 高风险</span></h2>
+        <p class="risk-banner">修改路由或锁定出口可能导致断网或失联。本页默认只核对地址并写状态，不静默修改 nftables。</p>
+        <div class="ip-fields">
+          <label class="field-lbl">入口 IP<input id="ingressIp" type="text" placeholder="服务器绑定 IPv4"></label>
+          <label class="field-lbl">出口 IP<input id="egressIp" type="text" placeholder="期望出站源地址"></label>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" id="lockEgress"> 尝试固定出口（仅核对状态）</label>
+          <label class="check"><input type="checkbox" id="ipRiskAck"> 我已了解断网风险并备好云控制台救援</label>
+        </div>
+        <div class="row">
+          <button type="button" id="btnIpPreview">预演</button>
+          <button type="button" class="danger" id="btnIpApply" disabled>应用核对</button>
+        </div>
+        <pre class="mono" id="ipOut">（尚未预演）</pre>
+      </section>
+    </div>
+
+    <div class="grid-3">
+      <section class="panel">
+        <h2>CloudCLI 公网风险预演 <span class="tag C">C 极高风险</span></h2>
+        <p class="risk-banner">公网直接暴露网页控制台等同暴露账号与代码权限。云桥台拒绝自动执行开放，仅展示安全警示。</p>
+        <div><button type="button" class="danger" id="btnCloudPublic">查看风险预演</button></div>
+        <pre class="mono" id="cloudPubOut">（未查看）</pre>
+      </section>
+
+      <section class="panel">
+        <h2>本机远程控制说明 <span class="tag C">C 极高风险</span></h2>
+        <p class="muted">生成远端 AI 访问本机受限目录的手动配置指引，不静默请求管理员或安装系统服务。</p>
+        <label class="check"><input type="checkbox" id="hostRiskAck"> 我理解并确认相关权限风险</label>
+        <div class="row">
+          <label class="field-lbl" style="flex:1">SSH 别名<input id="hostAlias" type="text" value="win" maxlength="32"></label>
+          <button type="button" class="danger" id="btnHostPlan" disabled style="align-self:end">生成启用说明</button>
+        </div>
+        <pre class="mono" id="hostOut">（未生成）</pre>
+      </section>
+
+      <section class="panel">
+        <h2>Codex ↔ Claude 桥接 <span class="tag B">B 第三方</span></h2>
+        <p class="muted">本机 Codex 经 SSH 桥接调用远端已登录 Claude CLI 的接入参数模板（非官方方案）。</p>
+        <label class="check"><input type="checkbox" id="bridgeRiskAck"> 我接受第三方桥接方案说明</label>
+        <div class="mini-fields">
+          <label class="field-lbl">默认模型<input id="bridgeModel" type="text" value="sonnet"></label>
+          <label class="field-lbl">本机端口<input id="bridgePort" type="number" value="18797" min="1024" max="65535"></label>
+        </div>
+        <div><button type="button" id="btnBridge" disabled>生成接入说明</button></div>
+        <pre class="mono" id="bridgeOut">（未生成）</pre>
+      </section>
+    </div>
+
+    <details class="panel fold-panel">
+      <summary>Safe Code 能力对齐清单（按需展开）</summary>
+      <div class="grid" id="featGrid" style="margin-top:8px"></div>
+    </details>
+  </div>
+</main>
+
+<dialog id="riskDlg">
+  <div class="hd" id="riskTitle">风险确认</div>
+  <div class="bd" id="riskBody"></div>
+  <div class="ft">
+    <button type="button" id="riskCancel">取消</button>
+    <button type="button" class="danger" id="riskOk">仍然继续</button>
+  </div>
+</dialog>
+
+<script>
+const $=id=>document.getElementById(id);
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
+async function api(path,opts){
+  const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json','Origin':location.origin}},opts||{}));
+  const t=await r.text(); let j; try{j=JSON.parse(t)}catch{j={ok:false,error:t}}
+  if(!r.ok) throw new Error(j.error||t||('HTTP '+r.status));
+  return j;
+}
+function postShell(type,payload){
+  try{
+    if(window.chrome&&chrome.webview&&chrome.webview.postMessage){
+      chrome.webview.postMessage(JSON.stringify(Object.assign({type},payload||{})));
+      return true;
+    }
+  }catch(_){}
+  return false;
+}
+function confirmRisk(title,body){
+  return new Promise(resolve=>{
+    $('riskTitle').textContent=title;
+    $('riskBody').innerHTML=body;
+    const dlg=$('riskDlg');
+    const ok=$('riskOk'); const cancel=$('riskCancel');
+    function done(v){ dlg.close(); ok.onclick=null; cancel.onclick=null; resolve(v); }
+    ok.onclick=()=>done(true);
+    cancel.onclick=()=>done(false);
+    dlg.showModal();
+  });
+}
+async function refreshConn(){
+  try{
+    const j=await api('/api/wizard/state');
+    const w=j.wizard||{};
+    const c=w.connection;
+    const fp=w.fingerprint&&w.fingerprint.confirmed;
+    const chip=$('connHint');
+    if(c&&fp){
+      chip.textContent='已连接 '+c.user+'@'+c.host+':'+c.port+' · 指纹已确认';
+      chip.className='conn-chip ok';
+    }else if(c){
+      chip.textContent='已填连接但未确认指纹 · 请先核对指纹';
+      chip.className='conn-chip warn';
+    }else{
+      chip.textContent='尚未连接 · 请先完成配置向导';
+      chip.className='conn-chip warn';
+    }
+    const h=await api('/api/maintain/launch-hints');
+    if(h&&h.hints){
+      $('launchOut').textContent=[h.hints.rdpForward,'mstsc → '+h.hints.rdpTarget].filter(Boolean).join('\n');
+      window.__taktLaunch=h.hints;
+    }
+  }catch(e){
+    $('connHint').textContent='读取连接失败：'+(e&&e.message||e);
+  }
+}
+async function loadFeatures(){
+  const j=await api('/api/maintain/features');
+  const grid=$('featGrid');
+  if(!grid) return;
+  grid.innerHTML='';
+  (j.features||[]).forEach(f=>{
+    const el=document.createElement('article');
+    el.className='card';
+    el.innerHTML='<div><span class="tag '+esc(f.risk||'A')+'">风险 '+esc(f.risk||'?')+'</span>'+(f.highRisk?' <span class="tag C">高风险</span>':'')+'</div>'
+      +'<b>'+esc(f.title)+'</b><p>'+esc(f.blurb)+'</p>'
+      +'<span class="muted">'+(f.inPlan?'向导清单可选项':'本页 / 壳侧')+'</span>';
+    grid.appendChild(el);
+  });
+}
+$('btnRdpFwd').onclick=()=>{
+  const cmd=(window.__taktLaunch&&window.__taktLaunch.rdpForward)||'';
+  if(cmd){ navigator.clipboard.writeText(cmd); $('launchHint').textContent='已复制 RDP 转发命令，先开隧道再运行 mstsc'; }
+};
+$('btnRdpOpen').onclick=()=>{
+  postShell('takt-open-rdp',{host:'127.0.0.1',port:13389});
+  $('launchHint').textContent='已尝试拉起 mstsc 连接 127.0.0.1:13389（请确保已先开启 RDP 转发）';
+};
+$('ipRiskAck').onchange=()=>{ $('btnIpApply').disabled=!$('ipRiskAck').checked; };
+$('btnIpPreview').onclick=async()=>{
+  try{
+    const j=await api('/api/maintain/ip-policy/preview',{method:'POST',body:JSON.stringify({
+      ingress:$('ingressIp').value.trim(), egress:$('egressIp').value.trim(), lockEgress:$('lockEgress').checked
+    })});
+    $('ipOut').textContent=(j.note?j.note+'\n\n':'')+(j.preview||'');
+  }catch(e){ $('ipOut').textContent=e.message||e; }
+};
+$('btnIpApply').onclick=async()=>{
+  if(!$('ipRiskAck').checked) return;
+  const ok=await confirmRisk('确认应用出入口核对？','<p class="risk-banner">仍可能导致误判网络状态。云桥台不会静默改 nft，请确保入口/出口地址准确。</p>');
+  if(!ok) return;
+  try{
+    const j=await api('/api/maintain/ip-policy/apply',{method:'POST',body:JSON.stringify({
+      ingress:$('ingressIp').value.trim(), egress:$('egressIp').value.trim(), lockEgress:$('lockEgress').checked, riskAck:true
+    })});
+    $('ipOut').textContent=JSON.stringify(j,null,2);
+  }catch(e){ $('ipOut').textContent=e.message||e; }
+};
+$('btnCloudPublic').onclick=async()=>{
+  const ok=await confirmRisk('CloudCLI 公网开放','<p class="risk-banner">极高风险：云桥台<strong>不会替你执行</strong>开放，仅展示警告预演。</p>');
+  if(!ok) return;
+  const j=await api('/api/maintain/cloud-public/preview');
+  $('cloudPubOut').textContent=(j.note||'')+'\n\n'+(j.preview||'');
+};
+$('hostRiskAck').onchange=()=>{ $('btnHostPlan').disabled=!$('hostRiskAck').checked; };
+$('btnHostPlan').onclick=async()=>{
+  const ok=await confirmRisk('本机远程控制','<p class="risk-banner">将生成启用指引。启用后远端 AI 可能以当前 Windows 用户权限操作本机。</p>');
+  if(!ok) return;
+  const j=await api('/api/maintain/host-control/plan',{method:'POST',body:JSON.stringify({alias:$('hostAlias').value.trim()||'win',riskAck:true})});
+  $('hostOut').textContent=j.plan||j.error||'';
+};
+$('bridgeRiskAck').onchange=()=>{ $('btnBridge').disabled=!$('bridgeRiskAck').checked; };
+$('btnBridge').onclick=async()=>{
+  const j=await api('/api/maintain/codex-bridge/plan',{method:'POST',body:JSON.stringify({
+    model:$('bridgeModel').value.trim()||'sonnet', port:Number($('bridgePort').value)||18797, riskAck:true
+  })});
+  $('bridgeOut').textContent=j.plan||j.error||'';
+};
+loadFeatures().then(refreshConn).catch(e=>{ $('connHint').textContent=e.message||e; });
+</script>
+</body></html>

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="cbBg" x1="13" y1="13" x2="243" y2="243" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#161F31"/>
+      <stop offset="100%" stop-color="#090C13"/>
+    </linearGradient>
+    <radialGradient id="cbGlow" cx="50%" cy="48%" r="42%">
+      <stop offset="0%" stop-color="#5B9DFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#5B9DFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="cbRim" x1="13" y1="13" x2="13" y2="243" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#84BCFF" stop-opacity="0.82"/>
+      <stop offset="100%" stop-color="#3476DC" stop-opacity="0.42"/>
+    </linearGradient>
+    <linearGradient id="cbArch" x1="52" y1="76" x2="204" y2="178" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A2CEFF"/>
+      <stop offset="100%" stop-color="#3A7CE2"/>
+    </linearGradient>
+  </defs>
+  <rect x="13" y="13" width="230" height="230" rx="52" fill="url(#cbBg)"/>
+  <circle cx="128" cy="124" r="104" fill="url(#cbGlow)"/>
+  <rect x="15" y="15" width="226" height="226" rx="50" stroke="url(#cbRim)" stroke-width="4.5"/>
+  <path d="M52 168 C52 96 204 96 204 168" stroke="url(#cbArch)" stroke-width="28" stroke-linecap="round" fill="none"/>
+  <rect x="56" y="162" width="144" height="18" rx="9" fill="url(#cbArch)"/>
+  <circle cx="58" cy="170" r="18" fill="#8CC4FF"/>
+  <circle cx="198" cy="170" r="18" fill="#8CC4FF"/>
+  <circle cx="186" cy="58" r="26" fill="#0D121D"/>
+  <circle cx="186" cy="58" r="18.5" fill="#6BCF8E"/>
+</svg>

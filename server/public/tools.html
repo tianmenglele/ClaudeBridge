@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>能力与工具 · TAKT</title>
+<style>
+:root{
+  --bg:#0a0c10;--card:#11151f;--fg:#eef1f6;--title:#f2f5fa;--body:#b7c3d4;--label:#8eb6ff;--muted:#8b95a7;--hint:#5c6678;--line:rgba(255,255,255,.07);
+  --acc:#5b9dff;--acc-soft:rgba(91,157,255,.1);--ok:#6bcf8e;--warn:#f0c14d;--bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
+.appnav{display:flex;gap:2px;align-items:center;padding:5px 10px;border-bottom:1px solid var(--line);background:rgba(10,12,16,.94);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 8px;border-radius:8px}
+.appnav a:hover{color:var(--fg);background:#1a2233}
+.appnav a.on{background:var(--acc-soft);color:var(--acc);font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.35)}
+.appnav .spacer{flex:1}
+main{flex:1;min-height:0;overflow:auto;padding:10px 10px 14px}
+.shell{max-width:960px;margin:0 auto;display:grid;gap:8px}
+.hero{background:linear-gradient(165deg,rgba(36,54,88,.65),var(--card));border:1px solid #385682;border-radius:8px;padding:10px 12px;box-shadow:none;font-weight:750;letter-spacing:.04em;color:var(--acc)}
+h1{margin:2px 0;font-size:17px;color:var(--fg);font-weight:750}
+.lead{margin:0;color:var(--muted);font-size:12.5px;max-width:72ch;font-weight:400}
+.panel h2{color:var(--label)}
+.cap b{color:var(--fg)}.cap p{color:var(--muted)}.cap .meta{color:var(--hint)}
+.note{color:var(--hint)}
+.route-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.route-bar button{appearance:none;border:1px solid var(--line);background:#12151c;color:var(--fg);border-radius:8px;padding:4px 8px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer}
+.route-bar button.on{background:var(--acc-soft);border-color:#5b9dff;color:var(--acc)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.panel h2{margin:0 0 6px;font-size:13.5px}
+.panel a{color:var(--acc);text-decoration:none;font-weight:650}
+.panel a:hover{text-decoration:underline}
+details.panel>summary{cursor:pointer;list-style:none;font-size:13.5px;margin:0 0 6px}
+details.panel>summary::-webkit-details-marker{display:none}
+details.panel[open]>summary{margin-bottom:8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}
+.cap{border:1px solid var(--line);border-radius:6px;padding:9px 10px;background:#121826;display:grid;gap:3px}
+.cap.local{border-left:3px solid #5b9dff}
+.cap.remote{border-left:3px solid #5dce8f}
+.cap.both{border-left:3px solid #f0c14d}
+.cap b{font-size:14px}
+.cap p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.45}
+.cap .meta{font-size:11px;color:#7a8799}
+.cap a{color:var(--acc);font-weight:650;text-decoration:none;font-size:12.5px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;background:#0e1420;border:1px solid var(--line);border-radius:7px;padding:10px;margin-top:8px}
+.note{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.err{color:var(--bad)}.ok{color:var(--ok)}
+button.copy,button.primary{appearance:none;border:1px solid var(--line);background:#1c2433;color:var(--fg);border-radius:7px;padding:8px 12px;font:650 13px "Microsoft YaHei UI",system-ui;cursor:pointer;margin-top:8px;margin-right:8px}
+button.primary{background:linear-gradient(180deg,#7eb6ff,#3d7fe0);border-color:#9ec7ff;color:#071018;font-weight:780}
+.tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted);margin-right:4px}
+.tag.local{color:#9ec7ff;border-color:#3a5f9a}.tag.remote{color:#8fd99f;border-color:#2f5a40}
+.tag.upd{color:#f0c14d;border-color:#8a6a20}.tag.ok{color:#8fd99f;border-color:#2f5a40}.tag.err{color:#ff8e8e;border-color:#7a3030}
+ul.bounds{margin:0;padding-left:1.2em;color:var(--muted)}
+.up-row{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}
+.up-row:last-child{border-bottom:0}
+.up-row b{font-size:13.5px}.up-row p{margin:2px 0 0;color:var(--muted);font-size:12px}
+.up-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.up-meta{font-size:11px;color:var(--hint);margin-top:4px}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-shell.js"></script>
+<script src="/takt-i18n.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <section class="hero">
+      <div class="kicker">软件内功能 · 按路线</div>
+      <h1>本窗口内能力一览</h1>
+      <p class="lead">按「本机 / 虚拟机 / 云服务器」显示可用项；点卡片在本窗口打开。第三方 CloudCLI（AGPL）默认折叠，不必装。</p>
+      <div class="route-bar" id="routeBar">
+        <button type="button" data-route="local">本机</button>
+        <button type="button" data-route="vm">虚拟机</button>
+        <button type="button" data-route="vps" class="on">云服务器</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>本机侧 <span class="tag local">Windows</span></h2>
+      <div class="grid" id="localCaps"></div>
+    </section>
+    <section class="panel" id="remotePanel">
+      <h2>远程侧 <span class="tag remote">VM / VPS</span></h2>
+      <div class="grid" id="remoteCaps"></div>
+    </section>
+
+    <details class="panel" id="cloudcli-local" style="display:none">
+      <summary><b>可选 · CloudCLI 本机</b>（第三方 AGPL，默认不必装）</summary>
+      <p class="note">需要本机已装 Node.js 22+。安装即表示你接受 <a href="https://github.com/siteboon/claudecodeui" target="_blank" rel="noopener">claudecodeui / CloudCLI</a> 的 AGPL-3.0。</p>
+      <div class="mono" id="localCloudCliBox">选择「本机」路线后显示命令</div>
+      <button type="button" class="copy" id="btnCopyLocalCli">复制安装命令</button>
+    </details>
+
+    <details class="panel" id="cloudcli-remote">
+      <summary><b>可选 · CloudCLI 远程 + 隧道</b>（第三方 AGPL）</summary>
+      <p class="note">可在向导清单勾选「安装远程 CloudCLI」。装好后：远端启动 → 本机开隧道 → 浏览器打开。</p>
+      <div class="mono" id="remoteCloudCliBox">加载中…</div>
+      <button type="button" class="copy" id="btnCopyTunnel">复制隧道命令</button>
+    </details>
+
+    <section class="panel">
+      <h2>版本与上游规则同步</h2>
+      <p class="note">远端工具升级与 GitHub 上游参考项目更新已迁至独立专页：<a href="/updates.html">前往「组件更新」→</a></p>
+    </section>
+
+    <section class="panel">
+      <h2>边界</h2>
+      <ul class="bounds" id="notes"></ul>
+    </section>
+  </div>
+</main>
+<script>
+var route='vps';
+var caps=null;
+var hints=null;
+var upstream=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
+async function api(url,opt){
+  const r=await fetch(url,Object.assign({headers:{Origin:location.origin,'Content-Type':'application/json'}},opt||{}));
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok||j.ok===false) throw new Error((j&&j.error)||('HTTP '+r.status));
+  return j;
+}
+function card(c){
+  return '<article class="cap '+esc(c.side)+'">'
+    +'<b>'+esc(c.title)+'</b>'
+    +'<p>'+esc(c.blurb)+'</p>'
+    +'<div class="meta">来源：'+esc(c.source)+(c.license?(' · 许可 '+esc(c.license)):'')+'</div>'
+    +(c.href?('<a href="'+esc(c.href)+'">打开 →</a>'):'')
+    +'</article>';
+}
+function render(){
+  if(!caps) return;
+  document.querySelectorAll('#routeBar button').forEach(function(b){
+    b.classList.toggle('on', b.getAttribute('data-route')===route);
+  });
+  $('localCaps').innerHTML=(caps.local||[]).map(card).join('')||'<p class="note">此路线无额外本机项</p>';
+  $('remoteCaps').innerHTML=(caps.remote||[]).map(card).join('')||'<p class="note">本机路线不显示远程部署项</p>';
+  $('remotePanel').style.display = route==='local' ? 'none' : '';
+  $('cloudcli-local').style.display = route==='local' ? '' : 'none';
+  $('cloudcli-remote').style.display = route==='local' ? 'none' : '';
+  $('notes').innerHTML=(caps.notes||[]).map(function(n){return '<li>'+esc(n)+'</li>';}).join('');
+  if(route==='local'){
+    $('localCloudCliBox').textContent=[
+      '# 需要 Node.js 22+',
+      'npm install -g @cloudcli-ai/cloudcli',
+      'cloudcli',
+      '# 或一次性：',
+      'npx @cloudcli-ai/cloudcli',
+      '',
+      '然后打开 http://127.0.0.1:3001/',
+      '许可：AGPL-3.0  https://github.com/siteboon/claudecodeui'
+    ].join('\n');
+  }
+  var h=hints||{};
+  $('remoteCloudCliBox').textContent=[
+    '1) 向导清单勾选并执行「安装远程 CloudCLI」',
+    '2) 远端：'+(h.cloudcliStartRemote||'takt-cloudcli-start'),
+    '3) 本机隧道：',
+    h.cloudcliForward||'ssh -N -L 127.0.0.1:3001:127.0.0.1:3001 USER@HOST',
+    '4) 浏览器：'+(h.cloudcliUrl||'http://127.0.0.1:3001/'),
+    '',
+    '许可：AGPL-3.0（第三方）；不开放 3001 到公网'
+  ].join('\n');
+}
+async function load(userPicked){
+  const targetRoute=route;
+  document.querySelectorAll('#routeBar button').forEach(function(b){
+    b.classList.toggle('on', b.getAttribute('data-route')===targetRoute);
+  });
+  try{
+    const j=await api('/api/capabilities?route='+encodeURIComponent(targetRoute));
+    if(route!==targetRoute) return;
+    caps=j.capabilities;
+    hints=(j.hints&&j.hints.ssh)||null;
+    if(!userPicked && j.wizardRoute) route=j.wizardRoute;
+    render();
+  }catch(e){
+    $('localCaps').innerHTML='<p class="err">加载失败：'+esc(e.message||e)+'</p>';
+  }
+}
+document.querySelectorAll('#routeBar button').forEach(function(b){
+  b.onclick=function(){ route=b.getAttribute('data-route'); load(true); };
+});
+$('btnCopyLocalCli').onclick=async function(){
+  try{ await navigator.clipboard.writeText($('localCloudCliBox').textContent); this.textContent='已复制'; }
+  catch(_e){ this.textContent='复制失败'; }
+};
+$('btnCopyTunnel').onclick=async function(){
+  try{ await navigator.clipboard.writeText($('remoteCloudCliBox').textContent); this.textContent='已复制'; }
+  catch(_e){ this.textContent='复制失败'; }
+};
+(async function(){
+  try{
+    const p=await api('/api/platform');
+    if(p.wizard&&p.wizard.route) route=p.wizard.route;
+  }catch(_e){}
+  load();
+})();
+</script>
+</body></html>

@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>系统更多 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10; --card:#10141e; --fg:#eef2f7; --muted:#8c98ad; --hint:#5e697d; --line:rgba(255,255,255,.07);
+  --acc:#5b9dff; --acc-soft:rgba(91,157,255,.12); --warn:#f0c14d; --bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:var(--acc-soft);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+main{flex:1;min-height:0;overflow:auto;padding:16px 20px}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+.page-hd{background:linear-gradient(170deg,#151d2e 0%,var(--card) 100%);border:1px solid rgba(91,157,255,.22);border-radius:10px;padding:14px 16px}
+h1{margin:0 0 4px;font-size:17px;font-weight:750}
+.lead{margin:0;color:var(--muted);font-size:12px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+@media (max-width:860px){.grid2{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.panel h2{margin:0 0 10px;font-size:13.5px;font-weight:700;color:#8eb6ff}
+.list{display:grid;gap:8px}
+.item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#0d111a;
+}
+.item-body{min-width:0;flex:1}
+.item-title{font-weight:700;font-size:13px;margin:0 0 2px}
+.item-desc{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+button,a.btn{
+  appearance:none;border:1px solid var(--line);background:#171f2e;color:var(--fg);
+  border-radius:6px;padding:6px 12px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;
+}
+button.warn{background:#2c2214;border-color:#8a5822;color:#ffd7a8}
+button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
+.hint{font-size:11.5px;color:var(--hint);margin:0;line-height:1.5}
+.msg{display:none;margin-top:10px;padding:9px 11px;border-radius:6px;font-size:12px}
+.msg.on{display:block}
+.msg.ok{background:rgba(93,206,143,.1);border:1px solid #2a6b45;color:#8fd99f}
+.msg.err{background:rgba(255,142,142,.1);border:1px solid #7a3038;color:var(--bad)}
+.msg.info{background:var(--acc-soft);border:1px solid #3a5f9a;color:#b7d4ff}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-shell.js"></script>
+<script src="/takt-i18n.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a class="on" href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <section class="page-hd">
+      <h1>系统与向导工具</h1>
+      <p class="lead">配置向导入口、能力概览、运行日志与本机后台进程控制。</p>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <h2>向导与能力</h2>
+        <div class="list">
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">打开配置向导</p>
+              <p class="item-desc">检查或修改 SSH 连接、主机指纹、保活组件与安装计划。</p>
+            </div>
+            <a class="btn" href="/wizard.html">打开向导</a>
+          </div>
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">回到欢迎页</p>
+              <p class="item-desc">重新选择接入路线（云服务器 / 虚拟机 / 本机）。</p>
+            </div>
+            <a class="btn" href="/welcome.html">打开欢迎页</a>
+          </div>
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">按路线查看能力边界</p>
+              <p class="item-desc">浏览当前接入路线的可启用能力说明。</p>
+            </div>
+            <a class="btn" href="/tools.html">查看能力</a>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>本机服务与日志</h2>
+        <div class="list">
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">查看运行日志</p>
+              <p class="item-desc">弹出脱敏后的桌面与服务端运行日志（需在桌面壳内）。</p>
+            </div>
+            <button type="button" id="btnLogs">查看日志</button>
+          </div>
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">在默认浏览器调试本页</p>
+              <p class="item-desc">用系统默认浏览器独立打开当前管理地址。</p>
+            </div>
+            <button type="button" class="warn" id="btnOpenExternal">浏览器打开</button>
+          </div>
+          <div class="item">
+            <div class="item-body">
+              <p class="item-title">停止本机后台服务</p>
+              <p class="item-desc">停止本地服务与隧道（不影响你的 VPS 文件与设置）。</p>
+            </div>
+            <button type="button" class="danger" id="btnStopSvc">停止服务</button>
+          </div>
+        </div>
+        <div class="msg" id="svcMsg"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script>
+function setMsg(kind, text){
+  var el = document.getElementById('svcMsg');
+  el.className = 'msg on ' + (kind || 'info');
+  el.textContent = text || '';
+}
+function postHost(type, payload){
+  var msg = Object.assign({ type: type, source: 'takt-more' }, payload || {});
+  try {
+    if (window.chrome && chrome.webview && typeof chrome.webview.postMessage === 'function') {
+      chrome.webview.postMessage(JSON.stringify(msg));
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+document.getElementById('btnLogs').onclick = function(){
+  if (postHost('takt-show-logs')) setMsg('ok', '已请求桌面壳打开日志。');
+  else setMsg('err', '当前不在桌面壳内，无法打开日志弹窗。');
+};
+document.getElementById('btnStopSvc').onclick = function(){
+  if (postHost('takt-stop-service')) setMsg('info', '已请求桌面壳停止本机服务…');
+  else setMsg('err', '当前不在桌面壳内，无法执行停止。');
+};
+document.getElementById('btnOpenExternal').onclick = function(){
+  if (postHost('takt-open-external', { url: location.href })) setMsg('ok', '已在系统浏览器打开。');
+  else {
+    try { window.open(location.href, '_blank'); setMsg('ok', '已尝试在新窗口打开。'); }
+    catch (e) { setMsg('err', '无法打开外部浏览器。'); }
+  }
+};
+</script>
+</body></html>

@@ -1,0 +1,17 @@
+{
+  "nodes": [
+    {
+      "id": "node-1",
+      "name": "Home Server",
+      "badge": "HOME",
+      "sshHost": "home-server",
+      "remoteWorkDir": "/home/dev/work",
+      "localWorkDir": "%USERPROFILE%\\.takt-ai\\work",
+      "localWorkAlias": "work",
+      "syncthingFolderId": "takt-work",
+      "syncthingDeviceId": "",
+      "enabled": false,
+      "_comment": "enabled false by default; use VPS wizard before enabling. Expand USERPROFILE yourself or set absolute path."
+    }
+  ]
+}

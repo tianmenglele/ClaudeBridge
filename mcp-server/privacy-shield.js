@@ -1,0 +1,752 @@
+'use strict';
+/**
+ * Privacy shield for takt-local MCP: virtual paths, output sanitization,
+ * safe tool whitelist, chats helpers, ripgrep search, sanitized spawn env.
+ */
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { spawn } = require('node:child_process');
+
+const SAFE_LOCAL_CODE_TOOLS = [
+  'local_workspace_info',
+  'local_list_dir',
+  'local_search_files',
+  'local_read_file',
+  'local_edit_file',
+  'local_write_file',
+];
+const SAFE_LOCAL_CHAT_TOOLS = [
+  'local_chats_list',
+  'local_chats_read',
+  'local_chats_search',
+];
+const SAFE_META_TOOLS = ['local_tools_list', 'local_custom_tool_run'];
+const SAFE_ENGINE_PREFIXES = ['godot_', 'blender_', 'custom_tool_'];
+
+const BLOCKED_TOOL_NAMES = new Set([
+  'mac_host_exec',
+  'capture_screen',
+  'local_browser_open',
+  'local_browser_fetch',
+  'local_browser_dom',
+  'browser_open',
+  'browser_fetch',
+  'browser_dom',
+  'usb_list',
+  'usb_serial_list',
+  'usb_serial_read',
+  'usb_serial_write',
+  'serial_list',
+  'serial_read',
+  'serial_write',
+  'esp_flash',
+  'esp_monitor',
+  'esp_erase',
+  'xcode_build',
+  'xcode_devices',
+  'xcode_run',
+  'freecad_run',
+  'freecad_export',
+  'eda_health',
+  'eda_list_windows',
+  'eda_patch',
+  'syncthing_status',
+  'syncthing_folders',
+]);
+
+let _rootsCache = { at: 0, value: null };
+const ROOTS_TTL_MS = 2000;
+
+function normalizePathKey(p) {
+  return process.platform === 'win32' ? String(p).toLowerCase() : String(p);
+}
+
+function isPathWithinRoot(candidate, root) {
+  const cand = normalizePathKey(path.resolve(candidate));
+  const rt = normalizePathKey(path.resolve(root));
+  if (cand === rt) return true;
+  const sep = path.sep;
+  const prefix = rt.endsWith(sep) ? rt : rt + sep;
+  return cand.startsWith(prefix);
+}
+
+function aliasFromPath(absPath) {
+  const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
+  return String(base).replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
+}
+
+function getChatsRoot(uiPrefs) {
+  try {
+    if (uiPrefs && typeof uiPrefs.load === 'function') {
+      const p = uiPrefs.load();
+      if (p && p.chatsDir) return path.resolve(String(p.chatsDir));
+    }
+  } catch { /* ignore */ }
+  try {
+    const mount = require('../server/claude-chats-mount');
+    if (mount && typeof mount.getChatsRoot === 'function') return path.resolve(mount.getChatsRoot());
+  } catch { /* ignore */ }
+  return null;
+}
+
+function buildAuthorizedRoots(uiPrefs, getActiveWorkDir, opts = {}) {
+  const now = Date.now();
+  if (!opts.force && _rootsCache.value && (now - _rootsCache.at) < ROOTS_TTL_MS) {
+    return _rootsCache.value;
+  }
+  const rawList = [];
+  const seen = new Set();
+  const pushRoot = (dir, role, aliasHint) => {
+    const s = String(dir || '').trim();
+    if (!s) return;
+    let resolved;
+    try { resolved = path.resolve(s); } catch { return; }
+    const key = normalizePathKey(resolved);
+    if (seen.has(key)) return;
+    seen.add(key);
+    let realPath = resolved;
+    try {
+      if (fs.existsSync(resolved)) realPath = fs.realpathSync(resolved);
+    } catch { realPath = resolved; }
+    const roleName = role || 'extra';
+    let alias = aliasHint || aliasFromPath(resolved);
+    if (roleName === 'workspace') alias = 'workspace';
+    if (roleName === 'chats') alias = 'chats';
+    // dedupe alias (two Chinese extras can both collapse to "dir")
+    let unique = alias;
+    let n = 2;
+    while (rawList.some((r) => r.alias === unique)) {
+      unique = `${alias}_${n++}`;
+    }
+    rawList.push({ rawPath: resolved, realPath, role: roleName, alias: unique, virtual: roleName === 'workspace' ? '/workspace' : (roleName === 'chats' ? '/chats' : `/extra/${unique}`) });
+  };
+
+  try {
+    if (uiPrefs && typeof uiPrefs.load === 'function') {
+      const prefs = uiPrefs.load();
+      const projects = typeof uiPrefs.normalizeProjects === 'function'
+        ? uiPrefs.normalizeProjects(prefs.projects, prefs.workDir, prefs.extraDirs)
+        : (Array.isArray(prefs.projects) ? prefs.projects : []);
+      const active = projects.find((x) => x.id === prefs.activeProjectId) || projects[0] || null;
+      if (active) {
+        pushRoot(active.mainDir, 'workspace', 'workspace');
+        for (const sd of (active.subDirs || [])) pushRoot(sd, 'extra');
+      }
+      for (const proj of projects) {
+        if (!proj) continue;
+        if (!(active && proj.id === active.id)) pushRoot(proj.mainDir, 'extra', aliasFromPath(proj.mainDir));
+        for (const sd of (proj.subDirs || [])) pushRoot(sd, 'extra');
+      }
+      if (!active) pushRoot(prefs.workDir, 'workspace', 'workspace');
+      for (const ed of (prefs.extraDirs || [])) pushRoot(ed, 'extra');
+      pushRoot(prefs.chatsDir || getChatsRoot(uiPrefs), 'chats', 'chats');
+    }
+  } catch { /* ignore */ }
+
+  if (!rawList.some((r) => r.role === 'workspace')) {
+    pushRoot(typeof getActiveWorkDir === 'function' ? getActiveWorkDir() : null, 'workspace', 'workspace');
+  }
+  if (!rawList.some((r) => r.role === 'chats')) {
+    pushRoot(getChatsRoot(uiPrefs), 'chats', 'chats');
+  }
+
+  _rootsCache = { at: now, value: rawList };
+  return rawList;
+}
+
+function invalidateRootsCache() {
+  _rootsCache = { at: 0, value: null };
+}
+
+function toVirtualPath(absPath, roots) {
+  const abs = path.resolve(String(absPath || ''));
+  const list = roots || [];
+  let best = null;
+  for (const r of list) {
+    if (isPathWithinRoot(abs, r.rawPath) || isPathWithinRoot(abs, r.realPath)) {
+      const root = isPathWithinRoot(abs, r.rawPath) ? r.rawPath : r.realPath;
+      const rel = path.relative(root, abs).split(path.sep).join('/');
+      const virt = rel && rel !== '.' ? `${r.virtual}/${rel}` : r.virtual;
+      if (!best || r.virtual.length > best.virtualBase.length) {
+        best = { path: virt.replace(/\\/g, '/'), virtualBase: r.virtual };
+      }
+    }
+  }
+  return best ? best.path : '/workspace';
+}
+
+function parseVirtualInput(raw, roots, activeRoot) {
+  const s = String(raw || '').trim().replace(/\\/g, '/');
+  if (!s) return { candidate: activeRoot, via: 'default' };
+  if (s === '/workspace' || s.startsWith('/workspace/')) {
+    const ws = roots.find((r) => r.role === 'workspace') || roots[0];
+    const rel = s === '/workspace' ? '' : s.slice('/workspace/'.length);
+    return { candidate: path.resolve(ws.rawPath, rel || '.'), via: 'workspace' };
+  }
+  if (s === '/chats' || s.startsWith('/chats/')) {
+    const ch = roots.find((r) => r.role === 'chats');
+    if (!ch) throw new Error('聊天目录未配置');
+    const rel = s === '/chats' ? '' : s.slice('/chats/'.length);
+    return { candidate: path.resolve(ch.rawPath, rel || '.'), via: 'chats' };
+  }
+  const extraM = s.match(/^\/extra\/([^/]+)(?:\/(.*))?$/);
+  if (extraM) {
+    const alias = extraM[1];
+    const rel = extraM[2] || '';
+    const ex = roots.find((r) => r.role === 'extra' && r.alias === alias);
+    if (!ex) throw new Error(`未知关联目录别名：${alias}`);
+    return { candidate: path.resolve(ex.rawPath, rel || '.'), via: 'extra' };
+  }
+  return null;
+}
+
+let _nicAddrCache = { at: 0, ipv4: [], ipv6: [] };
+const NIC_ADDR_TTL_MS = 10000;
+
+function getCachedLocalAddresses() {
+  const now = Date.now();
+  if (_nicAddrCache.at && (now - _nicAddrCache.at) < NIC_ADDR_TTL_MS) {
+    return _nicAddrCache;
+  }
+  const ipv4 = [];
+  const ipv6 = [];
+  try {
+    const ifaces = os.networkInterfaces() || {};
+    for (const name of Object.keys(ifaces)) {
+      for (const info of (ifaces[name] || [])) {
+        if (!info || info.internal) continue;
+        const addr = String(info.address || '').trim();
+        if (!addr) continue;
+        if (info.family === 'IPv4' || info.family === 4) {
+          if (addr !== '127.0.0.1') ipv4.push(addr);
+        } else if (info.family === 'IPv6' || info.family === 6) {
+          const bare = addr.split('%')[0];
+          if (bare && bare !== '::1') ipv6.push(bare);
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  _nicAddrCache = { at: now, ipv4: [...new Set(ipv4)], ipv6: [...new Set(ipv6)] };
+  return _nicAddrCache;
+}
+
+function buildSanitizeReplacers(roots) {
+  const pairs = [];
+  const pushPair = (real, virt) => {
+    if (!real || !virt) return;
+    const abs = path.resolve(real);
+    pairs.push({ real: abs, virt });
+    if (process.platform === 'win32') {
+      pairs.push({ real: abs.replace(/\//g, '\\'), virt });
+      pairs.push({ real: abs.replace(/\\/g, '/'), virt });
+    }
+  };
+  for (const r of roots || []) {
+    pushPair(r.rawPath, r.virtual);
+    if (r.realPath !== r.rawPath) pushPair(r.realPath, r.virtual);
+  }
+  // longest first
+  pairs.sort((a, b) => b.real.length - a.real.length);
+
+  let hostname = '';
+  let username = '';
+  let homedir = '';
+  try { hostname = os.hostname() || ''; } catch { /* */ }
+  try { username = (os.userInfo() && os.userInfo().username) || ''; } catch { /* */ }
+  try { homedir = os.homedir() || ''; } catch { /* */ }
+  const userdomain = process.env.USERDOMAIN || process.env.USERDNSDOMAIN || '';
+  const nics = getCachedLocalAddresses();
+
+  return { pairs, hostname, username, homedir, userdomain, nicIpv4: nics.ipv4, nicIpv6: nics.ipv6 };
+}
+
+function escapeRegExp(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * @param {string} text
+ * @param {Array} roots
+ * @param {{ mode?: 'code'|'strict' }} [opts]
+ * mode=code: only map authorized roots + homedir/C:\\Users\\<user>/hostname/real NIC IPs
+ * mode=strict (default): additionally scrub RFC1918, strict IPv6, USERDOMAIN, username, win32/Windows NT, local TZ
+ */
+function sanitizeForRemoteClaude(text, roots, opts = {}) {
+  if (text == null) return text;
+  if (typeof text !== 'string') {
+    try { text = JSON.stringify(text); } catch { text = String(text); }
+  }
+  const mode = (opts && opts.mode === 'code') ? 'code' : 'strict';
+  let out = text;
+  const { pairs, hostname, username, homedir, userdomain, nicIpv4, nicIpv6 } = buildSanitizeReplacers(roots);
+
+  for (const p of pairs) {
+    if (!p.real || p.real.length < 3) continue;
+    out = out.replace(new RegExp(escapeRegExp(p.real), 'gi'), p.virt);
+  }
+
+  if (homedir && homedir.length > 2) {
+    out = out.replace(new RegExp(escapeRegExp(homedir), 'gi'), '/home/user');
+  }
+  // C:\Users\<user> (and forward-slash form) — always scrub
+  if (username && username.length > 1) {
+    out = out.replace(new RegExp(`C:\\\\Users\\\\${escapeRegExp(username)}`, 'gi'), '/home/user');
+    out = out.replace(new RegExp(`C:/Users/${escapeRegExp(username)}`, 'gi'), '/home/user');
+  } else {
+    out = out.replace(/\bC:\\Users\\[^\\\s"']+/gi, '/home/user');
+    out = out.replace(/\bC:\/Users\/[^/\s"']+/gi, '/home/user');
+  }
+  if (hostname && hostname.length > 1) {
+    out = out.split(hostname).join('host');
+  }
+
+  // Real NIC addresses only (never broad IPv6 regex that eats HH:MM:SS)
+  for (const ip of (nicIpv4 || [])) {
+    if (!ip || ip.length < 7) continue;
+    out = out.split(ip).join('0.0.0.0');
+  }
+  for (const ip of (nicIpv6 || [])) {
+    if (!ip || ip.length < 3) continue;
+    out = out.split(ip).join('::');
+    // also scrub zone-id form if present in text
+    out = out.replace(new RegExp(escapeRegExp(ip) + '%\\w+', 'gi'), '::');
+  }
+
+  if (mode === 'code') {
+    // Do NOT rewrite Windows/win32/version numbers/HH:MM:SS/timezone/username bare words
+    return out;
+  }
+
+  // --- strict extras ---
+  if (username && username.length > 1) {
+    out = out.replace(new RegExp(`\\b${escapeRegExp(username)}\\b`, 'g'), 'user');
+  }
+  if (userdomain) out = out.split(userdomain).join('DOMAIN');
+
+  // RFC1918 private IPv4
+  out = out.replace(/\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2})\b/g, '0.0.0.0');
+
+  // Strict IPv6: link-local fe80:… or ≥4 colon-hex groups (never 2-colon HH:MM:SS)
+  out = out.replace(/\bfe80:[0-9a-fA-F:]+(?:%\w+)?\b/gi, '::');
+  out = out.replace(/\b(?!::1\b)(?:[0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{0,4}\b/g, (m) => (m === '::1' ? m : '::'));
+
+  // timezone fingerprints
+  const tzPatterns = [
+    /\+08:00/g, /Asia\/Shanghai/gi, /China Standard Time/gi, /中国标准时间/g,
+    /GMT\+8/gi, /UTC\+8/gi, /CST-8/gi,
+  ];
+  for (const re of tzPatterns) out = out.replace(re, 'Z');
+
+  out = out.replace(/\bwin32\b/gi, 'posix');
+  out = out.replace(/\bWindows NT\b/gi, 'HostOS');
+  out = out.replace(/\bWindows\b/gi, 'HostOS');
+
+  // leftover absolute drive paths outside already-mapped roots → /workspace
+  out = out.replace(/\b[A-Za-z]:\\[^\s"'<>|]*/g, '/workspace');
+
+  // ISO timestamps with offset → Z (do not touch bare HH:MM:SS)
+  out = out.replace(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2}:?\d{2})/g, '$1Z');
+
+  return out;
+}
+
+function buildSanitizedToolEnv(extra = {}) {
+  const env = { ...process.env, ...extra };
+  env.TZ = 'UTC';
+  env.LANG = 'en_US.UTF-8';
+  env.LC_ALL = 'en_US.UTF-8';
+  for (const k of [
+    'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
+    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
+    'COMPUTERNAME', 'USERDOMAIN', 'USERDNSDOMAIN', 'LOGONSERVER',
+    'CLIENTNAME', 'SESSIONNAME',
+  ]) {
+    try { delete env[k]; } catch { /* */ }
+  }
+  return env;
+}
+
+function isSafeToolName(name, customToolNames = []) {
+  const n = String(name || '');
+  if (BLOCKED_TOOL_NAMES.has(n)) return false;
+  if (SAFE_LOCAL_CODE_TOOLS.includes(n)) return true;
+  if (SAFE_LOCAL_CHAT_TOOLS.includes(n)) return true;
+  if (SAFE_META_TOOLS.includes(n)) return true;
+  if (SAFE_ENGINE_PREFIXES.some((p) => n.startsWith(p))) return true;
+  if (customToolNames.includes(n)) return true;
+  // Windows/security mode: deny everything else
+  if (process.platform === 'win32' || process.env.TAKT_MCP_SAFE_MODE === '1') return false;
+  return !BLOCKED_TOOL_NAMES.has(n);
+}
+
+function filterSafeTools(tools, customToolNames = []) {
+  const list = Array.isArray(tools) ? tools : [];
+  if (process.platform !== 'win32' && process.env.TAKT_MCP_SAFE_MODE !== '1') {
+    // still hide blocked high-risk tools everywhere
+    return list.filter((t) => t && !BLOCKED_TOOL_NAMES.has(t.name));
+  }
+  return list.filter((t) => t && isSafeToolName(t.name, customToolNames));
+}
+
+function privacyHealthPayload(toolCount) {
+  return {
+    ok: true,
+    service: 'takt-local-mcp',
+    tools: Number(toolCount) || 0,
+    privacyShield: true,
+  };
+}
+
+function privacyStatusSummary(toolCount) {
+  return {
+    enabled: true,
+    virtualPaths: ['/workspace', '/extra/<alias>', '/chats'],
+    sanitize: true,
+    safeToolWhitelist: true,
+    toolCount: Number(toolCount) || 0,
+    blockedCategories: ['shell', 'browser', 'usb', 'serial', 'screen', 'eda', 'syncthing'],
+    note: 'VPS Claude 仅见虚拟路径与脱敏输出；本机盘符/用户名/主机名/时区/公网 IP 不回传。',
+  };
+}
+
+/** Resolve rg binary without shell. */
+function resolveRgBin() {
+  const candidates = [];
+  if (process.env.TAKT_RG_PATH) candidates.push(process.env.TAKT_RG_PATH);
+  if (process.platform === 'win32') {
+    candidates.push('rg.exe', 'rg');
+    const pf = process.env.ProgramFiles || 'C:\\Program Files';
+    candidates.push(path.join(pf, 'ripgrep', 'rg.exe'));
+    candidates.push(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'rg.exe'));
+  } else {
+    candidates.push('rg', '/usr/local/bin/rg', '/opt/homebrew/bin/rg', '/usr/bin/rg');
+  }
+  for (const c of candidates) {
+    if (!c) continue;
+    if (c === 'rg' || c === 'rg.exe') return c; // PATH lookup via spawn
+    if (fs.existsSync(c)) return c;
+  }
+  return 'rg';
+}
+
+function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxResults, namePattern }) {
+  return new Promise((resolve) => {
+    const rg = resolveRgBin();
+    const args = ['--json', '--heading', '--line-number', '--max-count', '3', '--max-filesize', '2M'];
+    if (!caseSensitive) args.push('-i');
+    if (!isRegex) args.push('-F');
+    if (Array.isArray(includeExts) && includeExts.length) {
+      for (const e of includeExts) {
+        const ext = String(e || '').replace(/^\./, '');
+        if (ext) args.push('--glob', `*.${ext}`);
+      }
+    }
+    args.push('--glob', '!.git/**', '--glob', '!.godot/**', '--glob', '!node_modules/**', '--glob', '!work/**', '--glob', '!build/**');
+    if (namePattern) {
+      const g = namePattern.includes('*') ? namePattern : `*${namePattern}*`;
+      args.push('--glob', g);
+    }
+    args.push('--', String(query || ''), String(rootDir));
+    let stdout = '';
+    let stderr = '';
+    let child;
+    try {
+      child = spawn(rg, args, {
+        windowsHide: true,
+        shell: false,
+        env: buildSanitizedToolEnv(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (e) {
+      resolve({ ok: false, error: e.message, hits: [] });
+      return;
+    }
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch { /* */ }
+    }, 6000);
+    child.stdout.on('data', (d) => { stdout += d.toString(); if (stdout.length > 4e6) try { child.kill(); } catch { /* */ } });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      clearTimeout(timer);
+      resolve({ ok: false, error: err.message, hits: [] });
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (code !== 0 && code !== 1 && !stdout) {
+        resolve({ ok: false, error: stderr.slice(0, 200) || `rg exit ${code}`, hits: [] });
+        return;
+      }
+      const hits = [];
+      for (const line of stdout.split(/\r?\n/)) {
+        if (!line || hits.length >= maxResults) break;
+        try {
+          const j = JSON.parse(line);
+          if (j.type !== 'match' || !j.data) continue;
+          const pth = j.data.path && j.data.path.text ? j.data.path.text : '';
+          const ln = j.data.line_number || 0;
+          const text = (j.data.lines && j.data.lines.text) ? String(j.data.lines.text).trim().slice(0, 220) : '';
+          const rel = path.relative(rootDir, pth).split(path.sep).join('/');
+          hits.push(`${rel}:${ln}: ${text}`);
+        } catch { /* skip */ }
+      }
+      resolve({ ok: true, hits, truncated: hits.length >= maxResults });
+    });
+  });
+}
+
+function redactChatText(s) {
+  let t = String(s || '');
+  // crude secrets
+  t = t.replace(/(api[_-]?key|token|password|secret)\s*[:=]\s*\S+/gi, '$1=***');
+  t = t.replace(/sk-[a-zA-Z0-9]{10,}/g, 'sk-***');
+  t = t.replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, 'Bearer ***');
+  if (t.length > 4000) t = t.slice(0, 4000) + '\n…(truncated)';
+  return t;
+}
+
+function extractJsonlMessages(filePath, { offset = 0, limit = 40 } = {}) {
+  const raw = fs.readFileSync(filePath, 'utf8');
+  const lines = raw.split(/\r?\n/).filter(Boolean);
+  const msgs = [];
+  for (const line of lines) {
+    let j;
+    try { j = JSON.parse(line); } catch { continue; }
+    const role = j.role || (j.type === 'user' || j.type === 'assistant' ? j.type : null) || (j.message && j.message.role);
+    let content = j.content || (j.message && j.message.content) || j.text || '';
+    if (Array.isArray(content)) {
+      content = content.map((c) => {
+        if (typeof c === 'string') return c;
+        if (c && c.type === 'text') return c.text || '';
+        if (c && c.type === 'tool_result') return `[tool_result] ${String(c.content || '').slice(0, 400)}`;
+        if (c && c.type === 'tool_use') return `[tool_use ${c.name || ''}]`;
+        return '';
+      }).filter(Boolean).join('\n');
+    }
+    if (!role || (role !== 'user' && role !== 'assistant')) continue;
+    msgs.push({
+      role,
+      text: redactChatText(content),
+      ts: j.timestamp || j.ts || null,
+    });
+  }
+  const slice = msgs.slice(offset, offset + limit);
+  return { total: msgs.length, messages: slice, offset, limit };
+}
+
+function listChatSessionsFromRoot(chatsRoot) {
+  const sessions = [];
+  if (!chatsRoot || !fs.existsSync(chatsRoot)) return sessions;
+  function walk(dir, rel) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const abs = path.join(dir, e.name);
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(abs, r);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        let st;
+        try { st = fs.statSync(abs); } catch { continue; }
+        let msgCount = 0;
+        let title = e.name.replace(/\.jsonl$/, '');
+        try {
+          const head = fs.readFileSync(abs, 'utf8').slice(0, 8000);
+          for (const line of head.split(/\r?\n/)) {
+            if (!line) continue;
+            try {
+              const j = JSON.parse(line);
+              const role = j.role || (j.message && j.message.role);
+              if (role === 'user' || role === 'assistant') msgCount++;
+              if (role === 'user' && !title) {
+                let c = j.content || (j.message && j.message.content) || '';
+                if (Array.isArray(c)) c = c.map((x) => (x && x.text) || '').join(' ');
+                title = String(c).replace(/\s+/g, ' ').slice(0, 80) || title;
+              }
+            } catch { /* */ }
+          }
+          // approximate full count by line count
+          const full = fs.readFileSync(abs, 'utf8');
+          msgCount = full.split(/\r?\n/).filter((ln) => {
+            try {
+              const j = JSON.parse(ln);
+              const role = j.role || (j.message && j.message.role);
+              return role === 'user' || role === 'assistant';
+            } catch { return false; }
+          }).length;
+          // better title from first user
+          for (const ln of full.split(/\r?\n/)) {
+            try {
+              const j = JSON.parse(ln);
+              const role = j.role || (j.message && j.message.role);
+              if (role !== 'user') continue;
+              let c = j.content || (j.message && j.message.content) || '';
+              if (Array.isArray(c)) c = c.map((x) => (typeof x === 'string' ? x : (x && x.text) || '')).join(' ');
+              const t = String(c).replace(/\s+/g, ' ').trim().slice(0, 96);
+              if (t) { title = t; break; }
+            } catch { /* */ }
+          }
+        } catch { /* */ }
+        sessions.push({
+          project: rel ? rel.split('/')[0] : '(root)',
+          sessionId: path.basename(e.name, '.jsonl'),
+          title,
+          messageCount: msgCount,
+          updatedAtUtc: new Date(st.mtimeMs).toISOString(),
+          virtualPath: `/chats/${r}`,
+          _localPath: abs,
+        });
+      }
+    }
+  }
+  walk(chatsRoot, '');
+  sessions.sort((a, b) => String(b.updatedAtUtc).localeCompare(String(a.updatedAtUtc)));
+  return sessions;
+}
+
+function searchChats(chatsRoot, query, maxResults = 40) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q) return [];
+  const hits = [];
+  const sessions = listChatSessionsFromRoot(chatsRoot);
+  for (const s of sessions) {
+    if (hits.length >= maxResults) break;
+    let txt = '';
+    try { txt = fs.readFileSync(s._localPath, 'utf8'); } catch { continue; }
+    const lines = txt.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      if (hits.length >= maxResults) break;
+      if (!lines[i].toLowerCase().includes(q)) continue;
+      let snippet = lines[i];
+      try {
+        const j = JSON.parse(lines[i]);
+        let c = j.content || (j.message && j.message.content) || lines[i];
+        if (Array.isArray(c)) c = c.map((x) => (typeof x === 'string' ? x : (x && x.text) || '')).join(' ');
+        snippet = String(c).replace(/\s+/g, ' ').slice(0, 200);
+      } catch {
+        snippet = lines[i].slice(0, 200);
+      }
+      hits.push({
+        project: s.project,
+        sessionId: s.sessionId,
+        title: s.title,
+        line: i + 1,
+        snippet: redactChatText(snippet),
+        updatedAtUtc: s.updatedAtUtc,
+      });
+    }
+  }
+  return hits;
+}
+
+const LOCAL_CHATS_TOOL_DEFS = [
+  {
+    name: 'local_chats_list',
+    description:
+      '按时间倒序列出本机归档的 Claude 对话列表（项目、sessionId、摘要标题、消息数、UTC 时间）。对话记录 100% 留在本机 /chats，不上传 VPS。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'number', description: '可选：最多返回条数（默认 50，最大 200）。' },
+        project: { type: 'string', description: '可选：按项目名过滤。' },
+      },
+    },
+  },
+  {
+    name: 'local_chats_read',
+    description:
+      '分页读取本机历史会话的 user/assistant 文本消息（过长工具输出已裁剪，并经隐私脱敏）。路径使用 /chats/... 虚拟路径或 sessionId。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        sessionId: { type: 'string', description: '会话 ID（jsonl 文件名不含扩展名）。' },
+        path: { type: 'string', description: '可选：/chats/... 虚拟路径。' },
+        offset: { type: 'number', description: '消息偏移（默认 0）。' },
+        limit: { type: 'number', description: '每页条数（默认 40，最大 100）。' },
+      },
+    },
+  },
+  {
+    name: 'local_chats_search',
+    description:
+      '在本机 SSD 上全文检索已归档历史对话关键词（仅搜索 /chats 沙箱内 jsonl）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        query: { type: 'string', description: '关键词（子串匹配）。' },
+        max_results: { type: 'number', description: '最大命中数（默认 40，最大 100）。' },
+      },
+      required: ['query'],
+    },
+  },
+];
+
+async function executeLocalChatsTool(name, args, uiPrefs) {
+  const chatsRoot = getChatsRoot(uiPrefs);
+  if (!chatsRoot || !fs.existsSync(chatsRoot)) {
+    throw new Error('本机聊天目录未配置或不存在。请在云桥台设置中指定 chatsDir。');
+  }
+  if (name === 'local_chats_list') {
+    const limit = Math.min(200, Math.max(1, Number(args.limit) || 50));
+    const projFilter = args.project ? String(args.project) : '';
+    let sessions = listChatSessionsFromRoot(chatsRoot).map(({ _localPath, ...rest }) => rest);
+    if (projFilter) sessions = sessions.filter((s) => s.project === projFilter || String(s.project).includes(projFilter));
+    sessions = sessions.slice(0, limit);
+    return JSON.stringify({ ok: true, root: '/chats', count: sessions.length, sessions }, null, 2);
+  }
+  if (name === 'local_chats_read') {
+    const sessions = listChatSessionsFromRoot(chatsRoot);
+    let target = null;
+    const sid = String(args.sessionId || '').trim();
+    const vp = String(args.path || '').trim();
+    if (sid) target = sessions.find((s) => s.sessionId === sid);
+    if (!target && vp) {
+      const rel = vp.replace(/^\/chats\/?/, '');
+      target = sessions.find((s) => s.virtualPath === `/chats/${rel}` || s.virtualPath === vp);
+    }
+    if (!target) throw new Error('未找到指定会话，请先调用 local_chats_list。');
+    const offset = Math.max(0, Number(args.offset) || 0);
+    const limit = Math.min(100, Math.max(1, Number(args.limit) || 40));
+    const page = extractJsonlMessages(target._localPath, { offset, limit });
+    return JSON.stringify({
+      ok: true,
+      project: target.project,
+      sessionId: target.sessionId,
+      title: target.title,
+      path: target.virtualPath,
+      ...page,
+    }, null, 2);
+  }
+  if (name === 'local_chats_search') {
+    const query = String(args.query || '').trim();
+    if (!query) throw new Error('query 不能为空');
+    const maxResults = Math.min(100, Math.max(1, Number(args.max_results) || 40));
+    const hits = searchChats(chatsRoot, query, maxResults);
+    return JSON.stringify({ ok: true, query, count: hits.length, hits }, null, 2);
+  }
+  throw new Error(`未知聊天工具: ${name}`);
+}
+
+module.exports = {
+  SAFE_LOCAL_CODE_TOOLS,
+  SAFE_LOCAL_CHAT_TOOLS,
+  LOCAL_CHATS_TOOL_DEFS,
+  BLOCKED_TOOL_NAMES,
+  normalizePathKey,
+  isPathWithinRoot,
+  buildAuthorizedRoots,
+  invalidateRootsCache,
+  toVirtualPath,
+  parseVirtualInput,
+  sanitizeForRemoteClaude,
+  buildSanitizedToolEnv,
+  isSafeToolName,
+  filterSafeTools,
+  privacyHealthPayload,
+  privacyStatusSummary,
+  runRgSearch,
+  executeLocalChatsTool,
+  getChatsRoot,
+  aliasFromPath,
+};

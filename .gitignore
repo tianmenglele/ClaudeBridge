@@ -1,0 +1,45 @@
+# Dependencies & build outputs
+node_modules/
+build/
+desktop/.build/
+desktop/.swiftpm/
+
+# Windows desktop & WebView2 binaries (rebuild via scripts/publish-winapp.ps1)
+WebView2Runtime/
+winapp/webview2-fixed/
+winapp/publish/
+winapp/bin/
+winapp/*/bin/
+winapp/*/obj/
+*.csproj.user
+*.exe
+*.dll
+*.pdb
+
+# Work / scratch / runtime caches (keep committed self-check scripts only)
+work/*
+!work/ui-dashboard-selfcheck.js
+!work/reset-browser-selfcheck.js
+
+# Local AI workspace / agent metadata
+.agents/
+.cursor/
+AGENTS.md
+
+# Local runtime state, secrets, logs & SQLite databases
+.takt-ai/
+.env
+.env.*
+*.log
+*.bak
+*.bak.*
+*.bak-*
+*.sqlite
+*.sqlite-*
+*.sqlite-shm
+*.sqlite-wal
+mcp-token
+
+# OS metadata
+.DS_Store
+Thumbs.db

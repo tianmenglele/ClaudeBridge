@@ -1,0 +1,556 @@
+'use strict';
+/**
+ * Claude account usage / quota probe — all Anthropic HTTP calls run ON the VPS
+ * via vpsWizard.runRemoteScript. Windows host never dials anthropic.com.
+ */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const USAGE_TTL_MS = 60 * 1000;
+const FORCE_COOLDOWN_MS = 15 * 1000;
+
+/** Module-top cache (never inside an HTTP request callback). */
+let _usageCache = { at: 0, value: null, forceAt: 0 };
+
+function getCachedUsage() {
+  if (_usageCache.value && (Date.now() - _usageCache.at) < USAGE_TTL_MS) {
+    return { ..._usageCache.value, cached: true, cooldownRemainingSec: 0 };
+  }
+  return null;
+}
+
+function peekCachedUsage() {
+  return _usageCache.value || null;
+}
+
+function maskEmail(email) {
+  const s = String(email || '').trim();
+  const at = s.indexOf('@');
+  if (at <= 0) return s ? (s[0] + '***') : null;
+  const user = s.slice(0, at);
+  const domain = s.slice(at + 1);
+  const head = user.slice(0, 1) || '*';
+  return `${head}***@${domain}`;
+}
+
+function resetInText(isoOrMs) {
+  if (isoOrMs == null || isoOrMs === '') return null;
+  let t;
+  if (typeof isoOrMs === 'number') {
+    t = isoOrMs > 1e12 ? isoOrMs : isoOrMs * 1000;
+  } else {
+    t = Date.parse(String(isoOrMs));
+  }
+  if (!Number.isFinite(t)) return null;
+  const sec = Math.max(0, Math.floor((t - Date.now()) / 1000));
+  if (sec <= 0) return '即将重置';
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  if (h > 48) return `${Math.floor(h / 24)} 天 ${h % 24} 小时后`;
+  if (h > 0) return `${h} 小时 ${m} 分钟后`;
+  if (m > 0) return `${m} 分 ${s} 秒后`;
+  return `${s} 秒后`;
+}
+
+function emptyTokenBucket() {
+  return { input: 0, output: 0, cacheRead: 0, cacheCreate: 0, total: 0, turns: 0, models: {} };
+}
+
+function accumulateUsage(bucket, usage, model) {
+  if (!usage || typeof usage !== 'object') return;
+  const inp = Number(usage.input_tokens || usage.inputTokens || 0) || 0;
+  const out = Number(usage.output_tokens || usage.outputTokens || 0) || 0;
+  const cr = Number(usage.cache_read_input_tokens || usage.cacheReadInputTokens || 0) || 0;
+  const cc = Number(usage.cache_creation_input_tokens || usage.cacheCreationInputTokens || 0) || 0;
+  bucket.input += inp;
+  bucket.output += out;
+  bucket.cacheRead += cr;
+  bucket.cacheCreate += cc;
+  bucket.total += inp + out + cr + cc;
+  bucket.turns += 1;
+  const m = String(model || usage.model || 'unknown');
+  if (!bucket.models[m]) bucket.models[m] = { input: 0, output: 0, total: 0, turns: 0 };
+  bucket.models[m].input += inp;
+  bucket.models[m].output += out;
+  bucket.models[m].total += inp + out + cr + cc;
+  bucket.models[m].turns += 1;
+}
+
+/** Count tokens from local chatsDir jsonl (supplement / offline). */
+function countLocalTokens(chatsRoot) {
+  const fiveHour = emptyTokenBucket();
+  const today = emptyTokenBucket();
+  const sevenDay = emptyTokenBucket();
+  const now = Date.now();
+  const fiveAgo = now - 5 * 3600 * 1000;
+  const dayStart = Date.UTC(
+    new Date(now).getUTCFullYear(),
+    new Date(now).getUTCMonth(),
+    new Date(now).getUTCDate()
+  );
+  const sevenAgo = now - 7 * 24 * 3600 * 1000;
+  if (!chatsRoot || !fs.existsSync(chatsRoot)) {
+    return { fiveHour, today, sevenDay };
+  }
+  function walk(dir) {
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      if (e.name === '.ssh' || e.name.startsWith('.')) continue;
+      const abs = path.join(dir, e.name);
+      if (e.isDirectory()) walk(abs);
+      else if (e.isFile() && e.name.endsWith('.jsonl')) {
+        let raw;
+        try { raw = fs.readFileSync(abs, 'utf8'); } catch { continue; }
+        for (const line of raw.split(/\n/)) {
+          if (!line) continue;
+          let j;
+          try { j = JSON.parse(line); } catch { continue; }
+          const msg = (j && j.message) || j;
+          const usage = (msg && msg.usage) || j.usage || null;
+          if (!usage) continue;
+          let ts = j.timestamp || j.ts || (msg && msg.timestamp) || null;
+          let ms = ts ? (typeof ts === 'number' ? (ts > 1e12 ? ts : ts * 1000) : Date.parse(String(ts))) : 0;
+          if (!Number.isFinite(ms) || ms <= 0) {
+            try { ms = fs.statSync(abs).mtimeMs; } catch { ms = now; }
+          }
+          const model = (msg && msg.model) || j.model || null;
+          if (ms >= fiveAgo) accumulateUsage(fiveHour, usage, model);
+          if (ms >= dayStart) accumulateUsage(today, usage, model);
+          if (ms >= sevenAgo) accumulateUsage(sevenDay, usage, model);
+        }
+      }
+    }
+  }
+  walk(chatsRoot);
+  return { fiveHour, today, sevenDay };
+}
+
+function buildRemoteUsagePy() {
+  return `
+import json, os, time, sys, base64, re
+from datetime import datetime, timezone
+
+def out(obj):
+    print("TAKT_CLAUDE_USAGE:" + json.dumps(obj, ensure_ascii=False))
+
+home = os.path.expanduser("~")
+cred = {}
+cj = {}
+try:
+    with open(os.path.join(home, ".claude", ".credentials.json"), "r", encoding="utf-8") as f:
+        raw = json.load(f) or {}
+    cred = raw.get("claudeAiOauth") or raw.get("oauth") or {}
+    if not isinstance(cred, dict):
+        cred = {}
+except Exception:
+    cred = {}
+try:
+    with open(os.path.join(home, ".claude.json"), "r", encoding="utf-8") as f:
+        cj = json.load(f)
+    if not isinstance(cj, dict):
+        cj = {}
+except Exception:
+    cj = {}
+
+tok = cred.get("accessToken") if isinstance(cred.get("accessToken"), str) else ""
+# NEVER echo tokens
+exp = cred.get("expiresAt") or 0
+try:
+    exp_n = float(exp)
+except Exception:
+    exp_n = 0
+live = bool(tok) and (not exp_n or exp_n / 1000.0 > time.time() + 30)
+email = ""
+for k in ("email", "accountEmail", "userEmail"):
+    if isinstance(cred.get(k), str) and cred.get(k):
+        email = cred.get(k); break
+if not email and isinstance(cj.get("oauthAccount"), dict):
+    email = (
+        cj["oauthAccount"].get("email")
+        or cj["oauthAccount"].get("emailAddress")
+        or cj["oauthAccount"].get("accountEmail")
+        or ""
+    )
+if not email and isinstance(cj.get("userEmail"), str):
+    email = cj.get("userEmail")
+masked = None
+if email and "@" in email:
+    u, d = email.split("@", 1)
+    masked = (u[:1] if u else "*") + "***@" + d
+elif email:
+    masked = email[:1] + "***"
+
+sub = cred.get("subscriptionType") or cred.get("subscription") or cj.get("subscriptionType") or ""
+tier = cred.get("organizationRole") or cred.get("rateLimitTier") or cj.get("rateLimitTier") or sub or ""
+auth_type = "oauth" if tok else ("api_key" if cj.get("apiKeyHelper") or os.path.exists(os.path.join(home, ".claude", "api_key")) else "unknown")
+
+account = {
+    "loggedIn": bool(tok or email or sub),
+    "authType": auth_type,
+    "subscription": sub or None,
+    "tier": tier or None,
+    "maskedEmail": masked,
+    "tokenValid": live,
+    "tokenExpiresAt": (datetime.fromtimestamp(exp_n/1000.0, tz=timezone.utc).isoformat().replace("+00:00","Z") if exp_n > 1e11 else None),
+}
+
+# Claude Code version for User-Agent
+ua_ver = "2.0.0"
+try:
+    import subprocess
+    r = subprocess.run(["claude", "--version"], capture_output=True, text=True, timeout=4)
+    m = re.search(r"(\\d+\\.\\d+[\\w.-]*)", (r.stdout or "") + (r.stderr or ""))
+    if m:
+        ua_ver = m.group(1)
+except Exception:
+    pass
+
+oauth_note = ""
+windows = {"fiveHour": None, "sevenDay": None, "sonnet": None, "opus": None, "extraUsage": None}
+source = "offline"
+
+def pick(u, key):
+    v = u.get(key) if isinstance(u, dict) else None
+    if not isinstance(v, dict):
+        return None
+    util = v.get("utilization")
+    if util is None:
+        util = v.get("pct")
+    resets = v.get("resets_at") or v.get("resetsAt")
+    return {"utilization": util, "resets_at": resets, "pct": util}
+
+def num_or_none(x):
+    if isinstance(x, bool) or x is None:
+        return None
+    try:
+        return float(x)
+    except Exception:
+        return None
+
+def pick_extra(u):
+    v = u.get("extra_usage") if isinstance(u, dict) else None
+    if not isinstance(v, dict):
+        return None
+    util = v.get("utilization")
+    if util is None:
+        util = v.get("pct")
+    enabled = v.get("is_enabled")
+    if enabled is None:
+        enabled = v.get("isEnabled")
+    return {
+        "isEnabled": bool(enabled) if enabled is not None else None,
+        "monthlyLimit": num_or_none(v.get("monthly_limit") if v.get("monthly_limit") is not None else v.get("monthlyLimit")),
+        "usedCredits": num_or_none(v.get("used_credits") if v.get("used_credits") is not None else v.get("usedCredits")),
+        "utilization": util,
+        "pct": util,
+        "resets_at": v.get("resets_at") or v.get("resetsAt"),
+    }
+
+u = None
+if live:
+    try:
+        import urllib.request
+        req = urllib.request.Request(
+            "https://api.anthropic.com/api/oauth/usage",
+            headers={
+                "Authorization": "Bearer " + tok,
+                "anthropic-beta": "oauth-2025-04-20",
+                "anthropic-version": "2023-06-01",
+                "User-Agent": "claude-code/" + ua_ver,
+                "Accept": "application/json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            u = json.loads(resp.read().decode("utf-8"))
+        source = "oauth-live"
+    except Exception as e:
+        err = str(e)
+        if "401" in err or "403" in err:
+            oauth_note = "OAuth 令牌无效或权限不足，已改用本机会话统计（温和降级）。"
+        elif "429" in err:
+            oauth_note = "额度接口限流 (429)，已改用缓存/会话统计。"
+        else:
+            oauth_note = "额度接口暂不可用，已改用缓存/会话统计。"
+        source = "oauth-error"
+
+if not isinstance(u, dict):
+    cu = cj.get("cachedUsageUtilization") if isinstance(cj.get("cachedUsageUtilization"), dict) else {}
+    if isinstance(cu.get("utilization"), dict):
+        u = cu["utilization"]
+        if source == "offline":
+            source = "cache"
+        elif source == "oauth-error":
+            source = "cache-fallback"
+
+if isinstance(u, dict):
+    windows["fiveHour"] = pick(u, "five_hour")
+    windows["sevenDay"] = pick(u, "seven_day")
+    windows["sonnet"] = pick(u, "seven_day_sonnet")
+    windows["opus"] = pick(u, "seven_day_opus")
+    windows["extraUsage"] = pick_extra(u)
+
+# Token stats from ~/.claude/projects/**/*.jsonl
+def empty():
+    return {"input":0,"output":0,"cacheRead":0,"cacheCreate":0,"total":0,"turns":0,"models":{}}
+
+five = empty(); today = empty(); seven = empty()
+now_ms = int(time.time() * 1000)
+five_ago = now_ms - 5 * 3600 * 1000
+seven_ago = now_ms - 7 * 24 * 3600 * 1000
+day_start = int(datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+root = os.path.join(home, ".claude", "projects")
+
+def acc(b, usage, model):
+    if not isinstance(usage, dict):
+        return
+    inp = int(usage.get("input_tokens") or usage.get("inputTokens") or 0)
+    outp = int(usage.get("output_tokens") or usage.get("outputTokens") or 0)
+    cr = int(usage.get("cache_read_input_tokens") or usage.get("cacheReadInputTokens") or 0)
+    cc = int(usage.get("cache_creation_input_tokens") or usage.get("cacheCreationInputTokens") or 0)
+    b["input"] += inp; b["output"] += outp; b["cacheRead"] += cr; b["cacheCreate"] += cc
+    b["total"] += inp + outp + cr + cc; b["turns"] += 1
+    m = str(model or usage.get("model") or "unknown")
+    if m not in b["models"]:
+        b["models"][m] = {"input":0,"output":0,"total":0,"turns":0}
+    b["models"][m]["input"] += inp; b["models"][m]["output"] += outp
+    b["models"][m]["total"] += inp + outp + cr + cc; b["models"][m]["turns"] += 1
+
+if os.path.isdir(root):
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d != ".ssh" and not d.startswith(".")]
+        if ".ssh" in dp.replace("\\\\","/").split("/"):
+            continue
+        for fn in fns:
+            if not fn.endswith(".jsonl"):
+                continue
+            p = os.path.join(dp, fn)
+            try:
+                st = os.stat(p)
+            except Exception:
+                continue
+            if st.st_size > 30 * 1024 * 1024:
+                continue
+            try:
+                with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        try:
+                            j = json.loads(line)
+                        except Exception:
+                            continue
+                        msg = j.get("message") if isinstance(j.get("message"), dict) else j
+                        usage = None
+                        if isinstance(msg, dict):
+                            usage = msg.get("usage")
+                        if usage is None:
+                            usage = j.get("usage")
+                        if not isinstance(usage, dict):
+                            continue
+                        ts = j.get("timestamp") or j.get("ts") or (msg.get("timestamp") if isinstance(msg, dict) else None)
+                        ms = 0
+                        if isinstance(ts, (int, float)):
+                            ms = int(ts if ts > 1e12 else ts * 1000)
+                        elif isinstance(ts, str):
+                            try:
+                                ms = int(datetime.fromisoformat(ts.replace("Z","+00:00")).timestamp() * 1000)
+                            except Exception:
+                                ms = 0
+                        if ms <= 0:
+                            ms = int(st.st_mtime * 1000)
+                        model = (msg.get("model") if isinstance(msg, dict) else None) or j.get("model")
+                        if ms >= five_ago:
+                            acc(five, usage, model)
+                        if ms >= day_start:
+                            acc(today, usage, model)
+                        if ms >= seven_ago:
+                            acc(seven, usage, model)
+            except Exception:
+                continue
+
+out({
+    "ok": True,
+    "source": source,
+    "oauthNote": oauth_note,
+    "account": account,
+    "windows": windows,
+    "tokens": {"fiveHour": five, "today": today, "sevenDay": seven},
+    "fetchedAt": datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),
+})
+`.trim();
+}
+
+function enrichWindows(windows) {
+  const out = {};
+  for (const [k, v] of Object.entries(windows || {})) {
+    if (!v || typeof v !== 'object') {
+      out[k] = null;
+      continue;
+    }
+    const pct = v.utilization != null ? Number(v.utilization) : (v.pct != null ? Number(v.pct) : null);
+    out[k] = {
+      utilization: pct,
+      pct,
+      resets_at: v.resets_at || v.resetsAt || null,
+      resetInText: resetInText(v.resets_at || v.resetsAt),
+    };
+    if (k === 'extraUsage') {
+      const toNum = (x) => (x == null || typeof x === 'boolean' || !Number.isFinite(Number(x)) ? null : Number(x));
+      out[k].isEnabled = typeof v.isEnabled === 'boolean' ? v.isEnabled
+        : (typeof v.is_enabled === 'boolean' ? v.is_enabled : null);
+      out[k].monthlyLimit = toNum(v.monthlyLimit != null ? v.monthlyLimit : v.monthly_limit);
+      out[k].usedCredits = toNum(v.usedCredits != null ? v.usedCredits : v.used_credits);
+    }
+  }
+  return out;
+}
+
+function mergeTokenBuckets(a, b) {
+  const r = emptyTokenBucket();
+  for (const src of [a, b]) {
+    if (!src) continue;
+    r.input += Number(src.input) || 0;
+    r.output += Number(src.output) || 0;
+    r.cacheRead += Number(src.cacheRead) || 0;
+    r.cacheCreate += Number(src.cacheCreate) || 0;
+    r.total += Number(src.total) || 0;
+    r.turns += Number(src.turns) || 0;
+    const models = src.models || {};
+    for (const [m, v] of Object.entries(models)) {
+      if (!r.models[m]) r.models[m] = { input: 0, output: 0, total: 0, turns: 0 };
+      r.models[m].input += Number(v.input) || 0;
+      r.models[m].output += Number(v.output) || 0;
+      r.models[m].total += Number(v.total) || 0;
+      r.models[m].turns += Number(v.turns) || 0;
+    }
+  }
+  return r;
+}
+
+/**
+ * @param {object} deps
+ * @param {object} deps.vpsWizard
+ * @param {() => string} deps.getChatsRoot
+ * @param {{ force?: boolean }} [opts]
+ */
+async function fetchClaudeUsage(deps, opts = {}) {
+  const force = !!(opts && opts.force);
+  const now = Date.now();
+
+  if (!force && _usageCache.value && (now - _usageCache.at) < USAGE_TTL_MS) {
+    return {
+      ..._usageCache.value,
+      cached: true,
+      cooldownRemainingSec: 0,
+    };
+  }
+
+  if (force && _usageCache.forceAt && (now - _usageCache.forceAt) < FORCE_COOLDOWN_MS) {
+    const remain = Math.ceil((FORCE_COOLDOWN_MS - (now - _usageCache.forceAt)) / 1000);
+    if (_usageCache.value) {
+      return {
+        ..._usageCache.value,
+        cached: true,
+        cooldownRemainingSec: remain,
+        oauthNote: (_usageCache.value.oauthNote || '') || `刷新冷却中，请 ${remain} 秒后再试。`,
+      };
+    }
+    return {
+      ok: false,
+      source: 'cooldown',
+      cached: true,
+      fetchedAt: new Date().toISOString(),
+      cooldownRemainingSec: remain,
+      oauthNote: `刷新冷却中，请 ${remain} 秒后再试。`,
+      account: null,
+      windows: {},
+      tokens: { fiveHour: emptyTokenBucket(), today: emptyTokenBucket(), sevenDay: emptyTokenBucket() },
+    };
+  }
+
+  const vpsWizard = deps.vpsWizard;
+  const chatsRoot = typeof deps.getChatsRoot === 'function' ? deps.getChatsRoot() : '';
+  const localTokens = countLocalTokens(chatsRoot);
+
+  let remote = null;
+  let oauthNote = '';
+  try {
+    const wst = vpsWizard.loadState() || {};
+    if (!wst.connection || !(wst.fingerprint && wst.fingerprint.confirmed)) {
+      throw new Error('尚未完成 VPS SSH 与指纹确认');
+    }
+    const py = buildRemoteUsagePy();
+    const b64 = Buffer.from(py, 'utf8').toString('base64');
+    const rem = await vpsWizard.runRemoteScript(
+      `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
+      { timeoutMs: 12000, keepTail: true }
+    );
+    const text = String((rem && rem.output) || '');
+    const m = text.match(/TAKT_CLAUDE_USAGE:(\{[\s\S]*\})/);
+    if (m) {
+      try { remote = JSON.parse(m[1]); } catch { remote = null; }
+    }
+    if (!remote) {
+      oauthNote = 'VPS 探测未返回额度数据，已使用本机归档会话统计。';
+    }
+  } catch (e) {
+    oauthNote = '无法连接 VPS 查询额度：' + (e && e.message ? e.message : String(e));
+  }
+
+  const windows = enrichWindows((remote && remote.windows) || {});
+  const remoteTokens = (remote && remote.tokens) || {};
+  // Prefer VPS project stats; if empty, fall back / merge with local chatsDir
+  const pickTok = (key) => {
+    const r = remoteTokens[key];
+    const l = localTokens[key];
+    if (r && Number(r.total) > 0) return r;
+    if (l && Number(l.total) > 0) return mergeTokenBuckets(r, l);
+    return r || l || emptyTokenBucket();
+  };
+
+  const result = {
+    ok: true,
+    source: (remote && remote.source) || (oauthNote ? 'local-fallback' : 'offline'),
+    cached: false,
+    fetchedAt: (remote && remote.fetchedAt) || new Date().toISOString(),
+    cooldownRemainingSec: 0,
+    oauthNote: (remote && remote.oauthNote) || oauthNote || '',
+    account: (remote && remote.account) || {
+      loggedIn: false,
+      authType: 'unknown',
+      subscription: null,
+      tier: null,
+      maskedEmail: null,
+      tokenValid: false,
+      tokenExpiresAt: null,
+    },
+    windows,
+    tokens: {
+      fiveHour: pickTok('fiveHour'),
+      today: pickTok('today'),
+      sevenDay: pickTok('sevenDay'),
+    },
+  };
+
+  _usageCache = {
+    at: Date.now(),
+    value: { ...result, cached: false },
+    // Always stamp forceAt so the first successful fetch also starts the 15s force cooldown
+    forceAt: Date.now(),
+  };
+  return result;
+}
+
+module.exports = {
+  USAGE_TTL_MS,
+  FORCE_COOLDOWN_MS,
+  getCachedUsage,
+  peekCachedUsage,
+  fetchClaudeUsage,
+  maskEmail,
+  resetInText,
+  countLocalTokens,
+};

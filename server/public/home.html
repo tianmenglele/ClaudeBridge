@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>概览主页 · 云桥台</title>
+<link rel="icon" type="image/svg+xml" href="/takt-icon.svg"/>
+<link rel="alternate icon" href="/favicon.ico"/>
+<style>
+:root{
+  --bg:#090b10; --card:#10141e; --card-hi:#141a28; --fg:#eef2f7; --muted:#8e9ab0; --hint:#606b80;
+  --line:rgba(255,255,255,.07); --line-hi:rgba(91,157,255,.26);
+  --acc:#5b9dff; --acc-deep:#295ec8; --acc-soft:rgba(91,157,255,.12);
+  --ok:#6bcf8e; --warn:#f0c14d; --bad:#ff8e8e;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font:13px/1.45 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;
+  background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;
+}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a:hover{color:var(--fg);background:#151b28}
+.appnav a.on{background:var(--acc-soft);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+
+main{flex:1;min-height:0;overflow:auto;padding:10px 18px}
+.shell{
+  max-width:1320px;width:100%;min-height:100%;margin:0 auto;
+  display:flex;flex-direction:column;gap:9px;
+}
+
+.setup-banner{
+  display:none;border:1px solid rgba(240,193,77,.42);
+  background:linear-gradient(90deg,rgba(240,193,77,.11),rgba(16,20,30,.95));
+  border-radius:10px;padding:10px 14px;
+}
+.setup-banner.on{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.setup-banner b{color:#ffd78a}
+
+.update-banner{
+  display:none;border:1px solid rgba(240,193,77,.35);
+  background:linear-gradient(90deg,rgba(240,193,77,.10),rgba(20,25,38,.94));
+  border-radius:10px;padding:6px 12px;
+  align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.update-banner.on{display:flex}
+.update-banner .up-left{display:flex;align-items:center;gap:9px;font-size:12.5px;color:#f5df9c}
+.update-banner .up-dot{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:0 0 auto}
+
+/* 顶部主控横幅 */
+.cmd-hero{
+  background:
+    radial-gradient(ellipse 65% 120% at 0% 0%, rgba(68,130,240,.14), transparent 60%),
+    linear-gradient(165deg, #141c2c 0%, #10141f 68%, #0e121b 100%);
+  border:1px solid var(--line-hi);
+  border-radius:12px;
+  padding:12px 16px;
+  display:grid;
+  grid-template-columns:minmax(0,1.45fr) auto;
+  gap:12px;
+  align-items:center;
+}
+@media (max-width:860px){.cmd-hero{grid-template-columns:1fr}}
+.hero-left{display:grid;gap:6px;min-width:0}
+.kicker-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kicker{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;letter-spacing:.03em;color:#8cbeff}
+.kicker i{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.ver-pill{font-size:10.5px;color:var(--hint);padding:1px 7px;border-radius:999px;border:1px solid var(--line);font-family:ui-monospace,Consolas,monospace}
+h1{margin:0;font-size:19px;font-weight:750;letter-spacing:-.2px;color:#f4f7fc}
+.lead{margin:0;color:var(--muted);font-size:12.5px;line-height:1.45}
+.status-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:2px}
+.tag{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);font-size:11.5px;color:var(--muted);background:rgba(255,255,255,.025)}
+.tag.ok{border-color:rgba(107,207,142,.38);color:var(--ok);background:rgba(107,207,142,.08)}
+.tag.warn{border-color:rgba(240,193,77,.38);color:var(--warn);background:rgba(240,193,77,.08)}
+.tag.bad{border-color:rgba(255,142,142,.38);color:var(--bad);background:rgba(255,142,142,.08)}
+
+.hero-right{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+@media (max-width:860px){.hero-right{align-items:flex-start}}
+.cta-main-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.cta-sub-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+
+button,a.btn{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:8px;padding:7px 13px;font:600 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  transition:background .13s,border-color .13s,transform .08s;
+}
+button:hover,a.btn:hover{background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button:active{transform:translateY(1px)}
+button:disabled{opacity:.6;cursor:wait}
+button.primary,a.primary{
+  background:linear-gradient(180deg,#3b7cf5 0%,#2659c8 100%);
+  border-color:#6ba3ff;color:#fff;font-weight:700;font-size:13.5px;
+  padding:9px 20px;box-shadow:0 4px 14px rgba(45,108,223,.28);
+}
+button.primary:hover,a.primary:hover{background:linear-gradient(180deg,#4a88ff 0%,#2e64da 100%)}
+button.subtle,a.subtle{padding:4px 10px;font-size:11.5px;background:rgba(255,255,255,.035);color:var(--muted)}
+button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.075)}
+
+.banner-feedback{display:grid;gap:3px}
+.hint{font-size:11.5px;color:var(--hint);line-height:1.4;margin:0}
+.hint.ok{color:#8fd99f}.hint.err{color:var(--bad)}.hint.info{color:#a8cbff}.hint.warn{color:var(--warn)}
+
+/* 四宫格实时指标矩阵 */
+.dual-cards{
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  gap:11px;
+}
+@media (max-width:980px){.dual-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.dual-cards{grid-template-columns:1fr}}
+
+.stat-card{
+  background:linear-gradient(180deg,var(--card-hi) 0%,var(--card) 100%);
+  border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+  display:flex;flex-direction:column;gap:5px;
+}
+.stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.stat-title{font-size:12px;font-weight:650;color:var(--muted);margin:0}
+.stat-big{font-size:16px;font-weight:750;color:#f3f6fb;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
+.pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
+.pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
+.pill.bad{border-color:rgba(255,142,142,.42);color:var(--bad);background:rgba(255,142,142,.08)}
+.kv{display:grid;gap:4px;font-size:11.5px;color:var(--muted);margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,.05)}
+.kv-row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.kv-k{color:var(--hint);flex:0 0 auto}
+.kv-v{color:#d5deec;font-family:ui-monospace,Consolas,monospace;font-size:11px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 下半区双栏主面板 */
+.main-grid{
+  flex:0 0 auto;
+  display:grid;
+  grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);
+  gap:12px;
+  align-items:stretch;
+}
+@media (max-width:900px){.main-grid{grid-template-columns:1fr}}
+
+.board-card{
+  background:var(--card);border:1px solid var(--line);border-radius:11px;padding:11px 14px;
+  display:flex;flex-direction:column;gap:8px;
+}
+.board-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.06)}
+.board-head h2{margin:0;font-size:13px;font-weight:700;color:#e5edf9}
+.board-head-sub{font-size:11px;color:var(--hint)}
+
+a.jump-btn{
+  padding:4px 10px;font-size:11.5px;border-radius:7px;
+  background:rgba(91,157,255,.12);border:1px solid rgba(91,157,255,.32);
+  color:#94c4ff;font-weight:650;text-decoration:none;white-space:nowrap;
+}
+a.jump-btn:hover{background:rgba(91,157,255,.22);color:#fff}
+
+/* 工作区与目录面板 */
+.ws-table{display:flex;flex-direction:column;gap:9px;flex:1}
+.ws-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  background:#0d111a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px 11px;
+}
+.ws-proj-card{
+  background:#0d111a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:10px 12px;
+  display:grid;gap:6px;
+}
+.ws-proj-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ws-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+@media (max-width:680px){.ws-pair{grid-template-columns:1fr}}
+.ws-pair-cell{
+  background:#0d111a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px 11px;
+  display:grid;gap:5px;min-width:0;align-content:start;
+}
+.ws-cell-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.ws-mini-link{font-size:10.5px;color:#8cbeff;text-decoration:none;white-space:nowrap}
+.ws-mini-link:hover{text-decoration:underline;color:#bcd8ff}
+.ws-foot-row{margin-top:auto}
+.ws-meta{min-width:0;display:grid;gap:2px}
+.ws-label{font-size:10.5px;color:var(--hint);display:flex;align-items:center;gap:6px}
+.ws-val{font-size:12px;color:#e1e9f5;font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-sub-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+.ws-chip{font-size:10.5px;color:#a9c7f2;background:rgba(91,157,255,.09);border:1px solid rgba(91,157,255,.22);border-radius:5px;padding:2px 7px;font-family:ui-monospace,Consolas,monospace;display:inline-flex;align-items:center;gap:4px}
+.ws-btn{padding:4px 10px;font-size:11px;flex:0 0 auto}
+
+/* 三段式实时链路拓扑 */
+.topo-flow{
+  display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1fr);gap:6px;align-items:center;
+  background:#0c1018;border:1px solid rgba(255,255,255,.06);border-radius:9px;padding:10px;
+}
+@media (max-width:680px){.topo-flow{grid-template-columns:1fr;text-align:center}.topo-arrow{transform:rotate(90deg)}}
+.topo-node{
+  background:#131a27;border:1px solid rgba(91,157,255,.16);border-radius:8px;padding:8px 9px;
+  display:grid;gap:2px;min-width:0;
+}
+.topo-node .t-kicker{font-size:10px;color:#8cbeff;display:flex;align-items:center;gap:5px;font-weight:650}
+.topo-node .t-kicker i{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.topo-node .t-kicker i.warn{background:var(--warn)}
+.topo-node b{font-size:11.5px;color:#eef2f8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo-node small{font-size:10.5px;color:var(--muted);font-family:ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo-arrow{color:#5b9dff;font-size:11px;font-family:ui-monospace,Consolas,monospace;text-align:center;line-height:1.15;padding:0 1px;user-select:none}
+.topo-arrow small{display:block;font-size:9px;color:var(--hint)}
+
+.guard-list{display:grid;gap:6px}
+.guard-row{
+  display:grid;grid-template-columns:22px minmax(0,1fr);gap:8px;align-items:start;
+  padding:6px 9px;border-radius:8px;background:#0d111a;border:1px solid rgba(255,255,255,.05);
+}
+.guard-ico{
+  width:22px;height:22px;border-radius:6px;background:rgba(91,157,255,.11);border:1px solid rgba(91,157,255,.24);
+  color:#8cbeff;display:grid;place-items:center;font-size:10.5px;font-weight:700;
+}
+.guard-row b{display:block;font-size:11.5px;color:#e7eef9;margin-bottom:1px}
+.guard-row p{margin:0;font-size:11px;color:var(--muted);line-height:1.35}
+
+.foot-bar{
+  margin-top:auto;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding-top:6px;font-size:11px;color:var(--hint);
+}
+.one-job{font-size:11px;color:var(--hint);margin:0;max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* EN @ 1100×760: keep footer on first screen, no vertical overflow */
+body.takt-locale-en.takt-dashboard .cmd-hero h1{font-size:17px}
+body.takt-locale-en.takt-dashboard .lead{font-size:11.5px;line-height:1.35}
+body.takt-locale-en.takt-dashboard .one-job{font-size:10.5px;max-width:72%}
+body.takt-locale-en.takt-dashboard .foot-bar{padding-top:4px;gap:6px}
+body.takt-locale-en.takt-dashboard main{padding:8px 14px}
+body.takt-locale-en.takt-dashboard .shell{gap:7px}
+#taktLocaleBtn{flex:0 0 auto}
+
+dialog.takt-dialog{
+  background:#121722;color:var(--fg);border:1px solid #32466a;border-radius:12px;
+  padding:16px 18px;max-width:500px;width:calc(100vw - 32px);box-shadow:0 22px 60px rgba(0,0,0,.72);
+}
+dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76)}
+dialog.takt-dialog h2{margin:0 0 8px;font-size:15px;color:#f2f6fc}
+dialog.takt-dialog p,dialog.takt-dialog li{font-size:12.5px;color:var(--muted);line-height:1.55;margin:0 0 6px}
+dialog.takt-dialog ul{margin:8px 0 12px;padding-left:20px}
+dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-radius:4px;padding:2px 6px;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#b8d4ff}
+.rule-box{border:1px solid var(--line);background:#0d121c;border-radius:8px;padding:9px 11px;margin-bottom:7px}
+.rule-box b{color:#9ec7ff;font-size:12.5px;display:block;margin-bottom:2px}
+.dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+#dlgRemoteInfo{max-width:560px;max-height:min(680px,calc(100vh - 40px));overflow:auto}
+#dlgRemoteInfo .remote-ack{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:12px;color:var(--muted)}
+#dlgRemoteInfo .remote-ack input{margin-top:2px}
+#dlgRemoteInfo .url-list{display:grid;gap:6px;margin:6px 0 10px}
+#dlgRemoteInfo .url-row{display:flex;gap:6px;align-items:center}
+#dlgRemoteInfo .url-row code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlgRemoteInfo .qr-box{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0}
+#dlgRemoteInfo .qr-box canvas{width:136px;height:136px;image-rendering:pixelated;border-radius:8px;background:#fff}
+#dlgRemoteInfo details.adv{margin:8px 0;border:1px solid var(--line);border-radius:8px;padding:6px 10px;background:#0d121c}
+#dlgRemoteInfo details.adv summary{cursor:pointer;color:#9ec7ff;font-size:12.5px;font-weight:650}
+#dlgRemoteInfo .remote-status{font-size:12px;color:var(--hint);margin:0 0 8px}
+#dlgRemoteInfo .remote-status.warn{
+  color:#ffd08a;background:rgba(214,160,61,.12);border:1px solid rgba(214,160,61,.4);
+  border-radius:8px;padding:7px 10px;font-weight:650;
+}
+#btnRemoteAccessInfo .ra-badge{
+  display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;
+  background:rgba(255,255,255,.06);color:var(--hint);border:1px solid var(--line);vertical-align:middle;
+}
+#btnRemoteAccessInfo .ra-badge.on{background:rgba(61,214,140,.14);color:var(--ok);border-color:rgba(61,214,140,.35)}
+.quota-bar{height:5px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:3px 0 0}
+.quota-bar>i{display:block;height:100%;border-radius:999px;background:var(--ok);width:0%;transition:width .25s}
+.quota-bar.warn>i{background:var(--warn)}.quota-bar.bad>i{background:var(--bad)}
+#cardClaude{max-height:155px;overflow:hidden;gap:4px}
+#cardClaude .stat-head{gap:5px;flex-wrap:nowrap}
+#cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+#btnOpenClaudeQuota{
+  appearance:none;border:1px solid rgba(91,157,255,.32);background:rgba(91,157,255,.1);
+  color:#94c4ff;border-radius:999px;padding:2px 8px;font:650 10.5px "Microsoft YaHei UI",system-ui;
+  cursor:pointer;white-space:nowrap;line-height:1.2;
+}
+#btnOpenClaudeQuota:hover{background:rgba(91,157,255,.2);color:#fff}
+.quota-mini{display:grid;gap:3px;margin-top:2px;font-size:11px;color:var(--muted)}
+.quota-mini .kv-row{align-items:center}
+.quota-mini .qm-track{
+  display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;justify-content:flex-end;
+}
+.quota-mini .quota-bar{width:72px;flex:0 0 72px;margin:0;height:4px}
+.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;color:#d5deec;font-size:10.5px;min-width:2.8em;text-align:right}
+#dlgClaudeQuota{max-width:560px;max-height:min(720px,calc(100vh - 32px));overflow:auto}
+.quota-extra-line{font-size:11.5px;color:var(--muted);margin:2px 0 6px;padding:5px 8px;border-radius:6px;background:#0d121c;border:1px dashed var(--line)}
+.quota-extra-line.on{color:#d5deec;border-style:solid;border-color:rgba(91,157,255,.3)}
+#dlgClaudeQuota .rule-box{padding:7px 10px;margin-bottom:5px}
+#dlgClaudeQuota .quota-grid{grid-template-columns:1fr 1fr;gap:6px;margin:6px 0}
+#dlgClaudeQuota .quota-item{padding:6px 9px}
+#dlgClaudeQuota .quota-item .q-meta{margin-top:2px}
+#dlgClaudeQuota .quota-extra-line{margin:0 0 4px;padding:4px 8px}
+#dlgClaudeQuota .token-title{display:block;margin:6px 0 3px;font-size:12.5px;color:#9ec7ff}
+#dlgClaudeQuota #quotaResetCardBox .rc-feedback{margin-top:4px}
+#dlgClaudeQuota .token-table{margin-top:4px}
+#dlgClaudeQuota .token-table th,#dlgClaudeQuota .token-table td{padding:3px 5px}
+#dlgClaudeQuota .dlg-foot{margin-top:8px}
+#quotaResetCardBox{margin:7px 0 4px;padding:7px 10px;border-radius:8px;background:#0d121c;border:1px solid var(--line)}
+#quotaResetCardBox.warn{border-color:rgba(230,192,123,.65);background:rgba(230,192,123,.07);box-shadow:0 0 0 1px rgba(230,192,123,.18) inset}
+#quotaResetCardBox b.rc-title{display:block;font-size:12.5px;color:#9ec7ff;margin-bottom:4px}
+#quotaResetCardBox.warn b.rc-title{color:#f0d08a}
+#quotaResetCardBox ol{margin:0 0 6px;padding-left:18px;font-size:11.5px;color:var(--muted);line-height:1.55}
+#quotaResetCardBox ol b{color:#d5deec;font-weight:650}
+#quotaResetCardBox .rc-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#quotaResetCardBox .rc-feedback{font-size:11px;color:var(--hint);margin:6px 0 0;min-height:1em;word-break:break-all}
+#quotaResetCardBox .rc-feedback.ok{color:var(--ok)}
+#quotaResetCardBox .rc-feedback.err{color:#ff8a8a}
+.quota-grid{display:grid;gap:8px;margin:8px 0}
+.quota-item{background:#0d121c;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.quota-item b{display:block;font-size:12px;color:#9ec7ff;margin-bottom:2px}
+.quota-item .q-meta{font-size:11px;color:var(--hint);margin-top:3px}
+.token-table{width:100%;border-collapse:collapse;font-size:11.5px;margin-top:6px}
+.token-table th,.token-table td{border-bottom:1px solid rgba(255,255,255,.06);padding:5px 6px;text-align:right}
+.token-table th:first-child,.token-table td:first-child{text-align:left}
+.token-table th{color:var(--hint);font-weight:650}
+.shield-line{font-size:11px;color:#8fd99f;margin:0 0 8px}
+html[lang="en"] .foot-bar{padding:4px 10px!important}
+html[lang="en"] .foot-bar .one-job{font-size:11px!important;line-height:1.2!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72%}
+html[lang="en"] .cmd-hero .lead{font-size:12px;line-height:1.35}
+html[lang="en"].takt-en-compact .shell{gap:8px}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-compact takt-dashboard">
+<nav class="appnav" aria-label="日常工具">
+  <a class="on" href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" id="cfgLink" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<script src="/takt-offline-qr.js"></script>
+<script src="/takt-open-workbench.js"></script>
+<main>
+  <div class="shell">
+    <section class="setup-banner" id="setupBanner" role="status">
+      <div><b>尚未完成节点配置。</b> 请先运行连接向导绑定你的远端服务器，完成后即可手动启动工作台。</div>
+      <div class="cta-main-row">
+        <a class="btn primary" href="/welcome.html">开始配置</a>
+        <a class="btn" href="/wizard.html">打开向导</a>
+      </div>
+    </section>
+
+    <section class="setup-banner" id="newbieGuideBar" role="status" style="border-color:rgba(91,157,255,.42);background:linear-gradient(90deg,rgba(91,157,255,.12),rgba(16,20,30,.95))">
+      <div><b style="color:#9ec7ff">新手就绪引导</b> · 点此直达尚未完成的步骤（本地目录 / 聊天归档 / 方案 A 桥接）。</div>
+      <div class="cta-main-row">
+        <a class="btn" href="/settings.html#paths">配置目录</a>
+        <a class="btn" href="/bridge.html">开启方案 A</a>
+        <a class="btn" href="/wizard.html">打开向导</a>
+      </div>
+    </section>
+
+    <section class="update-banner" id="updateNoticeBar" role="status">
+      <div class="up-left">
+        <span class="up-dot"></span>
+        <span id="updateNoticeText">检测到可用组件或安全规则更新</span>
+      </div>
+      <a class="btn subtle" href="/updates.html">查看并更新 →</a>
+    </section>
+
+    <!-- 顶部主控横幅 -->
+    <section class="cmd-hero">
+      <div class="hero-left">
+        <div class="kicker-row">
+          <span class="kicker"><i></i>云桥台 · VPS 专线控制台</span>
+          <span class="ver-pill">手动按需拉起</span>
+        </div>
+        <h1>CloudCLI 远端工作台</h1>
+        <p class="lead">点击右侧按钮按需建立 SSH 加密隧道并在浏览器打开工作台；支持同项目多子目录跨目录读写。</p>
+        <div class="status-row" id="statusRow">
+          <span class="tag" id="tagStage">配置：检测中…</span>
+          <span class="tag" id="tagNode">节点：检测中…</span>
+          <span class="tag" id="tagCloud">CloudCLI：检测中…</span>
+        </div>
+        <div class="banner-feedback">
+          <p class="hint" id="persistErr" hidden></p>
+          <p class="hint" id="launchNote" hidden></p>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div class="cta-main-row">
+          <button type="button" class="primary" id="btnLaunchWorkbench" data-open-workbench>▶ 启动工作台</button>
+          <button type="button" id="btnOpenSsh">⌨ SSH 终端</button>
+        </div>
+        <div class="cta-sub-row">
+          <button type="button" class="subtle" id="btnUserGuide">使用指南</button>
+          <button type="button" class="subtle" id="btnAntiBan">🛡 防封指南</button>
+          <button type="button" class="subtle" id="btnRemoteAccessInfo">📱 跨设备访问 <span class="ra-badge" id="remoteAccessBadge">仅本机</span></button>
+          <span class="tag" id="privacyShieldBadge" title="隐私防风控盾">隐私盾：检测中</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四宫格核心运行指标 -->
+    <section class="dual-cards" aria-label="运行状态总览">
+      <div class="stat-card" id="cardVps">
+        <div class="stat-head">
+          <h2 class="stat-title">VPS 节点与出口</h2>
+          <span class="pill" id="pillVps">检测中</span>
+        </div>
+        <div class="stat-big" id="vpsEgressBig">—</div>
+        <div class="kv">
+          <div class="kv-row"><span class="kv-k">SSH 目标</span><span class="kv-v" id="vpsEndpoint">—</span></div>
+          <div class="kv-row"><span class="kv-k">主机指纹</span><span class="kv-v" id="vpsFp">SHA256 已核对</span></div>
+        </div>
+      </div>
+
+      <div class="stat-card" id="cardClaude">
+        <div class="stat-head">
+          <h2 class="stat-title">Claude 远端引擎</h2>
+          <div class="stat-head-actions">
+            <span class="pill" id="pillClaude">检测中</span>
+            <button type="button" id="btnOpenClaudeQuota">额度详情</button>
+          </div>
+        </div>
+        <div class="stat-big" id="claudeVerBig">Claude Code</div>
+        <div class="kv">
+          <div class="kv-row"><span class="kv-k">套餐账号</span><span class="kv-v" id="vpsClaude">读取中…</span></div>
+        </div>
+        <div class="quota-mini" id="claudeQuotaMini" hidden>
+          <div class="kv-row">
+            <span class="kv-k">5h 额度</span>
+            <span class="qm-track">
+              <span class="quota-bar" id="qMini5hBar"><i id="qMini5hFill"></i></span>
+              <span class="qm-pct" id="qMini5hPct">—</span>
+            </span>
+          </div>
+          <div class="kv-row">
+            <span class="kv-k">7d 额度</span>
+            <span class="qm-track">
+              <span class="quota-bar" id="qMini7dBar"><i id="qMini7dFill"></i></span>
+              <span class="qm-pct" id="qMini7dPct">—</span>
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <div class="stat-card" id="cardCloud">
+        <div class="stat-head">
+          <h2 class="stat-title">CloudCLI 独立隧道</h2>
+          <span class="pill" id="pillCloud">检测中</span>
+        </div>
+        <div class="stat-big" id="cloudRouteBig">:3001 → :3101</div>
+        <div class="kv">
+          <div class="kv-row"><span class="kv-k">本地入口</span><span class="kv-v" id="cloudRoute">127.0.0.1:3001</span></div>
+          <div class="kv-row"><span class="kv-k">免引导注入</span><span class="kv-v" id="cloudOnboard">待就绪</span></div>
+        </div>
+      </div>
+
+      <div class="stat-card" id="cardHealth">
+        <div class="stat-head">
+          <h2 class="stat-title">多项目与节点保活</h2>
+          <span class="pill" id="pillHealth">同步中</span>
+        </div>
+        <div class="stat-big" id="cloudProjects">1 个项目</div>
+        <div class="kv">
+          <div class="kv-row"><span class="kv-k">内存 / Swap</span><span class="kv-v" id="vpsMemSnap">—</span></div>
+          <div class="kv-row"><span class="kv-k">拥塞控制</span><span class="kv-v" id="vpsBbrSnap">—</span></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 下半区双栏：当前项目与工作目录（含跳转快捷按钮） + 链路拓扑与守护 -->
+    <section class="main-grid">
+      <div class="board-card">
+        <div class="board-head">
+          <h2>当前项目与工作目录</h2>
+          <a class="jump-btn" id="btnGoPathSettings" href="/settings.html#paths">配置项目目录 →</a>
+        </div>
+
+        <div class="ws-table">
+          <div class="ws-proj-card">
+            <div class="ws-proj-top">
+              <span class="ws-label">当前激活项目 <span class="pill ok" id="badgeProjectCount">1 个项目</span></span>
+              <button type="button" class="ws-btn" id="btnOpenLocalWork">打开主目录</button>
+            </div>
+            <span class="ws-val" id="valLocalWork">加载中…</span>
+            <div class="ws-sub-chips" id="subDirChips"></div>
+          </div>
+
+          <div class="ws-pair">
+            <div class="ws-pair-cell">
+              <div class="ws-cell-head">
+                <span class="ws-label">远端工作区</span>
+                <span class="pill ok" id="badgeRemoteSync">侧栏已就绪</span>
+              </div>
+              <span class="ws-val" id="valRemoteWork">/home/dev/work</span>
+            </div>
+
+            <div class="ws-pair-cell">
+              <div class="ws-cell-head">
+                <span class="ws-label">对话归档 <span class="pill" id="badgeChatsCount">会话 —</span></span>
+                <a class="ws-mini-link" href="/settings.html#chatsCard">管理 →</a>
+              </div>
+              <span class="ws-val" id="valChatsDir">加载中…</span>
+            </div>
+          </div>
+
+          <div class="ws-item ws-foot-row">
+            <div class="ws-meta">
+              <span class="ws-label">本机桥接与工具 <span class="pill" id="badgeHomeBridge">检测中</span></span>
+              <span class="ws-val" id="valHomeBridge">方案 A (MCP) / 方案 B (SSH)</span>
+            </div>
+            <a class="btn ws-btn" href="/bridge.html">配置桥接</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="board-card">
+        <div class="board-head">
+          <h2>实时连接链路与守护状态</h2>
+          <span class="board-head-sub" id="topoSummary">仅回环 127.0.0.1 加密转发</span>
+        </div>
+
+        <div class="topo-flow">
+          <div class="topo-node">
+            <span class="t-kicker"><i id="dotLocal"></i>Windows 入口</span>
+            <b id="topoLocalTitle">系统默认浏览器</b>
+            <small id="topoLocalSub">127.0.0.1:3001</small>
+          </div>
+          <div class="topo-arrow">━▶<small>SSH</small></div>
+          <div class="topo-node">
+            <span class="t-kicker"><i id="dotTunnel"></i>VPS 隔离守护</span>
+            <b id="topoRemoteTitle">CloudCLI :3101</b>
+            <small id="topoRemoteSub">dev · auth.db</small>
+          </div>
+          <div class="topo-arrow">━▶<small>PTY</small></div>
+          <div class="topo-node">
+            <span class="t-kicker"><i id="dotClaude"></i>远端开发算力</span>
+            <b id="topoWorkTitle">Claude + 多目录</b>
+            <small id="topoWorkSub">/home/dev/work</small>
+          </div>
+        </div>
+
+        <div class="guard-list">
+          <div class="guard-row">
+            <div class="guard-ico">01</div>
+            <div>
+              <b>用户级独立端口 (:3101) 防串号</b>
+              <p>隔离其它账户的 3001 进程并预设深色免引导触发器，直达项目对话区。</p>
+            </div>
+          </div>
+          <div class="guard-row">
+            <div class="guard-ico">02</div>
+            <div>
+              <b>同项目 1 主 + 多子目录全局跨读写</b>
+              <p>保存即写入 .claude/settings.local.json 与 _extra_dirs，任何对话自由操作。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="ws-item" style="margin-top:auto">
+          <div class="ws-meta">
+            <span class="ws-label">SSH 命令行直连</span>
+            <span class="ws-val" id="valSshCmd">ssh dev@host</span>
+          </div>
+          <button type="button" class="ws-btn" id="btnCopySsh">复制命令</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="foot-bar">
+      <p class="one-job">云桥台桌面管家 · 本机轻壳守护远端 Claude Code 与 CloudCLI 工作空间</p>
+      <span id="lastSyncClock">自动守护同步中</span>
+    </footer>
+  </div>
+</main>
+
+<dialog id="dlgRemoteInfo" class="takt-dialog" aria-labelledby="dlgRemoteTitle">
+  <h2 id="dlgRemoteTitle">跨设备访问 CloudCLI · 使用与安全</h2>
+  <p class="remote-status" id="remoteAccessStatus">状态：仅本机回环（127.0.0.1）· 默认关闭</p>
+  <div class="rule-box">
+    <b>防风控与隐私（始终有效）</b>
+    Claude 出口与隐私防火墙仍在 VPS 与受控 MCP 运行，不会泄漏本机系统信息 / 公网 IP / 真实时区。跨设备只是把本机 CloudCLI 网页代理开给可信内网，不改变防风控路径。
+  </div>
+  <div class="rule-box">
+    <b>使用前必读</b>
+    主控电脑需保持云桥台运行且不休眠；务必为 CloudCLI 设置强登录密码；切勿在公共 Wi-Fi 开放；用完请随手关闭跨设备访问。
+  </div>
+  <label class="remote-ack" for="chkRemoteAccessAck">
+    <input type="checkbox" id="chkRemoteAccessAck">
+    <span>我已阅读上述安全与防风控提示，确认仅在可信内网 / Tailscale 中短时开放。</span>
+  </label>
+  <div class="dlg-foot" style="justify-content:space-between;margin-top:4px">
+    <button type="button" id="btnToggleRemoteAccess">开启跨设备访问</button>
+    <button type="button" class="primary" id="btnCloseRemoteDlg">关闭</button>
+  </div>
+  <b style="display:block;margin:10px 0 4px;font-size:12.5px;color:#9ec7ff">局域网访问地址</b>
+  <div class="url-list" id="remoteLanUrlList"><span class="hint">开启后显示可复制地址</span></div>
+  <b style="display:block;margin:6px 0 4px;font-size:12.5px;color:#9ec7ff">Tailscale 地址</b>
+  <div class="url-list" id="remoteTsUrlList"><span class="hint">若已安装 Tailscale 将自动列出</span></div>
+  <div class="qr-box">
+    <canvas id="remoteAccessQr" width="160" height="160" aria-label="离线二维码"></canvas>
+    <div>
+      <div class="hint" id="remoteQrHint">扫码打开（开启跨设备访问后自动生成）</div>
+      <p class="hint" id="remoteAccessNotices" style="margin-top:6px"></p>
+    </div>
+  </div>
+  <details class="adv">
+    <summary>防火墙放行命令（管理员）</summary>
+    <p class="hint" id="remoteFwDetail" style="margin:6px 0"></p>
+    <div class="url-row"><code id="remoteFwCmd">netsh advfirewall firewall add rule name="TAKT CloudCLI 3001" dir=in action=allow protocol=TCP localport=3001 profile=private</code>
+      <button type="button" class="sm" id="btnCopyFwCmd">复制</button></div>
+  </details>
+  <details class="adv">
+    <summary>其它电脑 SSH 本地转发</summary>
+    <div class="url-row" style="margin-top:6px"><code id="dlgForwardCmd">ssh -N -L 127.0.0.1:3001:127.0.0.1:3101 user@host</code>
+      <button type="button" class="sm" id="btnCopySshFwd">复制</button></div>
+  </details>
+</dialog>
+
+<dialog id="dlgUserGuide" class="takt-dialog" aria-labelledby="dlgUserGuideTitle">
+  <h2 id="dlgUserGuideTitle">使用指南 · 本地安全工作流</h2>
+  <div class="rule-box"><b>1. 本地目录与聊天归档</b>项目与 <code>/chats</code> 聊天记录 100% 留本机硬盘；设置页可挂载归档 VPS <code>~/.claude/projects</code>，历史对话不丢失。</div>
+  <div class="rule-box"><b>2. 防风控原理</b>对外出口在 VPS；隐私盾把真实盘符映射为 <code>/workspace</code>、<code>/extra/&lt;alias&gt;</code>，并脱敏主机名/用户名/时区/非回环 IP。</div>
+  <div class="rule-box"><b>3. 让 Claude 读本地代码与历史聊天</b>启用方案 A 后，在对话里让它调用 <code>local_search_files</code> / <code>local_read_file</code> 与 <code>local_chats_*</code> 工具即可。</div>
+  <div class="rule-box"><b>4. 调用本机 Godot / Blender</b>在「本机桥接」配置引擎路径，Claude 通过白名单工具 <code>godot_*</code> / <code>blender_*</code> 无头校验或渲染，不开放本机 Shell。</div>
+  <div class="dlg-foot"><button type="button" id="btnCloseUserGuide">知道了</button></div>
+</dialog>
+
+<dialog id="dlgClaudeQuota" class="takt-dialog" aria-labelledby="dlgClaudeQuotaTitle">
+  <h2 id="dlgClaudeQuotaTitle">Claude 账号实时额度</h2>
+  <p class="shield-line" id="quotaShieldLine">防风控：VPS 端直查 · 零本机直连 · 60s 节流缓存</p>
+  <div class="rule-box">
+    <b>脱敏账号</b>
+    <p id="quotaAccountLine" style="margin:0;color:#d5deec;font-size:12.5px">读取中…</p>
+  </div>
+  <div class="dlg-foot" style="justify-content:space-between;margin-top:0;margin-bottom:6px">
+    <span class="hint" id="quotaFetchedAt" style="margin:0"></span>
+    <button type="button" class="sm" id="btnRefreshClaudeQuota">刷新额度</button>
+  </div>
+  <div class="quota-grid" id="quotaWindowsGrid"></div>
+  <p class="quota-extra-line" id="quotaExtraLine">按量后备额度（Extra Usage）：读取中…</p>
+  <div id="quotaResetCardBox">
+    <b class="rc-title">🎟 使用 Claude 重置卡（Limit Resets）</b>
+    <ol>
+      <li><b>渠道一</b>：用 VPS 隔离浏览器访问 <code>claude.ai/settings/usage</code>，点击 <b>Reset for free</b>。严禁用本机普通浏览器直开，以防风控。</li>
+      <li><b>渠道二</b>：在对话或终端里运行 <code>/limit-reset</code>，快速重置 5 小时窗口。</li>
+    </ol>
+    <div class="rc-actions">
+      <button type="button" class="sm" id="btnOpenResetBrowser">🛡 VPS 隔离浏览器打开重置页</button>
+      <button type="button" class="sm" id="btnStopResetSocks" style="display:none">关闭隔离隧道</button>
+      <button type="button" class="sm" id="btnCopyLimitResetCmd">复制 /limit-reset</button>
+    </div>
+    <p class="rc-feedback" id="resetBrowserFeedback"></p>
+  </div>
+  <b class="token-title">真实 Token 消耗（会话统计）</b>
+  <table class="token-table" id="quotaTokenTable">
+    <thead><tr><th>窗口</th><th>Input</th><th>Output</th><th>Cache</th><th>合计</th><th>轮次</th></tr></thead>
+    <tbody id="quotaTokenBody"><tr><td colspan="6">加载中…</td></tr></tbody>
+  </table>
+  <p class="hint" id="quotaOauthNote" style="margin-top:8px"></p>
+  <div class="dlg-foot"><button type="button" class="primary" id="btnCloseClaudeQuota">关闭</button></div>
+</dialog>
+
+<dialog id="dlgAntiBan" class="takt-dialog" aria-labelledby="dlgAntiBanTitle">
+  <h2 id="dlgAntiBanTitle">Claude 防封与安全避坑四条铁律</h2>
+  <div class="rule-box">
+    <b>1. 远离成品号、代充与临时接码邮箱</b>
+    <p>使用本人常用邮箱与真实手机号注册，全程本人操作，避免批量黑卡连坐封号。</p>
+  </div>
+  <div class="rule-box">
+    <b>2. 订阅优先走 App Store / Google Play 官方内购</b>
+    <p>移动端官方商店风控成熟且售后有保障；若绑卡直付，账单地址须与节点归属地一致。</p>
+  </div>
+  <div class="rule-box">
+    <b>3. 新号循序渐进，切忌秒充高阶套餐</b>
+    <p>新账号先在固定 VPS 环境下正常轻量问答数日建立稳定画像，再升级 Pro / Max。</p>
+  </div>
+  <div class="rule-box">
+    <b>4. 出口环境保持恒定，避免跨国秒切</b>
+    <p>始终通过同一台固定出口的 VPS 运行 Claude Code，避免本机直连与多个海外节点来回跳变。</p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="primary" id="btnCloseAntiBan">我已知晓</button>
+  </div>
+</dialog>
+
+<script>
+(function(){
+  var currentLocalWork = '';
+  var currentSshCmd = '';
+  var lastClaudeUsage = null;
+  var quotaRefreshTimer = null;
+  var lastHub = null;
+  function tt(zh,en){ try{ if(window.TaktI18n&&typeof TaktI18n.t==='function') return TaktI18n.t(zh,en);}catch(_e){} return zh; }
+  function syncLocaleFromHub(hub){
+    try{
+      if(!hub||!hub.locale||!window.TaktI18n||typeof TaktI18n.setLocale!=='function') return;
+      var ls=null; try{ ls=localStorage.getItem('claudebridge.locale'); }catch(_e){}
+      if(!ls) TaktI18n.setLocale(hub.locale,{skipPost:true,silent:true});
+    }catch(_e){}
+  }
+
+  function setTag(el, text, kind){
+    if(!el) return;
+    el.textContent = text;
+    el.className = 'tag' + (kind ? (' ' + kind) : '');
+  }
+  function setPill(el, text, kind){
+    if(!el) return;
+    el.textContent = text;
+    el.className = 'pill' + (kind ? (' ' + kind) : '');
+  }
+  function setText(id, text){
+    var el = document.getElementById(id);
+    if (el) el.textContent = text;
+  }
+  async function api(url, opt){
+    var r = await fetch(url, Object.assign({ headers: { Origin: location.origin, 'Content-Type': 'application/json' } }, opt || {}));
+    var j = await r.json().catch(function(){ return {}; });
+    if (!r.ok || j.ok === false) throw new Error((j && j.error) || ('HTTP ' + r.status));
+    return j;
+  }
+  function showPersist(msg, kind){
+    var el = document.getElementById('persistErr');
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.className = 'hint ' + (kind || 'err');
+    el.textContent = msg;
+  }
+  function showNote(msg, kind){
+    var el = document.getElementById('launchNote');
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.className = 'hint ' + (kind || 'info');
+    el.textContent = msg;
+  }
+  function postUpdatesBadge(count){
+    try{
+      if(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function'){
+        window.chrome.webview.postMessage(JSON.stringify({ type: 'takt-updates-count', count: Number(count) || 0 }));
+      }
+    }catch(_e){}
+  }
+
+  async function loadHub(){
+    var hub = null;
+    var bridgePromise = fetch('/api/bridge/status', { headers: { Origin: location.origin } })
+      .then(function(r){ return r.ok ? r.json() : null; })
+      .catch(function(){ return null; });
+    try {
+      hub = await api('/api/dashboard');
+      lastHub = hub;
+      syncLocaleFromHub(hub);
+    } catch (e) {
+      setTag(document.getElementById('tagStage'), tt('服务未就绪','Service offline'), 'bad');
+      setTag(document.getElementById('tagNode'), tt('无法读取节点','Cannot read nodes'), 'bad');
+      setTag(document.getElementById('tagCloud'), tt('CloudCLI 未知','CloudCLI unknown'), 'warn');
+      setPill(document.getElementById('pillVps'), tt('服务离线','Offline'), 'bad');
+      setPill(document.getElementById('pillClaude'), tt('离线','Offline'), 'bad');
+      setPill(document.getElementById('pillCloud'), tt('未就绪','Not ready'), 'warn');
+      setPill(document.getElementById('pillHealth'), tt('离线','Offline'), 'warn');
+      document.getElementById('setupBanner').classList.add('on');
+      return;
+    }
+
+    bridgePromise.then(function(br){
+      var bBadge = document.getElementById('badgeHomeBridge');
+      var bText = document.getElementById('valHomeBridge');
+      if (!br || !br.ok) {
+        setPill(bBadge, tt('按需配置','Configure as needed'), '');
+        return;
+      }
+      var mcpUp = !!(br.mcpServer && br.mcpServer.up);
+      var mcpTun = !!(br.mcpTunnel && br.mcpTunnel.active);
+      var sshTun = !!((br.sshBridge && br.sshBridge.managedTunnel && br.sshBridge.managedTunnel.active)
+        || (br.sshBridge && br.sshBridge.externalTunnel && br.sshBridge.externalTunnel.active));
+      var lt = br.localTools || {};
+      var readyTools = [];
+      if (lt.godotExists) readyTools.push('Godot');
+      if (lt.blenderExists) readyTools.push('Blender');
+      if (Array.isArray(lt.customTools) && lt.customTools.length) readyTools.push(lt.customTools.length + ' 项自定义');
+      if (mcpTun && sshTun) setPill(bBadge, 'A+B 双链路已通', 'ok');
+      else if (mcpTun) setPill(bBadge, 'MCP 隧道已通', 'ok');
+      else if (sshTun) setPill(bBadge, 'SSH 反向已通', 'ok');
+      else if (mcpUp) setPill(bBadge, 'MCP :' + (br.mcpPort || 18765) + ' 就绪', 'ok');
+      else setPill(bBadge, '未启动', 'warn');
+      var desc = readyTools.length ? ('已配置：' + readyTools.join(' · ')) : '尚未配置本机引擎';
+      var tunNote = (mcpTun || sshTun) ? '隧道活跃' : '点击右侧一键连通 VPS';
+      if (bText) bText.textContent = desc + ' · ' + tunNote;
+    });
+
+    var stage = hub.stage || 'idle';
+    var accessOk = !!hub.accessOk;
+    var configured = !!hub.configured || (stage === 'done' && accessOk);
+    document.getElementById('setupBanner').classList.toggle('on', !configured);
+    var pathsOk = !!(hub.paths && hub.paths.workDir && hub.paths.chatsDir);
+    var privacyOk = !!(hub.privacyShield && hub.privacyShield.enabled);
+    var guideBar = document.getElementById('newbieGuideBar');
+    if (guideBar) guideBar.classList.toggle('on', configured && (!pathsOk || !privacyOk || !accessOk));
+    if (configured && pathsOk && accessOk && guideBar) guideBar.classList.remove('on');
+    var pBadge = document.getElementById('privacyShieldBadge');
+    if (pBadge) {
+      pBadge.textContent = privacyOk ? tt('隐私盾：已启用','Privacy shield: on') : tt('隐私盾：待启用','Privacy shield: pending');
+      pBadge.className = 'tag' + (privacyOk ? ' ok' : ' warn');
+    }
+    document.body.classList.toggle('takt-daily', configured);
+    document.body.classList.toggle('takt-setup', !configured);
+
+    var upd = hub.updatesSummary || null;
+    var totalUp = (upd && Number(upd.totalUpdates)) || 0;
+    var upBar = document.getElementById('updateNoticeBar');
+    if (upBar) {
+      upBar.classList.toggle('on', totalUp > 0);
+      if (totalUp > 0) {
+        var bits = [];
+        if (upd.toolUpdatesCount > 0) bits.push(upd.toolUpdatesCount + ' 个远端核心工具');
+        if (upd.repoUpdatesCount > 0) bits.push(upd.repoUpdatesCount + ' 项上游安全规则');
+        setText('updateNoticeText', '发现 ' + totalUp + ' 项可用更新（' + (bits.join(' + ') || '可前往升级') + '）');
+      }
+    }
+    postUpdatesBadge(totalUp);
+
+    setTag(document.getElementById('tagStage'), configured ? tt('配置：已完成','Setup: done') : (tt('向导：','Wizard: ') + stage), configured ? 'ok' : 'warn');
+    setTag(
+      document.getElementById('tagNode'),
+      accessOk
+        ? (tt('节点：已连接 · ','Node: linked · ') + ((hub.primaryNode && (hub.primaryNode.name || hub.primaryNode.sshHost)) || tt('就绪','ready')))
+        : tt('节点：未就绪','Node: not ready'),
+      accessOk ? 'ok' : 'bad'
+    );
+
+    var vs = hub.vpsSummary || {};
+    var cc = hub.cloudcli || {};
+    var wiz = hub.wizard || {};
+    var isVps = cc.mode === 'vps-tunnel' || cc.mode === 'tunnel' || cc.vpsConfigured;
+    var targetUser = vs.user || 'dev';
+    var targetHost = vs.host || (hub.primaryNode && hub.primaryNode.sshHost) || '—';
+    var targetPort = Number(vs.port) || 22;
+    var endpoint = targetHost && targetHost !== '—'
+      ? (targetHost.indexOf('@') >= 0 ? targetHost : (targetUser + '@' + targetHost + (targetPort === 22 ? '' : (':' + targetPort))))
+      : '未配置';
+
+    setPill(document.getElementById('pillVps'), accessOk ? tt('已连通','Connected') : tt('未就绪','Not ready'), accessOk ? 'ok' : 'warn');
+    setText('vpsEgressBig', vs.egressIp || (targetHost !== '—' ? targetHost : '未连接'));
+    setText('vpsEndpoint', endpoint);
+    var fpOk = wiz.fingerprint && wiz.fingerprint.confirmed;
+    setText('vpsFp', fpOk ? 'SHA256 已核验' : (accessOk ? '已信任连接' : '待核验'));
+
+    var verShort = vs.claudeVersion ? String(vs.claudeVersion).replace(/\s*\(Claude Code\)/i, '') : (vs.claudeAuthed ? '已授权就绪' : '远端引擎');
+    setText('claudeVerBig', verShort);
+    setPill(document.getElementById('pillClaude'), (vs.claudeAuthed || vs.claudeVersion) ? '已授权' : (accessOk ? '远端就绪' : '待连接'), (vs.claudeAuthed || vs.claudeVersion) ? 'ok' : 'warn');
+    if (hub.claudeUsage && hub.claudeUsage.account) {
+      applyClaudeUsageMini(hub.claudeUsage);
+    } else {
+      setText('vpsClaude', (vs.claudeTheme ? (vs.claudeTheme + ' · 深色') : '套餐读取中…'));
+    }
+    loadClaudeUsage(false);
+
+    var localP = cc.localPort || vs.localPort || 3001;
+    var remoteP = cc.remotePort || vs.remotePort || 3101;
+    setText('cloudRouteBig', isVps ? (':' + localP + ' → :' + remoteP) : ('本机 :' + localP));
+    setText('cloudRoute', '127.0.0.1:' + localP);
+    setText('cloudOnboard', vs.onboardingReady ? '触发器+深色主题已就绪' : (cc.up ? '运行中(免引导)' : '启动时自动注入'));
+
+    var projectsList = Array.isArray(hub.projects) ? hub.projects : [];
+    var activeProj = hub.activeProject || projectsList[0] || null;
+    var subDirs = (hub.paths && Array.isArray(hub.paths.extraDirs)) ? hub.paths.extraDirs : [];
+    var totalProj = Math.max(1, projectsList.length || 1);
+    setText('cloudProjects', totalProj + ' 个项目 · ' + subDirs.length + ' 子目录');
+    setPill(document.getElementById('badgeProjectCount'), totalProj + ' 个项目', 'ok');
+
+    var envCheck = wiz.evidence && wiz.evidence.checks && wiz.evidence.checks.envHealth;
+    var snap = envCheck && envCheck.snapshot;
+    if (snap && (snap.memAvailMb != null || snap.swapTotalMb != null)) {
+      setText('vpsMemSnap', (snap.memAvailMb || '?') + 'MB 可用 / Swap ' + (snap.swapTotalMb || 0) + 'MB');
+      setText('vpsBbrSnap', (snap.bbr || 'cubic') + (snap.earlyoom === 'active' ? ' · earlyoom' : ''));
+      setPill(document.getElementById('pillHealth'), envCheck.ok !== false ? '健康良好' : '需关注', envCheck.ok !== false ? 'ok' : 'warn');
+    } else {
+      setText('vpsMemSnap', accessOk ? 'SSH 按需采样' : '—');
+      setText('vpsBbrSnap', isVps ? '远端独立守护' : '—');
+      setPill(document.getElementById('pillHealth'), '已就绪', 'ok');
+    }
+
+    var remoteWork = (hub.paths && hub.paths.remoteWorkDir) || ('/home/' + targetUser + '/work');
+    currentLocalWork = (hub.paths && hub.paths.workDir) || '';
+    var pArg = targetPort === 22 ? '' : (' -p ' + targetPort);
+    currentSshCmd = (vs.host ? ('ssh' + pArg + ' ' + targetUser + '@' + vs.host) : ('ssh ' + endpoint));
+
+    setText('topoLocalSub', '127.0.0.1:' + localP);
+    setText('topoRemoteTitle', 'CloudCLI :' + remoteP);
+    setText('topoRemoteSub', targetUser + ' · auth.db');
+    setText('topoWorkTitle', 'Claude ' + (verShort.indexOf('2.') === 0 ? ('v' + verShort) : 'Code'));
+    setText('topoWorkSub', remoteWork);
+
+    var projPrefix = activeProj && activeProj.name ? ('[' + activeProj.name + '] ') : '';
+    setText('valLocalWork', projPrefix + (currentLocalWork || '(默认本机工作区)'));
+    var chipsBox = document.getElementById('subDirChips');
+    if (chipsBox) {
+      if (subDirs.length) {
+        chipsBox.innerHTML = subDirs.slice(0, 4).map(function(d){
+          var seg = String(d).replace(/[\\/]+$/,'').split(/[\\/]/).pop() || d;
+          return '<span class="ws-chip" title="' + String(d).replace(/"/g, '&quot;') + '">📁 ' + seg.replace(/</g,'&lt;') + '</span>';
+        }).join('') + (subDirs.length > 4 ? ('<span class="ws-chip">+' + (subDirs.length - 4) + ' 更多</span>') : '');
+      } else {
+        chipsBox.innerHTML = '<span class="ws-chip" style="opacity:.7">暂未挂接子目录（点右上配置可添加多个）</span>';
+      }
+    }
+    setText('valRemoteWork', remoteWork + (subDirs.length > 0 ? (' (+ ' + subDirs.length + ' 关联子目录)') : ''));
+    setText('valChatsDir', (hub.paths && hub.paths.chatsDir) || '(未配置对话归档路径)');
+    var chatsN = (hub.chatsSync && hub.chatsSync.sessionCount != null)
+      ? Number(hub.chatsSync.sessionCount)
+      : null;
+    var chatsBadge = document.getElementById('badgeChatsCount');
+    if (chatsBadge) {
+      if (chatsN != null && !isNaN(chatsN)) {
+        chatsBadge.textContent = '已归档 ' + chatsN + ' 段对话';
+        chatsBadge.className = 'pill' + (chatsN > 0 ? ' ok' : '');
+      } else {
+        chatsBadge.textContent = '会话 —';
+        chatsBadge.className = 'pill';
+      }
+    }
+    setText('valSshCmd', currentSshCmd);
+    var syncedN = Number(vs.syncedProjectsCount) || 0;
+    setPill(document.getElementById('badgeRemoteSync'), syncedN > 0 ? '侧栏已注册' : '启动时同步', syncedN > 0 ? 'ok' : 'warn');
+
+    var dotTunnel = document.getElementById('dotTunnel');
+    if (dotTunnel) dotTunnel.className = cc.up ? '' : 'warn';
+
+    var dlgCmd = document.getElementById('dlgForwardCmd');
+    if (dlgCmd && vs.host) {
+      dlgCmd.textContent = 'ssh -N -L 127.0.0.1:3001:127.0.0.1:' + remoteP + pArg + ' ' + targetUser + '@' + vs.host;
+    }
+
+    var modeShort = (cc.modeLabel && cc.modeLabel !== '未连接')
+      ? cc.modeLabel
+      : (isVps ? 'VPS 隧道' : (cc.mode === 'local' ? '本机' : (cc.vpsConfigured ? 'VPS 隧道' : '')));
+    var cloudTag = cc.staleLocalOnVps
+      ? 'CloudCLI：本机端口被占'
+      : (cc.up
+        ? (cc.needsSetup ? 'CloudCLI：待创建账号' : (cc.authNeeded ? 'CloudCLI：需登录' : ('CloudCLI：' + (modeShort || '运行中'))))
+        : ('CloudCLI：按需拉起' + (modeShort ? (' · ' + modeShort) : '')));
+    setTag(
+      document.getElementById('tagCloud'),
+      cloudTag,
+      cc.staleLocalOnVps ? 'warn' : (cc.up ? (cc.authNeeded || cc.needsSetup ? 'warn' : 'ok') : 'warn')
+    );
+    setPill(
+      document.getElementById('pillCloud'),
+      cc.up ? (cc.needsSetup ? '待建账号' : (cc.authNeeded ? '待登录' : '运行中')) : '按需拉起',
+      cc.up ? (cc.authNeeded || cc.needsSetup ? 'warn' : 'ok') : 'warn'
+    );
+
+    if (cc.error && !cc.up) {
+      showPersist('隧道提示：' + cc.error + '（点击「启动工作台」将尝试自动恢复）', 'warn');
+    } else if (cc.up && (cc.authNeeded || cc.needsSetup)) {
+      showPersist('远端 CloudCLI 已就绪，点击「启动工作台」在浏览器登录即可开始编程。', 'info');
+    } else {
+      showPersist('');
+    }
+    var now = new Date();
+    setText('lastSyncClock', '已同步 ' + [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2,'0'); }).join(':'));
+  }
+
+  function quotaLevel(pct){
+    var n = Number(pct);
+    if (!isFinite(n)) return '';
+    if (n >= 90) return 'bad';
+    if (n >= 70) return 'warn';
+    return '';
+  }
+  function fmtPct(pct){
+    var n = Number(pct);
+    if (!isFinite(n)) return '—';
+    return (Math.round(n * 10) / 10) + '%';
+  }
+  function setQuotaBar(barId, fillId, pctId, pct){
+    var bar = document.getElementById(barId);
+    var fill = document.getElementById(fillId);
+    var pctEl = document.getElementById(pctId);
+    var n = Number(pct);
+    var ok = isFinite(n);
+    if (pctEl) pctEl.textContent = ok ? fmtPct(n) : '—';
+    if (fill) fill.style.width = ok ? (Math.max(0, Math.min(100, n)) + '%') : '0%';
+    if (bar) bar.className = 'quota-bar' + (ok && quotaLevel(n) ? (' ' + quotaLevel(n)) : '');
+  }
+  function applyClaudeUsageMini(u){
+    if (!u) return;
+    lastClaudeUsage = u;
+    var acc = u.account || {};
+    var sub = acc.subscription || acc.tier || '未知套餐';
+    var mail = acc.maskedEmail || '';
+    setText('vpsClaude', mail ? (sub + ' · ' + mail) : sub);
+    var mini = document.getElementById('claudeQuotaMini');
+    if (mini) mini.hidden = false;
+    var w = u.windows || {};
+    setQuotaBar('qMini5hBar', 'qMini5hFill', 'qMini5hPct', w.fiveHour && w.fiveHour.utilization);
+    setQuotaBar('qMini7dBar', 'qMini7dFill', 'qMini7dPct', w.sevenDay && w.sevenDay.utilization);
+    if (acc.tokenValid || acc.loggedIn) {
+      setPill(document.getElementById('pillClaude'), acc.subscription || '已登录', 'ok');
+    }
+  }
+  function renderQuotaDialog(u){
+    if (!u) return;
+    lastClaudeUsage = u;
+    var acc = u.account || {};
+    var line = [];
+    if (acc.subscription || acc.tier) line.push(acc.subscription || acc.tier);
+    if (acc.maskedEmail) line.push(acc.maskedEmail);
+    line.push(acc.authType || 'oauth');
+    line.push(acc.tokenValid ? tt('令牌有效','Token valid') : tt('令牌待刷新','Token needs refresh'));
+    setText('quotaAccountLine', line.join(' · ') || tt('未检测到登录信息','No login detected'));
+    setText('quotaFetchedAt', (u.cached ? tt('缓存 · ','Cached · ') : tt('刚拉取 · ','Just fetched · ')) + (u.fetchedAt || '') + (u.source ? (' · ' + u.source) : ''));
+    setText('quotaOauthNote', u.oauthNote || '');
+    var grid = document.getElementById('quotaWindowsGrid');
+    if (grid) {
+      function winItem(title, w, always){
+        var pct = w && w.utilization;
+        var ok = isFinite(Number(pct));
+        if (!always && !ok) return '';
+        var lv = ok ? quotaLevel(pct) : '';
+        var width = ok ? Math.max(0, Math.min(100, Number(pct))) : 0;
+        var reset = (w && w.resetInText) ? (tt('重置：','Resets in: ') + w.resetInText) : '';
+        return '<div class="quota-item"><b>'+title+'</b>'
+          + '<div class="qm-row"><span class="qm-pct">'+(ok?fmtPct(pct):tt('暂无数据','No data'))+'</span></div>'
+          + '<div class="quota-bar '+(lv||'')+'"><i style="width:'+width+'%"></i></div>'
+          + '<div class="q-meta">'+reset+'</div></div>';
+      }
+      var ww = u.windows || {};
+      grid.innerHTML = [
+        winItem(tt('5 小时窗口','5h window'), ww.fiveHour, true),
+        winItem(tt('7 天窗口','7d window'), ww.sevenDay, true),
+        winItem(tt('Sonnet 7 天','Sonnet 7d'), ww.sonnet, false),
+        winItem(tt('Opus 7 天','Opus 7d'), ww.opus, false),
+      ].join('');
+    }
+    renderQuotaExtraLine((u.windows || {}).extraUsage);
+    var w5 = Number(((u.windows || {}).fiveHour || {}).utilization);
+    var w7 = Number(((u.windows || {}).sevenDay || {}).utilization);
+    var card = document.getElementById('quotaResetCardBox');
+    if (card) card.classList.toggle('warn', (isFinite(w5) && w5 >= 80) || (isFinite(w7) && w7 >= 80));
+    var body = document.getElementById('quotaTokenBody');
+    if (body) {
+      var t = u.tokens || {};
+      function row(name, b){
+        b = b || {};
+        var cache = (Number(b.cacheRead)||0) + (Number(b.cacheCreate)||0);
+        return '<tr><td>'+name+'</td><td>'+(b.input||0)+'</td><td>'+(b.output||0)+'</td><td>'+cache+'</td><td>'+(b.total||0)+'</td><td>'+(b.turns||0)+'</td></tr>';
+      }
+      body.innerHTML = row(tt('近 5 小时','Last 5h'), t.fiveHour) + row(tt('今日 (UTC)','Today (UTC)'), t.today) + row(tt('近 7 天','Last 7d'), t.sevenDay);
+    }
+    updateRefreshQuotaBtn(u.cooldownRemainingSec || 0);
+  }
+  function renderQuotaExtraLine(ex){
+    var el = document.getElementById('quotaExtraLine');
+    if (!el) return;
+    if (!ex || ex.isEnabled !== true) {
+      el.className = 'quota-extra-line';
+      el.textContent = ex && ex.isEnabled === false
+        ? tt('按量后备额度（Extra Usage）：未启用按量后备额度，用尽后需等窗口重置或用重置卡。','Extra Usage: not enabled — wait for window reset or use a reset card.')
+        : tt('按量后备额度（Extra Usage）：未启用按量后备额度（或接口未返回）。','Extra Usage: not enabled (or API omitted it).');
+      return;
+    }
+    var parts = [tt('按量后备额度（Extra Usage）：已启用','Extra Usage: enabled')];
+    var used = Number(ex.usedCredits), limit = Number(ex.monthlyLimit), pct = Number(ex.utilization);
+    if (ex.usedCredits != null && isFinite(used)) {
+      parts.push(tt('本月已用 ','Used this month ') + used + (ex.monthlyLimit != null && isFinite(limit) ? (tt(' / 上限 ',' / cap ') + limit) : ''));
+    } else if (ex.monthlyLimit != null && isFinite(limit)) {
+      parts.push(tt('月度上限 ','Monthly cap ') + limit);
+    }
+    if (ex.utilization != null && isFinite(pct)) parts.push(tt('占用 ','Usage ') + fmtPct(pct));
+    if (ex.resetInText) parts.push(tt('重置：','Resets in: ') + ex.resetInText);
+    el.className = 'quota-extra-line on';
+    el.textContent = parts.join(' · ');
+  }
+  function setResetFeedback(msg, kind){
+    var el = document.getElementById('resetBrowserFeedback');
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'rc-feedback' + (kind ? (' ' + kind) : '');
+  }
+  function applyResetBrowserStatus(st){
+    var stop = document.getElementById('btnStopResetSocks');
+    var active = !!(st && st.tunnel && st.tunnel.active);
+    if (stop) stop.style.display = active ? '' : 'none';
+    return active;
+  }
+  async function refreshResetBrowserStatus(){
+    try {
+      var r = await fetch('/api/claude/reset-browser/status', { headers: { Origin: location.origin } });
+      var st = await r.json().catch(function(){ return null; });
+      if (!st) return;
+      var active = applyResetBrowserStatus(st);
+      if (active) {
+        setResetFeedback('隔离隧道运行中 · SOCKS5 127.0.0.1:' + st.tunnel.socksPort + ' · 用完可点「关闭隔离隧道」', 'ok');
+      } else if (st.browser && st.browser.found === false) {
+        setResetFeedback('未检测到本机 Chrome / Edge，无法使用隔离浏览器；可改用渠道二 /limit-reset。', 'err');
+      } else if (st.vpsConfigured === false) {
+        setResetFeedback('尚未配置 VPS 连接，隔离浏览器不可用。', 'err');
+      } else {
+        setResetFeedback('隔离浏览器就绪：' + ((st.browser && st.browser.name) || '浏览器') + ' · 全程走 VPS 出口', '');
+      }
+    } catch (_e) { /* soft fail */ }
+  }
+  function updateRefreshQuotaBtn(remain){
+    var btn = document.getElementById('btnRefreshClaudeQuota');
+    if (!btn) return;
+    if (quotaRefreshTimer) { clearInterval(quotaRefreshTimer); quotaRefreshTimer = null; }
+    var left = Number(remain) || 0;
+    if (left <= 0) {
+      btn.disabled = false;
+      btn.textContent = tt('刷新额度','Refresh quota');
+      return;
+    }
+    btn.disabled = true;
+    btn.textContent = tt('刷新额度（','Refresh (') + left + 's）';
+    quotaRefreshTimer = setInterval(function(){
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(quotaRefreshTimer); quotaRefreshTimer = null;
+        btn.disabled = false; btn.textContent = tt('刷新额度','Refresh quota');
+      } else {
+        btn.textContent = tt('刷新额度（','Refresh (') + left + 's）';
+      }
+    }, 1000);
+  }
+  async function loadClaudeUsage(force){
+    try {
+      var r = await fetch('/api/claude/usage' + (force ? '?force=1' : ''), {
+        headers: { Origin: location.origin }
+      });
+      var j = await r.json().catch(function(){ return null; });
+      if (!j) return;
+      applyClaudeUsageMini(j);
+      var dlg = document.getElementById('dlgClaudeQuota');
+      if (dlg && dlg.open) renderQuotaDialog(j);
+    } catch (_e) { /* soft fail */ }
+  }
+
+  document.getElementById('btnOpenSsh').onclick = async function(){
+    var btn = this;
+    btn.disabled = true;
+    showNote('正在拉起系统 SSH 终端窗口…', 'info');
+    try {
+      var res = await api('/api/maintain/open-ssh', { method: 'POST', body: '{}' });
+      showNote('已打开 SSH 终端：' + (res.sshCmd || res.target || '已连接'), 'ok');
+    } catch (e) {
+      showNote('打开 SSH 终端失败：' + (e.message || e), 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+
+  document.getElementById('btnOpenLocalWork').onclick = async function(){
+    if (!currentLocalWork) return;
+    try {
+      await api('/api/open-local-path', { method: 'POST', body: JSON.stringify({ path: currentLocalWork }) });
+    } catch (e) {
+      showNote('打开文件夹失败：' + (e.message || e), 'err');
+    }
+  };
+
+  document.getElementById('btnCopySsh').onclick = async function(){
+    if (!currentSshCmd) return;
+    var btn = this;
+    try {
+      await navigator.clipboard.writeText(currentSshCmd);
+      btn.textContent = '已复制';
+      setTimeout(function(){ btn.textContent = '复制命令'; }, 1400);
+    } catch (_e) {
+      showNote('SSH 命令：' + currentSshCmd, 'info');
+    }
+  };
+
+  function drawRemoteQr(canvas, text){
+    if (typeof window.taktDrawQr === 'function') {
+      try { return window.taktDrawQr(canvas, text); } catch (e) {}
+    }
+    if (!canvas) return;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle = '#333'; ctx.font = '10px sans-serif'; ctx.fillText('QR 加载中', 30, 64);
+  }
+
+  var dlgRemote = document.getElementById('dlgRemoteInfo');
+  var remoteAccessState = { enabled: false, acked: false, lanUrls: [], tailscaleUrls: [], selectedUrl: '' };
+  function setRemoteBadge(enabled) {
+    var badge = document.getElementById('remoteAccessBadge');
+    var btn = document.getElementById('btnRemoteAccessInfo');
+    if (!badge) return;
+    if (enabled) {
+      badge.textContent = tt('已开放','Open');
+      badge.className = 'ra-badge on';
+      if (btn) btn.title = tt('跨设备访问 · 已开放','Cross-device · open');
+    } else {
+      badge.textContent = tt('仅本机','Local only');
+      badge.className = 'ra-badge';
+      if (btn) btn.title = tt('跨设备访问 · 仅本机','Cross-device · local only');
+    }
+  }
+  function renderUrlList(el, urls) {
+    if (!el) return;
+    el.innerHTML = '';
+    if (!urls || !urls.length) {
+      el.innerHTML = '<span class="hint">暂无可用地址</span>';
+      return;
+    }
+    urls.forEach(function(url, idx) {
+      var row = document.createElement('div');
+      row.className = 'url-row';
+      var code = document.createElement('code');
+      code.textContent = url;
+      var copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'sm';
+      copyBtn.textContent = '复制';
+      copyBtn.onclick = function() {
+        remoteAccessState.selectedUrl = url;
+        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
+        document.getElementById('remoteQrHint').textContent = '扫码打开：' + url;
+        navigator.clipboard.writeText(url).then(function(){
+          copyBtn.textContent = '已复制';
+          setTimeout(function(){ copyBtn.textContent = '复制'; }, 1200);
+        }).catch(function(){ showNote(url, 'info'); });
+      };
+      var qrBtn = document.createElement('button');
+      qrBtn.type = 'button';
+      qrBtn.className = 'sm';
+      qrBtn.textContent = '二维码';
+      qrBtn.onclick = function() {
+        remoteAccessState.selectedUrl = url;
+        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
+        document.getElementById('remoteQrHint').textContent = '扫码打开：' + url;
+      };
+      row.appendChild(code); row.appendChild(copyBtn); row.appendChild(qrBtn);
+      el.appendChild(row);
+      if (idx === 0 && !remoteAccessState.selectedUrl) {
+        remoteAccessState.selectedUrl = url;
+        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
+        var hint = document.getElementById('remoteQrHint');
+        if (hint) hint.textContent = '扫码打开：' + url;
+      }
+    });
+  }
+  function clearRemoteQrPlaceholder() {
+    remoteAccessState.selectedUrl = '';
+    var canvas = document.getElementById('remoteAccessQr');
+    if (canvas && canvas.getContext) {
+      var ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f3f3f3';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#9a9a9a';
+      ctx.font = '12px "Microsoft YaHei UI",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('开启后自动生成', canvas.width / 2, canvas.height / 2);
+    }
+    var hint = document.getElementById('remoteQrHint');
+    if (hint) hint.textContent = '扫码打开（开启跨设备访问后自动生成）';
+  }
+  function applyRemoteAccessView(j) {
+    if (!j) return;
+    remoteAccessState.enabled = !!j.enabled;
+    remoteAccessState.acked = !!j.acked;
+    remoteAccessState.lanUrls = j.lanUrls || [];
+    remoteAccessState.tailscaleUrls = j.tailscaleUrls || [];
+    setRemoteBadge(!!j.enabled);
+    var st = document.getElementById('remoteAccessStatus');
+    if (st) {
+      st.classList.remove('warn');
+      st.textContent = j.enabled
+        ? ('状态：已开放 · 绑定 ' + (j.bindHost || '0.0.0.0') + ' · 端口 ' + (j.proxyPort || 3001) + (j.listening ? ' · 代理监听中' : ' · 待启动工作台'))
+        : ('状态：仅本机回环（127.0.0.1）· 默认关闭');
+    }
+    var chk = document.getElementById('chkRemoteAccessAck');
+    if (chk) chk.checked = !!j.acked || !!j.enabled;
+    var tog = document.getElementById('btnToggleRemoteAccess');
+    if (tog) tog.textContent = j.enabled ? tt('关闭跨设备访问','Disable cross-device') : tt('开启跨设备访问','Enable cross-device');
+    var lan = j.enabled ? (j.lanUrls || []) : [];
+    var ts = j.enabled ? (j.tailscaleUrls || []) : [];
+    renderUrlList(document.getElementById('remoteLanUrlList'), lan);
+    renderUrlList(document.getElementById('remoteTsUrlList'), ts);
+    if (!j.enabled || ((!lan || !lan.length) && (!ts || !ts.length))) {
+      clearRemoteQrPlaceholder();
+    }
+    var fw = document.getElementById('remoteFwCmd');
+    if (fw && j.firewallCmd) fw.textContent = j.firewallCmd;
+    var fwd = document.getElementById('dlgForwardCmd');
+    if (fwd && j.sshForwardCmd) fwd.textContent = j.sshForwardCmd;
+    var fwd = document.getElementById('remoteFwDetail');
+    if (fwd) {
+      fwd.textContent = (j.firewallRuleOk === true ? '防火墙：已放行。' : (j.firewallRuleOk === false ? '防火墙：未确认放行。' : '防火墙：未检测。'))
+        + (j.firewallDetail ? (' ' + j.firewallDetail) : '');
+    }
+    var notes = document.getElementById('remoteAccessNotices');
+    if (notes && Array.isArray(j.notices)) notes.textContent = j.notices.slice(0, 2).join(' ');
+  }
+  async function loadRemoteAccess() {
+    try {
+      var r = await fetch('/api/cloudcli/remote-access', { headers: { Origin: location.origin } });
+      var j = await r.json().catch(function(){ return null; });
+      if (j && j.ok !== false) applyRemoteAccessView(j);
+    } catch (_e) { /* ignore */ }
+  }
+  document.getElementById('btnRemoteAccessInfo').onclick = function(){
+    loadRemoteAccess();
+    if (dlgRemote && typeof dlgRemote.showModal === 'function') dlgRemote.showModal();
+  };
+  document.getElementById('btnCloseRemoteDlg').onclick = function(){
+    if (dlgRemote && dlgRemote.open) dlgRemote.close();
+  };
+  if (dlgRemote) {
+    dlgRemote.addEventListener('click', function(ev){
+      if (ev.target === dlgRemote) dlgRemote.close();
+    });
+  }
+  var btnToggleRemoteAccess = document.getElementById('btnToggleRemoteAccess');
+  if (btnToggleRemoteAccess) btnToggleRemoteAccess.onclick = async function(){
+    var enabled = !remoteAccessState.enabled;
+    var chk = document.getElementById('chkRemoteAccessAck');
+    var acked = !!(chk && chk.checked);
+    if (enabled && !acked) {
+      showNote('请先勾选确认安全与防风控提示', 'warn');
+      var stWarn = document.getElementById('remoteAccessStatus');
+      if (stWarn) {
+        stWarn.classList.add('warn');
+        stWarn.textContent = '请先勾选下方确认框';
+      }
+      return;
+    }
+    btnToggleRemoteAccess.disabled = true;
+    try {
+      var r = await fetch('/api/cloudcli/remote-access', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: location.origin },
+        body: JSON.stringify({ enabled: enabled, acked: acked }),
+      });
+      var j = await r.json().catch(function(){ return null; });
+      if (r.status === 400) {
+        showNote((j && j.error) || '未勾选确认，无法开启', 'warn');
+        return;
+      }
+      if (j) applyRemoteAccessView(j);
+      showNote(enabled ? '已尝试开放跨设备访问' : '已切回仅本机', enabled ? 'ok' : 'info');
+    } catch (e) {
+      showNote('设置失败：' + (e && e.message ? e.message : e), 'warn');
+    } finally {
+      btnToggleRemoteAccess.disabled = false;
+    }
+  };
+  function bindCopy(btnId, codeId) {
+    var btn = document.getElementById(btnId);
+    var code = document.getElementById(codeId);
+    if (!btn || !code) return;
+    btn.onclick = function(){
+      var t = code.textContent || '';
+      navigator.clipboard.writeText(t).then(function(){
+        btn.textContent = '已复制';
+        setTimeout(function(){ btn.textContent = '复制'; }, 1200);
+      }).catch(function(){ showNote(t, 'info'); });
+    };
+  }
+  bindCopy('btnCopyFwCmd', 'remoteFwCmd');
+  bindCopy('btnCopySshFwd', 'dlgForwardCmd');
+  loadRemoteAccess();
+
+  var dlgUserGuide = document.getElementById('dlgUserGuide');
+  var btnUserGuide = document.getElementById('btnUserGuide');
+  if (btnUserGuide) btnUserGuide.onclick = function(){
+    if (dlgUserGuide && typeof dlgUserGuide.showModal === 'function') dlgUserGuide.showModal();
+  };
+  var btnCloseUserGuide = document.getElementById('btnCloseUserGuide');
+  if (btnCloseUserGuide) btnCloseUserGuide.onclick = function(){
+    if (dlgUserGuide && dlgUserGuide.open) dlgUserGuide.close();
+  };
+
+  var dlgClaudeQuota = document.getElementById('dlgClaudeQuota');
+  var btnOpenClaudeQuota = document.getElementById('btnOpenClaudeQuota');
+  if (btnOpenClaudeQuota) btnOpenClaudeQuota.onclick = function(){
+    if (lastClaudeUsage) renderQuotaDialog(lastClaudeUsage);
+    else renderQuotaDialog({ account:{}, windows:{}, tokens:{}, oauthNote:'正在拉取…' });
+    if (dlgClaudeQuota && typeof dlgClaudeQuota.showModal === 'function') dlgClaudeQuota.showModal();
+    loadClaudeUsage(false);
+    refreshResetBrowserStatus();
+  };
+  var btnOpenResetBrowser = document.getElementById('btnOpenResetBrowser');
+  if (btnOpenResetBrowser) btnOpenResetBrowser.onclick = async function(){
+    var btn = this;
+    btn.disabled = true;
+    setResetFeedback('正在建立 VPS SOCKS5 隔离隧道并启动隔离浏览器…', '');
+    try {
+      var r = await fetch('/api/claude/reset-browser/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: location.origin },
+        body: '{}'
+      });
+      var j = await r.json().catch(function(){ return null; });
+      if (j && j.ok) {
+        setResetFeedback('已打开：' + ((j.browser && j.browser.name) || '隔离浏览器')
+          + ' · SOCKS5 127.0.0.1:' + j.socksPort + (j.tunnelReused ? '（复用隧道）' : '')
+          + ' · 防泄漏：独立配置 + 禁 WebRTC 直连 + DNS 走代理。在页面点 Reset for free 后，回来点「刷新额度」核对清零。', 'ok');
+      } else if (j && j.failClosed) {
+        setResetFeedback('已安全拒绝打开（failClosed）：' + (j.error || 'VPS 隧道不可用') + '。未走本机直连，请检查 VPS 连接后重试。', 'err');
+      } else {
+        setResetFeedback('打开失败：' + ((j && j.error) || ('HTTP ' + r.status)), 'err');
+      }
+    } catch (e) {
+      setResetFeedback('打开失败：' + (e.message || e), 'err');
+    } finally {
+      btn.disabled = false;
+      try {
+        var sr = await fetch('/api/claude/reset-browser/status', { headers: { Origin: location.origin } });
+        applyResetBrowserStatus(await sr.json());
+      } catch (_e) { /* soft fail */ }
+    }
+  };
+  var btnStopResetSocks = document.getElementById('btnStopResetSocks');
+  if (btnStopResetSocks) btnStopResetSocks.onclick = async function(){
+    var btn = this;
+    btn.disabled = true;
+    try {
+      var r = await fetch('/api/claude/reset-browser/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: location.origin },
+        body: '{}'
+      });
+      await r.json().catch(function(){ return null; });
+      await refreshResetBrowserStatus();
+      setResetFeedback('已关闭隔离隧道。', 'ok');
+    } catch (e) {
+      setResetFeedback('关闭隧道失败：' + (e.message || e), 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  var btnCopyLimitResetCmd = document.getElementById('btnCopyLimitResetCmd');
+  if (btnCopyLimitResetCmd) btnCopyLimitResetCmd.onclick = function(){
+    var btn = this;
+    var done = function(){
+      btn.textContent = '已复制';
+      setResetFeedback('已复制 /limit-reset，粘贴到 Claude 对话或终端回车即可重置 5 小时窗口，完成后点「刷新额度」。', 'ok');
+      setTimeout(function(){ btn.textContent = '复制 /limit-reset'; }, 1400);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText('/limit-reset').then(done).catch(function(){
+        setResetFeedback('复制失败，请手动输入：/limit-reset', 'err');
+      });
+    } else {
+      setResetFeedback('当前环境不支持剪贴板，请手动输入：/limit-reset', 'err');
+    }
+  };
+  if (dlgClaudeQuota) {
+    dlgClaudeQuota.addEventListener('click', function(ev){
+      if (ev.target === dlgClaudeQuota) dlgClaudeQuota.close();
+    });
+  }
+  var btnCloseClaudeQuota = document.getElementById('btnCloseClaudeQuota');
+  if (btnCloseClaudeQuota) btnCloseClaudeQuota.onclick = function(){
+    if (dlgClaudeQuota && dlgClaudeQuota.open) dlgClaudeQuota.close();
+  };
+  var btnRefreshClaudeQuota = document.getElementById('btnRefreshClaudeQuota');
+  if (btnRefreshClaudeQuota) btnRefreshClaudeQuota.onclick = function(){
+    loadClaudeUsage(true);
+  };
+
+  var dlgAntiBan = document.getElementById('dlgAntiBan');
+  document.getElementById('btnAntiBan').onclick = function(){
+    if (dlgAntiBan && typeof dlgAntiBan.showModal === 'function') dlgAntiBan.showModal();
+  };
+  document.getElementById('btnCloseAntiBan').onclick = function(){
+    if (dlgAntiBan && dlgAntiBan.open) dlgAntiBan.close();
+  };
+
+  function reRenderLocaleUi(){
+    try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
+    var p = loadHub();
+    Promise.resolve(p).then(function(){
+      if (lastClaudeUsage) {
+        applyClaudeUsageMini(lastClaudeUsage);
+        renderQuotaDialog(lastClaudeUsage);
+      }
+      try{
+        var dlgRemote = document.getElementById('dlgRemoteInfo');
+        if (dlgRemote && dlgRemote.open && typeof loadRemoteAccess === 'function') loadRemoteAccess();
+      }catch(_e2){}
+      try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e3){}
+    }).catch(function(){ /* ignore */ });
+  }
+  loadHub();
+  setInterval(loadHub, 15000);
+  window.addEventListener('takt:locale-change', reRenderLocaleUi);
+})();
+</script>
+</body></html>

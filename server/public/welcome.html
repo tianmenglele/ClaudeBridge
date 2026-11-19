@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>开始使用 · 云桥台</title>
+<link rel="icon" type="image/svg+xml" href="/takt-icon.svg"/>
+<link rel="alternate icon" href="/favicon.ico"/>
+<style>
+:root{
+  --bg:#090b10;/*#0a0c10*/--card:#10141e;--fg:#eef2f7;--title:#f4f7fc;--body:#94a1b6;--label:#8eb6ff;--muted:#8c98ad;--hint:#5e697d;
+  --acc:#5b9dff;--acc-hi:#8cbeff;--acc-soft:rgba(91,157,255,.12);
+  --line:rgba(255,255,255,.07);--line-acc:#3d5580;--warn:#f0c14d;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden}
+body{font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif;color:var(--fg);display:flex;flex-direction:column;background:var(--bg)}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex:0 0 auto;flex-wrap:wrap}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px;white-space:nowrap}
+.appnav a:hover{color:var(--fg);background:#161c28}
+.appnav a.on{background:var(--acc-soft);color:var(--acc-hi);font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}.appnav .ver{font-size:11px;color:var(--hint);padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+main{flex:1;min-height:0;overflow:auto;padding:18px 20px;display:flex;justify-content:center;align-items:center}
+.wrap{width:100%;max-width:660px}
+.card{
+  background:linear-gradient(175deg,#131926 0%,var(--card) 55%);
+  border:1px solid rgba(91,157,255,.2);border-radius:11px;padding:18px 20px;width:100%;
+  box-shadow:none;
+}
+.kicker{display:inline-flex;align-items:center;gap:6px;margin:0 0 6px;font-size:11.5px;font-weight:700;letter-spacing:.03em;color:var(--acc-hi)}
+.kicker i{width:6px;height:6px;border-radius:50%;background:var(--acc)}
+h1{margin:0 0 5px;font-size:18.5px;font-weight:750;letter-spacing:.01em;color:var(--title)}
+.lead{margin:0 0 14px;color:var(--body);font-size:12.5px;line-height:1.45;font-weight:400}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}
+.split .cell{padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:#0d111a}
+.split .cell b{display:block;font-size:12px;color:var(--acc-hi);margin:0 0 3px}
+.split .cell span{font-size:11.5px;color:var(--muted);line-height:1.4}
+.howto{margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#0d111a}
+.howto b{display:block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--label)}
+.howto ol{margin:0;padding-left:1.2em;color:var(--muted);font-size:12px;line-height:1.5;font-weight:400}
+.howto li{margin:3px 0}
+.howto li::marker{color:var(--acc-hi)}
+.actions{display:flex;flex-direction:column;gap:8px}
+.actions-row{display:flex;gap:8px;flex-wrap:wrap}
+button,a.primary{display:inline-flex;align-items:center;justify-content:center;text-align:center;border:1px solid rgba(255,255,255,.09);border-radius:7px;padding:8px 13px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer}
+.primary{
+  background:#254680;color:#f3f7ff;font-weight:700;padding:10px 14px;font-size:13px;width:100%;
+  border-color:#487ad0;box-shadow:none;text-decoration:none
+}
+.primary:hover{background:#2d5396}
+.secondary{background:#151c2a;color:var(--label);border:1px solid rgba(255,255,255,.09);font-weight:650;min-height:0}
+.actions > .secondary{flex:0 0 auto;width:100%}
+.actions-row > .secondary{flex:1 1 180px}
+.secondary:hover{border-color:var(--line-acc);background:#1b2436;color:var(--fg)}
+.note{margin:12px 0 0;font-size:11.5px;color:var(--hint);line-height:1.4;font-weight:400}
+.err{display:none;margin-top:8px;padding:7px 10px;border-radius:7px;background:rgba(255,142,142,.09);border:1px solid rgba(255,142,142,.35);color:#ffd0d0;font-size:12px}
+.err.on{display:block}
+@media (max-width:560px){
+  main{padding:12px}
+  .card{padding:14px}
+  .split{grid-template-columns:1fr}
+  .actions-row > .secondary{flex:1 1 100%}
+}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-welcome">
+<nav class="appnav" aria-label="配置导航">
+  <a class="on" href="/welcome.html">开始</a>
+  <a href="/wizard.html">配置向导</a>
+  <span class="spacer"></span>
+  <span class="ver">配置区</span>
+</nav>
+<main>
+  <div class="wrap"><div class="card">
+    <div class="kicker"><i></i>云桥台 · 本地安全桥接</div>
+    <h1>代码与聊天留本机，出口在 VPS</h1>
+    <p class="lead">三步向导配好即可用：本机硬盘存项目与对话，VPS 只做出网与 Claude 执行环境，屏蔽本机 IP / 时区 / 系统指纹。</p>
+    <div class="split" aria-label="三大核心价值" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="cell"><b>① 100% 留本地</b><span>项目文件与聊天记录只在本机；Claude 经 MCP 直读写，零代码上传 VPS</span></div>
+      <div class="cell"><b>② 出口在 VPS</b><span>对外 IP / 时区走远端；隐私防风控盾脱敏盘符、用户名、主机名</span></div>
+      <div class="cell"><b>③ 3 步即用</b><span>连 VPS → 选本机目录与聊天归档 → 一键开方案 A 安全桥接</span></div>
+    </div>
+
+    <div id="doneBanner" class="howto" hidden style="border-color:rgba(107,207,142,.42);background:rgba(107,207,142,.07)">
+      <b style="color:#8fd99f">配置已跑通</b>
+      <p id="doneSummary" style="margin:0;color:#c2cddf;font-size:12.5px;line-height:1.5">向导已完成且连接校验通过。请进入概览主页开始日常使用。</p>
+    </div>
+
+    <div class="howto" id="howtoBox">
+      <b>上手提示</b>
+      <ol>
+        <li>点下方主按钮进入 3 步配置向导。</li>
+        <li>若上次未走完，可用「继续上次」。</li>
+        <li>环境已就绪时可用「快速接入」只核 SSH / 指纹 / 授权。</li>
+      </ol>
+    </div>
+
+    <div class="actions">
+      <a class="primary" id="btnGoDaily" href="/home.html" hidden style="text-decoration:none">进入日常主界面</a>
+      <button type="button" class="primary" id="btnStart">开始 3 步配置向导 →</button>
+      <div class="actions-row">
+        <button type="button" class="secondary" id="btnReady">环境已配好，快速接入</button>
+        <button type="button" class="secondary" id="btnContinue">继续上次</button>
+      </div>
+    </div>
+    <p class="note">不代登、不卖服务器。远程需能 SSH，并由你本人完成官方授权。代码永不落盘 VPS。</p>
+    <div class="err" id="err" role="alert"></div>
+  </div></div>
+</main>
+<script>
+(function(){
+  function post(type,payload){
+    try{
+      if(window.chrome&&chrome.webview&&chrome.webview.postMessage){
+        chrome.webview.postMessage(JSON.stringify(Object.assign({type:type},payload||{})));
+        return true;
+      }
+    }catch(_){}
+    return false;
+  }
+  document.getElementById('btnStart').onclick=function(){
+    var r='vps';
+    var url='/wizard.html?fresh=1&route='+encodeURIComponent(r)+'&from=welcome';
+    try{ post('welcome-start',{route:r,fresh:true}); }catch(_){}
+    location.assign(url);
+  };
+  document.getElementById('btnReady').onclick=function(){
+    var r='vps';
+    var url='/wizard.html?fresh=1&route='+encodeURIComponent(r)+'&mode=ready&from=welcome';
+    try{ post('welcome-ready',{route:r,fresh:true,mode:'ready'}); }catch(_){}
+    location.assign(url);
+  };
+  document.getElementById('btnContinue').onclick=function(){
+    try{ post('welcome-continue',{}); }catch(_){}
+    location.assign('/wizard.html?continue=1&from=welcome');
+  };
+
+  // 已配置：突出「进入日常」；配置按钮退居次要（仍可重新配置）
+  (async function(){
+    try{
+      var r=await fetch('/api/dashboard',{headers:{Origin:location.origin}});
+      var j=await r.json();
+      if(!j||!j.ok) return;
+      var configured=!!j.configured || (j.stage==='done' && !!j.accessOk);
+      if(!configured) return;
+      var ban=document.getElementById('doneBanner');
+      var sum=document.getElementById('doneSummary');
+      var go=document.getElementById('btnGoDaily');
+      var start=document.getElementById('btnStart');
+      if(ban) ban.hidden=false;
+      if(go) go.hidden=false;
+      if(sum){
+        var n=j.primaryNode;
+        sum.textContent='向导 stage='+(j.stage||'done')+'，连接已通过'
+          +(n?(' · 节点 '+(n.name||n.id)+' '+(n.sshHost||'')):'')
+          +'。配置已隐居，仅保留低调「重新配置」。';
+      }
+      if(start){
+        start.classList.remove('primary');
+        start.classList.add('secondary');
+        start.textContent='重新配置（清空重走）';
+        start.style.width='100%';
+      }
+      document.body.classList.add('takt-daily');
+      try{ post('takt-setup-done',{openBrowser:false,from:'welcome-already-configured'}); }catch(_e){}
+    }catch(_e){}
+  })();
+})();
+</script>
+</body></html>

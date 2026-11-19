@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>环境监测 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;/*#0a0c10*/--card:#10141e;--elev:#151b28;--fg:#eef2f7;--title:#f4f7fc;--body:#c2cddf;--label:#8eb6ff;--muted:#8c98ad;--hint:#5e697d;
+  --line:rgba(255,255,255,.07);--acc:#5b9dff;--acc-soft:rgba(91,157,255,.11);
+  --ok:#6bcf8e;--ok-bg:rgba(107,207,142,.08);--ok-line:rgba(107,207,142,.38);
+  --warn:#f0c14d;--warn-bg:rgba(240,193,77,.09);--warn-line:rgba(240,193,77,.4);
+  --bad:#ff8e8e;--bad-bg:rgba(255,142,142,.09);--bad-line:rgba(255,142,142,.38);
+  --fix:#ffb45c;--fix-bg:rgba(255,159,67,.12);--fix-line:rgba(255,159,67,.42);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a:hover{color:var(--fg);background:#161c28}
+.appnav a.on{background:var(--acc-soft);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+
+.page-hd{
+  background:linear-gradient(170deg,#151d2e 0%,var(--card) 100%);
+  border:1px solid rgba(91,157,255,.22);border-radius:11px;padding:14px 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.page-hd h1{margin:0 0 3px;font-size:17px;font-weight:750;color:var(--title);display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.page-hd p{margin:0;color:var(--muted);font-size:12px;line-height:1.45}
+.hd-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+button{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:7px;padding:7px 13px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+button:hover:not(:disabled){background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button:disabled{opacity:.48;cursor:not-allowed}
+button.primary{background:#254680;border-color:#487ad0;color:#f3f7ff}
+button.primary:hover:not(:disabled){background:#2d5396}
+button.fixall{background:#3a2810;border-color:#9b6b20;color:#ffd89e}
+button.fixall:hover:not(:disabled){background:#4b3314}
+
+.chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line);background:rgba(255,255,255,.03)}
+.chip.idle{color:var(--muted)}
+.chip.ok{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
+.chip.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+.chip.bad{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
+.chip.run{color:#94c4ff;border-color:rgba(91,157,255,.4);background:var(--acc-soft)}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
+.panel-h{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.panel-h h2{margin:0;font-size:13.5px;font-weight:700;color:var(--label)}
+.tag{font-size:11px;font-weight:650;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.025)}
+.tag.sec{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
+.tag.net{color:#8eb6ff;border-color:rgba(91,157,255,.35);background:var(--acc-soft)}
+.tag.bound{color:#c9b0e8;border-color:rgba(180,140,235,.32);background:rgba(180,140,235,.08)}
+
+.idle-box{
+  border:1px dashed rgba(255,255,255,.12);border-radius:8px;padding:12px 14px;
+  background:#0c1018;color:var(--muted);font-size:12.5px;
+}
+.idle-box strong{color:var(--label);margin-right:8px}
+.summary{margin:0 0 8px;color:var(--body);font-size:12.5px}
+.findings{display:grid;gap:8px}
+.finding{
+  border:1px solid var(--line);border-radius:8px;padding:10px 12px;background:#0d111a;display:grid;gap:6px;
+}
+.finding.warn{border-color:var(--warn-line);background:linear-gradient(90deg,var(--warn-bg),#0d111a 45%)}
+.finding.bad{border-color:var(--bad-line);background:linear-gradient(90deg,var(--bad-bg),#0d111a 45%)}
+.finding.ok{border-color:var(--ok-line);background:linear-gradient(90deg,var(--ok-bg),#0d111a 45%)}
+.finding-top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.finding-title{font-weight:700;font-size:13px;line-height:1.4}
+.finding-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.pill{font-size:11px;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.pill.auto{color:#ffd89e;border-color:var(--fix-line);background:var(--fix-bg)}
+.pill.guided{color:#9ec7ff;border-color:rgba(91,157,255,.35);background:var(--acc-soft)}
+.fix-text{color:var(--muted);font-size:12px;line-height:1.45;white-space:pre-wrap}
+.finding-actions{display:flex;gap:8px;flex-wrap:wrap}
+button.fix-one{background:#2d2010;border-color:var(--fix-line);color:#ffd89e;padding:6px 11px;font-size:12px}
+button.fix-one:hover:not(:disabled){background:#3d2b15}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:820px){.grid2{grid-template-columns:1fr}}
+.mono{
+  font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;
+  background:#090d14;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  color:#c5d0de;max-height:210px;overflow:auto;line-height:1.45;
+}
+.msg{padding:8px 11px;border-radius:7px;font-size:12px;display:none}
+.msg.on{display:block}
+.msg.err{background:var(--bad-bg);border:1px solid var(--bad-line);color:var(--bad)}
+.msg.ok{background:var(--ok-bg);border:1px solid var(--ok-line);color:var(--ok)}
+.msg.info{background:var(--acc-soft);border:1px solid rgba(91,157,255,.35);color:#b7d4ff}
+
+.bounds{
+  list-style:none;margin:0;padding:0;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+}
+@media (max-width:820px){.bounds{grid-template-columns:1fr}}
+.bounds li{
+  margin:0;padding:8px 10px;border-radius:7px;background:#0d111a;border:1px solid var(--line);
+  color:var(--muted);font-size:12px;line-height:1.4;
+}
+.footer-hint{font-size:11.5px;color:var(--hint);margin:8px 0 0}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-shell.js"></script>
+<script src="/takt-i18n.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a class="on" href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <section class="page-hd">
+      <div>
+        <h1>本机环境监测 <span id="statusChip" class="chip idle">尚未监测</span></h1>
+        <p>按需检查杀软状态、网卡绑定、系统代理与 WinHTTP 通道，支持单项或一键修复。</p>
+      </div>
+      <div class="hd-actions">
+        <button type="button" class="primary" id="btnScan">一键监测</button>
+        <button type="button" class="fixall" id="btnFixAll" disabled>一键修复全部</button>
+      </div>
+    </section>
+
+    <div class="msg err" id="err"></div>
+    <div class="msg ok" id="okmsg"></div>
+    <div class="msg info" id="infomsg"></div>
+
+    <section class="panel" id="resultPanel">
+      <div class="panel-h">
+        <h2>监测结果</h2>
+        <span class="tag sec">杀软 / 网卡 · 代理</span>
+      </div>
+      <div id="idleState" class="idle-box">
+        <strong>待扫描</strong> 点击右上角「一键监测」开始检查，问题项与一键修复方案将展示在此处。
+      </div>
+      <div id="resultBody" hidden>
+        <p class="summary" id="summary"></p>
+        <div class="findings" id="findings"></div>
+        <p class="footer-hint" id="resultHint"></p>
+      </div>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <div class="panel-h">
+          <h2>安全侧详情</h2>
+          <span class="tag sec">Security</span>
+        </div>
+        <div class="mono" id="secDetail">监测后显示杀软与系统信息</div>
+      </section>
+      <section class="panel">
+        <div class="panel-h">
+          <h2>网络侧详情</h2>
+          <span class="tag net">Network</span>
+        </div>
+        <div class="mono" id="netDetail">监测后显示系统代理 / WinHTTP / 相关进程</div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-h">
+        <h2>执行边界</h2>
+        <span class="tag bound">不会越权</span>
+      </div>
+      <ul class="bounds" id="limits">
+        <li>不静默改写：不关闭杀软、不加白名单、不改网卡驱动、不结束 Clash/VPN。</li>
+        <li>可自动修复：清理用户系统代理、重置 WinHTTP、刷新本机 DNS 缓存。</li>
+        <li>系统级引导：多杀软冲突、网卡绑定与 VPN 问题仅唤起系统设置界面。</li>
+      </ul>
+    </section>
+  </div>
+</main>
+<script>
+var lastMonitor=null;
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
+function setMsg(kind,text){
+  ['err','okmsg','infomsg'].forEach(function(id){ var el=$(id); el.classList.remove('on'); el.textContent=''; });
+  if(!text) return;
+  var map={err:'err',ok:'okmsg',info:'infomsg'};
+  var el=$(map[kind]||'infomsg');
+  el.textContent=text; el.classList.add('on');
+}
+async function api(url,opts){
+  const r=await fetch(url,Object.assign({headers:{'Content-Type':'application/json','Origin':location.origin}},opts||{}));
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok || j.ok===false) throw new Error((j&&j.error)||('HTTP '+r.status));
+  return j;
+}
+function setChip(lv,text){
+  var chip=$('statusChip');
+  chip.className='chip '+(lv||'idle');
+  chip.textContent=text||'尚未监测';
+}
+function renderIdle(){
+  lastMonitor=null;
+  $('idleState').hidden=false;
+  $('resultBody').hidden=true;
+  $('btnFixAll').disabled=true;
+  setChip('idle','尚未监测');
+  $('secDetail').textContent='监测后显示杀软与系统信息';
+  $('netDetail').textContent='监测后显示系统代理 / WinHTTP / 相关进程';
+}
+function render(mon){
+  lastMonitor=mon;
+  $('idleState').hidden=true;
+  $('resultBody').hidden=false;
+  var lv=mon.level||'ok';
+  setChip(lv, lv==='warn'?'需关注':(lv==='bad'?'有异常':'正常'));
+  $('summary').textContent=mon.summary||'';
+  var findings=mon.findings||[];
+  var fixable=findings.filter(function(f){return f.repair && f.repair.action && f.repair.action!=='note_only';});
+  $('btnFixAll').disabled=!fixable.length;
+  if(!findings.length){
+    $('findings').innerHTML='<div class="finding ok"><div class="finding-title">✓ 未发现需要处理的风险项</div></div>';
+  }else{
+    $('findings').innerHTML=findings.map(function(f){
+      var mode=(f.repair&&f.repair.mode)||'guided';
+      var label=(f.repair&&f.repair.label)||'处理';
+      var canFix=!!(f.repair&&f.repair.action);
+      return '<article class="finding '+(f.level||'warn')+'">'
+        +'<div class="finding-top">'
+        +'<div><div class="finding-title">'+(f.level==='bad'?'✕ ':f.level==='warn'?'⚠ ':'• ')+esc(f.text||f.id)+'</div>'
+        +'<div class="finding-meta">'
+        +'<span class="pill">'+(f.source==='security'?'安全':'网络')+'</span>'
+        +'<span class="pill '+(mode==='auto'?'auto':'guided')+'">'+(mode==='auto'?'可自动修复':'需系统界面')+'</span>'
+        +'</div></div>'
+        +(canFix?('<div class="finding-actions"><button type="button" class="fix-one" data-id="'+esc(f.id)+'">'+esc(label)+'</button></div>'):'')
+        +'</div>'
+        +(f.fix?('<div class="fix-text">方案：'+esc(f.fix)+'</div>'):'')
+        +'</article>';
+    }).join('');
+  }
+  $('resultHint').textContent='修复后建议再点一次「一键监测」确认。自动项会改代理设置；引导项只打开系统界面。';
+  var sec=mon.security||{};
+  var net=mon.network||{};
+  $('secDetail').textContent=[
+    '来源：'+(sec.source||'security'),
+    '系统：'+((sec.os&&sec.os.detail)||'(无)'),
+    (sec.antivirus&&sec.antivirus.detail)||'',
+    '杀软：'+(((sec.antivirus&&sec.antivirus.products)||[]).map(function(p){
+      var st=[]; if(p.enabled===true) st.push('已开'); if(p.enabled===false) st.push('可能关'); if(p.upToDate===false) st.push('库可能过期');
+      return p.displayName+(st.length?('（'+st.join('，')+'）'):'');
+    }).join('、')||'（无）'),
+    (sec.netBindings&&sec.netBindings.detail)||'',
+    ((sec.netBindings&&sec.netBindings.bindings)||[]).length?('绑定：'+sec.netBindings.bindings.join('、')):''
+  ].filter(Boolean).join('\n');
+  var up=net.userProxy||{};
+  var wh=net.winhttp||{};
+  $('netDetail').textContent=[
+    '用户系统代理：'+(up.proxyEnable?'开':'关')+'  '+(up.proxyServer||''),
+    'PAC：'+(up.autoConfigUrl||'（空）'),
+    'WinHTTP：'+(wh.direct?'直接访问':'可能有代理'),
+    wh.detail||'',
+    '相关进程：'+((net.conflicts||[]).map(function(c){return c.name;}).join(', ')||'（无）')
+  ].join('\n');
+  if(mon.limits&&mon.limits.length){
+    $('limits').innerHTML=mon.limits.map(function(x){return '<li>'+esc(x)+'</li>';}).join('');
+  }
+  $('findings').querySelectorAll('button.fix-one').forEach(function(btn){
+    btn.onclick=function(){ repairOne(btn.getAttribute('data-id')); };
+  });
+}
+async function scan(){
+  setMsg('info','正在监测本机环境…');
+  setChip('run','监测中…');
+  $('btnScan').disabled=true;
+  $('btnFixAll').disabled=true;
+  try{
+    const j=await api('/api/monitor/inspect');
+    render(j.monitor||{});
+    setMsg('ok','监测完成');
+  }catch(e){
+    setMsg('err','监测失败：'+(e&&e.message||e));
+    setChip('bad','监测失败');
+  }finally{
+    $('btnScan').disabled=false;
+  }
+}
+async function repairOne(id){
+  if(!id||!lastMonitor) return;
+  var f=(lastMonitor.findings||[]).find(function(x){return x.id===id;});
+  var tip=(f&&f.repair&&f.repair.confirmText)||('确认修复该项？\n'+id);
+  if(!confirm(tip)) return;
+  setMsg('info','正在修复…');
+  try{
+    const j=await api('/api/monitor/repair',{method:'POST',body:JSON.stringify({issueId:id,confirm:true})});
+    setMsg(j.ok?'ok':'err', j.note||(j.ok?'已修复':'未完全成功'));
+    if(j.after) render(j.after);
+  }catch(e){ setMsg('err',e.message||String(e)); }
+}
+async function repairAll(){
+  if(!lastMonitor) return;
+  if(!confirm('确认一键修复全部可处理项？\n· 自动：清理用户代理 / 重置 WinHTTP / 刷新 DNS\n· 引导：打开安全中心 / 网卡 / VPN 设置（需你本人操作）\n不会关杀软、不加白、不结束 Clash/VPN。')) return;
+  setMsg('info','正在一键修复…');
+  $('btnFixAll').disabled=true;
+  try{
+    const j=await api('/api/monitor/repair',{method:'POST',body:JSON.stringify({issueId:'all',confirm:true})});
+    setMsg(j.ok?'ok':'err', j.note||(j.ok?'一键修复完成':'部分未成功'));
+    if(j.after) render(j.after);
+  }catch(e){ setMsg('err',e.message||String(e)); }
+  finally{
+    var fixable=(lastMonitor&&lastMonitor.findings||[]).filter(function(f){return f.repair&&f.repair.action&&f.repair.action!=='note_only';});
+    $('btnFixAll').disabled=!fixable.length;
+  }
+}
+$('btnScan').onclick=scan;
+$('btnFixAll').onclick=repairAll;
+renderIdle();
+</script>
+</body></html>

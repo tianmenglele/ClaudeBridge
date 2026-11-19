@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>配置向导 · 云桥台</title>
+<link rel="icon" type="image/svg+xml" href="/takt-icon.svg"/>
+<link rel="alternate icon" href="/favicon.ico"/>
+<style>
+:root{--bg:#090b10;/*#0a0c10*/--panel:#10141e;--card:#10141e;--fg:#eef1f6;--title:#eef1f6;--body:#8b95a7;--label:#8eb6ff;--muted:#8b95a7;--hint:#5c6678;--acc:#5b9dff;--acc-hi:#8cbeff;--ok:#6bcf8e;--bad:#ff8e8e;--line:rgba(255,255,255,.07);--line-acc:#3a4a66;--rail:#0c0f16;--c-sky:#6ec8ff;--c-cyan:#4fd4c8;--c-teal:#3ecf9a;--c-lime:#a6d15a;--c-amber:#e8b84d;--c-coral:#ff8f6b;--c-rose:#ef7a9c;--c-blue:#7eb6ff;--div-primary:rgba(91,157,255,.35);--div-secondary:rgba(110,168,254,.12);--div-weak:rgba(255,255,255,.06)}
+*{box-sizing:border-box}body{margin:0;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif;background:var(--bg);color:var(--body);height:100vh;display:flex;flex-direction:column}
+html,body{overflow:hidden}
+.appnav{display:flex;gap:2px;align-items:center;padding:4px 10px;border-bottom:1px solid var(--line);background:rgba(10,12,16,.96);flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:3px 8px;border-radius:6px}
+.appnav a.on{background:rgba(91,157,255,.12);color:var(--acc);box-shadow:inset 0 0 0 1px rgba(91,157,255,.32)}
+.appnav .spacer{flex:1}
+.appnav button{cursor:pointer;border:1px solid var(--line);background:#161b27;color:var(--fg);border-radius:6px;padding:3px 8px;font-size:12px}
+.appnav button.danger{border-color:#5a2a2a;background:#3a1a1a;color:#ffb4b4}
+.appnav .ver{font-size:11px;color:var(--muted);padding:2px 7px;border-radius:4px;border:1px solid var(--line)}
+.appnav a.wb-open{color:#8cbeff;font-weight:650;border:1px solid rgba(140,190,255,.32);background:rgba(91,157,255,.12);padding:3px 8px;border-radius:6px}
+.layout{flex:1;display:grid;grid-template-columns:168px 1fr;min-height:0;overflow:hidden}
+.rail{background:var(--rail);border-right:1px solid var(--line);padding:8px 6px;overflow:auto}
+.rail h2{margin:0 0 6px;font-size:11px;color:var(--hint);font-weight:650;letter-spacing:.04em}
+.rail ol{margin:0;padding:0;list-style:none;counter-reset:s}
+.rail li{counter-increment:s;padding:6px 7px;margin:0 0 2px;border-radius:6px;border:1px solid transparent;color:var(--muted);cursor:default;font-size:12px;line-height:1.3;font-weight:500}
+.rail li:before{content:counter(s);display:inline-flex;align-items:center;justify-content:center;width:1.25em;height:1.25em;margin-right:5px;border-radius:50%;background:#161b27;border:1px solid var(--line);font-size:10.5px;opacity:.95}
+.rail li.on{background:rgba(91,157,255,.1);color:var(--acc);border-color:rgba(91,157,255,.28)}
+.rail li.on:before{background:#243251;border-color:var(--acc);color:var(--acc)}
+.rail li.lock{opacity:.55}
+.rail li.done{color:var(--ok)}
+.rail li.done:before{border-color:#2d6a45;color:var(--ok)}
+.main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;position:relative}
+.stephead{padding:8px 14px 6px;flex:0 0 auto;border-bottom:1px solid var(--line)}
+.stephead h1{margin:0;font-size:16px;font-weight:720;letter-spacing:.01em;color:var(--title)}
+.stephead .sub{color:var(--muted);margin-top:2px;font-size:12px;line-height:1.35;max-width:64ch;font-weight:400}
+.step-index{font-size:11px;color:var(--c-sky);font-weight:700;margin:0 0 1px;letter-spacing:.04em}
+.stepbody{padding:8px 14px 12px;overflow:auto;flex:1;min-height:0;display:flex;flex-direction:column;align-items:stretch}
+/* Strict one-step visibility: only .panel.on is shown */
+.stepbody > .panel{display:none !important}
+.stepbody > .panel.on{display:block !important;width:100%;max-width:960px;margin:0;flex:0 0 auto;align-self:flex-start}
+.stepbody > .panel.on#p_connect{max-width:1100px}
+.stepbody > .panel[hidden]{display:none !important}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-width:none;width:100%;box-shadow:none}
+/* Connect: form card + check card are separate boxes */
+#p_connect .connect-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(220px,260px);gap:10px;align-items:start}
+#p_connect .connect-form{min-width:0}
+#p_connect .connect-check{position:sticky;top:6px;align-self:start;margin:0;padding:0;border:0;background:transparent;box-shadow:none}
+#p_connect .prep-fold{margin:0;padding:0;border:1px solid var(--line);border-radius:10px;background:#141a26;overflow:hidden}
+#p_connect .prep-fold.warn{border-color:#5a4a2a;background:#2a2415}
+#p_connect .prep-fold.bad{border-color:#5a2a2a;background:#2a1518}
+#p_connect .prep-fold > summary{list-style:none;cursor:pointer;padding:10px 12px;display:flex;flex-direction:column;gap:2px;user-select:none}
+#p_connect .prep-fold > summary::-webkit-details-marker{display:none}
+#p_connect .prep-fold > summary::after{content:"展开详情";align-self:flex-start;margin-top:2px;font-size:11px;color:var(--acc-hi)}
+#p_connect .prep-fold[open] > summary::after{content:"收起详情"}
+#p_connect .prep-fold .prep-kicker{font-size:11px;font-weight:700;color:var(--acc-hi);letter-spacing:.04em}
+#p_connect .prep-fold .prep-summary{margin:0;font-size:12.5px;line-height:1.35;color:var(--fg);font-weight:650}
+#p_connect .prep-fold .prep-panel{padding:0 12px 12px;border-top:1px solid var(--line)}
+#p_connect .prep-fold .prep-body{margin:8px 0 0;font-size:12px;color:var(--muted);line-height:1.45;white-space:pre-wrap}
+#p_connect .prep-fold .prep-actions{margin-top:8px}
+@media (max-width:900px){
+  #p_connect .connect-layout{grid-template-columns:1fr}
+  #p_connect .connect-check{position:static;order:99}
+  .stepbody > .panel.on#p_connect{max-width:100%}
+}
+.sec{margin:0 0 10px;padding:10px;border:1px solid var(--line);border-radius:8px;background:#161b27;position:relative;box-shadow:none}
+.sec + .sec{margin-top:8px}
+.sec:not(:last-of-type)::after{display:none}
+.sec:last-of-type{margin-bottom:6px}
+.sec-title{display:flex;align-items:center;gap:6px;margin:0 0 8px;padding:6px 8px;font-size:13px;font-weight:700;color:var(--acc-hi);letter-spacing:.02em;border:0;border-radius:6px;background:rgba(91,157,255,.08);position:relative}
+.sec-title:not(:has(.n))::before{content:"";width:4px;height:1.15em;border-radius:2px;background:linear-gradient(180deg,#b7d6ff,var(--acc));flex:0 0 auto;box-shadow:0 0 8px rgba(91,157,255,.35)}
+.sec-title::after{display:none}
+.sec-title .n{display:inline-flex;align-items:center;justify-content:center;min-width:1.45em;height:1.45em;padding:0 5px;border-radius:6px;border:1px solid rgba(140,190,255,.55);background:rgba(91,157,255,.2);color:#dce9ff;font-size:11.5px;font-weight:800;letter-spacing:0}
+.row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(88px,120px);gap:10px;max-width:none}
+.field{margin:0 0 10px;max-width:none}
+.field:last-child{margin-bottom:0}
+.field-lab{display:flex;align-items:center;gap:6px;margin:0 0 4px}
+.field-lab label{margin:0;font-size:12.5px;font-weight:700;color:var(--label);letter-spacing:.01em}
+label{display:block;font-size:12.5px;color:var(--label);font-weight:700;margin:0 0 4px;letter-spacing:.01em}
+.field-hint{margin:3px 0 0;font-size:11px;color:var(--hint);line-height:1.35;font-weight:400}
+.hint{color:var(--muted);font-size:12.5px;line-height:1.45;font-weight:400}
+.pref-check label,.pref-line>label{color:var(--body) !important;font-weight:600 !important;letter-spacing:0 !important}
+input:not([type=checkbox]):not([type=radio]),select{width:100%;max-width:100%;padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:#0f141e;color:var(--fg);font-size:13px}
+input[type=checkbox],input[type=radio]{width:auto;max-width:none;margin:0;padding:0;accent-color:var(--acc);flex:0 0 auto}
+input::placeholder{color:var(--hint);opacity:1;font-weight:400}
+input:not([type=checkbox]):not([type=radio]):focus,select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 2px rgba(110,168,254,.2)}
+.choice-grid{display:grid;gap:8px;margin:0 0 2px;width:100%;max-width:none}
+.choice-grid.cols-2{grid-template-columns:1fr 1fr}
+.choice-grid.cols-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.choice-grid.cols-4,.choice-grid.cols-row{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.choice{display:block;padding:10px 12px;border:1px solid rgba(56,86,130,.55);border-radius:9px;background:#0d121c;cursor:pointer;user-select:none;color:var(--fg);margin:0;transition:border-color .12s,background .12s;position:relative}
+.choice:hover{border-color:#4a6288;background:#111827}
+.choice:has(input:checked),.choice.on{border-color:rgba(91,157,255,.8);background:rgba(91,157,255,.12);box-shadow:0 0 0 1px rgba(91,157,255,.28)}
+.choice input[type=radio]{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;pointer-events:none}
+.choice b{display:block;font-size:13.5px;font-weight:720;color:var(--title)}
+.choice p{margin:3px 0 0;color:var(--muted);font-size:11.5px;line-height:1.35;font-weight:400}
+.choice .tag,.choice .badge{color:var(--acc-hi);font-weight:650}
+.choice.compact{padding:8px 9px;min-height:0;text-align:left}
+.choice.compact b{font-size:12.5px;font-weight:720;line-height:1.25}
+.choice.compact p{margin:2px 0 0;font-size:10.5px;line-height:1.3}
+#projectSourceCards .choice{padding:9px 11px}
+#projectSourceCards .choice b{font-size:13px}
+#projectSourceCards .choice p{font-size:11px;margin:2px 0 0}
+#projectSourceCards .choice:nth-child(1){border-color:rgba(62,207,154,.4)}
+#projectSourceCards .choice:nth-child(1):has(input:checked),#projectSourceCards .choice:nth-child(1).on{border-color:var(--c-teal);background:rgba(62,207,154,.14);box-shadow:0 0 0 1px rgba(62,207,154,.3)}
+#projectSourceCards .choice:nth-child(1):has(input:checked) b,#projectSourceCards .choice:nth-child(1).on b{color:#9aefc8}
+#projectSourceCards .choice:nth-child(2){border-color:rgba(255,143,107,.4)}
+#projectSourceCards .choice:nth-child(2):has(input:checked),#projectSourceCards .choice:nth-child(2).on{border-color:var(--c-coral);background:rgba(255,143,107,.14);box-shadow:0 0 0 1px rgba(255,143,107,.3)}
+#projectSourceCards .choice:nth-child(2):has(input:checked) b,#projectSourceCards .choice:nth-child(2).on b{color:#ffc2ad}
+#authMethodCards .choice:nth-child(1){border-color:rgba(79,212,200,.4)}
+#authMethodCards .choice:nth-child(1):has(input:checked),#authMethodCards .choice:nth-child(1).on{border-color:var(--c-cyan);background:rgba(79,212,200,.14)}
+#authMethodCards .choice:nth-child(1):has(input:checked) b,#authMethodCards .choice:nth-child(1).on b{color:var(--c-cyan)}
+#authMethodCards .choice:nth-child(2){border-color:rgba(232,184,77,.4)}
+#authMethodCards .choice:nth-child(2):has(input:checked),#authMethodCards .choice:nth-child(2).on{border-color:var(--c-amber);background:rgba(232,184,77,.14)}
+#authMethodCards .choice:nth-child(2):has(input:checked) b,#authMethodCards .choice:nth-child(2).on b{color:var(--c-amber)}
+#authMethodCards .choice:nth-child(3){border-color:rgba(166,209,90,.4)}
+#authMethodCards .choice:nth-child(3):has(input:checked),#authMethodCards .choice:nth-child(3).on{border-color:var(--c-lime);background:rgba(166,209,90,.14)}
+#authMethodCards .choice:nth-child(3):has(input:checked) b,#authMethodCards .choice:nth-child(3).on b{color:var(--c-lime)}
+#authMethodCards .choice:nth-child(4){border-color:rgba(239,122,156,.4)}
+#authMethodCards .choice:nth-child(4):has(input:checked),#authMethodCards .choice:nth-child(4).on{border-color:var(--c-rose);background:rgba(239,122,156,.14)}
+#authMethodCards .choice:nth-child(4):has(input:checked) b,#authMethodCards .choice:nth-child(4).on b{color:#f7a8c0}
+.actions{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin-top:12px;max-width:none;position:static;padding:12px 0 0;background:transparent;border-top:1px solid var(--div-weak)}
+.actions button,.actions a.primary,.actions a.cta,.actions a.secondary,.actions a.btn{flex:1 1 140px;min-width:120px;width:auto;text-align:center;box-sizing:border-box}
+.actions .btn-back{order:1;flex:0 1 110px}
+.actions .btn-step,.actions .cta{order:2;flex:1.3 1 160px}
+.actions .btn-next{order:3}
+button.primary{background:#243e6e;color:#e8eef8;border:1px solid #3d6bb5;border-radius:6px;padding:7px 12px;font-weight:700;cursor:pointer;font-size:12.5px;box-shadow:none}
+button.secondary{background:transparent;color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px}
+button:disabled{opacity:.45;cursor:not-allowed}
+.err{color:var(--bad);margin-top:6px;min-height:0}
+.err:empty{display:none}
+.footnote{color:var(--hint);font-size:12px;margin:8px 0 0;line-height:1.4;font-weight:400}
+.muted{color:var(--muted);font-weight:400}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;background:#0f141e;border:1px solid var(--line);border-radius:10px;padding:12px}
+details.drawer{position:absolute;right:12px;bottom:10px;left:auto;z-index:12;max-width:min(520px,calc(100% - 24px));border:1px solid var(--line);border-radius:10px;padding:0;background:rgba(20,25,35,.96);box-shadow:0 10px 28px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+details.drawer:not([open]){padding:0}
+details.drawer:not([open]) summary{padding:6px 10px;list-style:none;font-size:12px}
+details.drawer[open]{left:12px;right:12px;max-width:none;max-height:42%;overflow:auto;padding:8px 12px 10px}
+details.drawer summary{cursor:pointer;color:var(--muted);font-size:12.5px}
+details.drawer summary::-webkit-details-marker{display:none}
+details.drawer .log{margin-top:8px;max-height:28vh;overflow:auto}
+.banner{display:none;margin:12px 22px 0;padding:12px 14px;border-radius:10px;border:1px solid #5a2a2a;background:#2a1518;color:#ffd0d0}
+.banner.on{display:block}
+.banner button{margin-top:8px;margin-right:8px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+
+@media (max-width:1024px){
+  .layout{grid-template-columns:160px 1fr}
+  .stephead{padding:14px 14px 6px}
+  .stepbody{padding:6px 14px 14px}
+  .appnav .ver{display:none}
+}
+@media (max-width:820px){
+  .layout{grid-template-columns:1fr}
+  .rail{display:none}
+  .row{grid-template-columns:1fr}
+}
+.lead-step{margin:0 0 12px;color:var(--body);line-height:1.55}
+.help-list{margin:8px 0 0;padding-left:1.2em;color:var(--muted);font-size:13px}
+.help-list li{margin:6px 0}
+#btnCancel[hidden]{display:none !important}
+.cue-chip{display:inline-block;font-size:11px;line-height:1.35;padding:2px 7px;border-radius:999px;border:1px solid rgba(232,184,77,.4);color:#ffe6a8;background:rgba(60,45,18,.55)}
+.cue-chip.ok{background:#163422;border-color:#2d6a45;color:#b6f0c8}
+.cue-chip.bad{background:#3a1a1a;border-color:#7a3030;color:#ffd0d0}
+.cue-chip.busy{background:#2a2414;border-color:#8a7a30;color:#ffe9a8}
+.cue-chip.where{background:rgba(30,70,70,.45);border-color:rgba(79,212,200,.4);color:var(--c-cyan)}
+.cue-next{margin:0;font-size:12.5px;font-weight:550;line-height:1.4;color:var(--body)}
+.cue-why{margin:2px 0 0;font-size:12px;color:var(--hint);line-height:1.35;font-weight:400}
+.cue-why:empty{display:none}
+.result-chip{margin:0 0 6px;font-weight:650}
+button.cta,a.cta{box-shadow:0 0 0 2px rgba(110,168,254,.28);font-size:14px;font-weight:700;padding:10px 16px}
+.actions:has(.cta) button.primary:not(.cta),.actions:has(.cta) a.primary:not(.cta){background:#1c2433;color:var(--fg);border:1px solid var(--line);box-shadow:none;font-weight:600;padding:10px 14px;font-size:14px}
+.probe-cta{display:none !important}
+#wizardBusyModal{display:none;position:fixed;inset:0;z-index:80}
+#wizardBusyModal:not([hidden]){display:block}
+.busy-backdrop{position:absolute;inset:0;background:rgba(6,8,12,.78)}
+.busy-dialog{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,calc(100% - 32px));background:#162033;border:1px solid #3a4a66;border-radius:10px;padding:18px 18px 16px;color:#e8eef8;box-shadow:0 16px 48px rgba(0,0,0,.5);z-index:1}
+#wizardBusy .busy-title{font-weight:700;margin:0 0 6px;font-size:16px}
+#wizardBusy .busy-sub{color:#9aa8bc;font-size:12.5px;line-height:1.55}
+.busy-live-wrap{margin-top:12px}
+.busy-live-cap{margin:0 0 6px;font-size:12px;color:#9aa8bc;font-weight:600}
+#busyLiveLog{
+  margin:0;max-height:min(300px,42vh);overflow:auto;background:#0b1220;border:1px solid #2a3a55;
+  border-radius:8px;padding:10px 12px;font-family:ui-monospace,SFMono-Regular,Consolas,Menlo,monospace;
+  font-size:12px;line-height:1.45;color:#c8d6e8;white-space:pre-wrap;word-break:break-word
+}
+#busyLiveLog:empty::before{content:'等待命令输出…';color:#6b7c94}
+#busyDialogActions{margin-top:14px}
+html.takt-busy,body.takt-busy{overflow:hidden !important;overscroll-behavior:none;cursor:progress}
+body.takt-busy .layout,body.takt-busy .appnav,body.takt-busy .banner,body.takt-busy .rail,body.takt-busy .main,body.takt-busy .stepbody{pointer-events:none;user-select:none}
+body.takt-busy #wizardBusyModal,body.takt-busy #wizardBusyModal *{pointer-events:auto;user-select:text}
+body.takt-busy #btnCancel{opacity:1}
+.cue-chip.wait{background:#2a2414;border-color:#8a7a30;color:#ffe9a8}
+.cue-next:empty,.cue-why:empty{display:none}
+.probe-box,.probe-card{margin:0 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:#141b27}
+.probe-card[hidden],.probe-box[hidden]{display:none !important}
+.probe-verdict{margin:0 0 6px;font-size:22px;font-weight:800;line-height:1.25}
+.probe-reason{margin:0 0 12px;font-size:14px;line-height:1.5;color:var(--muted)}
+.probe-cta{margin:0 0 8px}
+.probe-cta button[hidden]{display:none !important}
+.probe-details{margin-top:4px;color:var(--muted);font-size:13px}
+.probe-card[data-kind="ok"]{border-color:#2d6a45;background:#163422}
+.probe-card[data-kind="ok"] .probe-verdict{color:#b6f0c8}
+.probe-card[data-kind="wait"],.probe-card[data-kind="need"]{border-color:#8a7a30;background:#2a2414}
+.probe-card[data-kind="wait"] .probe-verdict,.probe-card[data-kind="need"] .probe-verdict{color:#ffe9a8}
+.probe-card[data-kind="bad"]{border-color:#7a3030;background:#3a1a1a}
+.probe-card[data-kind="bad"] .probe-verdict{color:#ffd0d0}
+.probe-title{font-weight:650;margin:0 0 8px}
+.probe-row{margin:0 0 6px;line-height:1.45}
+.probe-row.ok{color:var(--ok)}
+.probe-row.bad{color:var(--bad)}
+.probe-row.wait{color:#e6c07b}
+.probe-next{margin-top:8px;font-weight:650;line-height:1.5}
+.probe-tech{margin-top:8px;font-size:12px;color:var(--muted);word-break:break-all}
+.probe-tech[hidden]{display:none !important}
+.prep-summary{font-size:13px;line-height:1.45;color:var(--muted);margin:0 0 6px}
+#fpConfirmWhy{margin:8px 0 0}
+@media (max-width:1024px){
+  .layout{grid-template-columns:160px 1fr}
+  .stephead{padding:14px 14px 6px}
+  .stepbody{padding:6px 14px 14px}
+  .appnav .ver{display:none}
+}
+@media (max-width:820px){
+  .layout{grid-template-columns:1fr}
+  .rail{display:none}
+  .row{grid-template-columns:1fr}
+}
+.prep{margin:0 0 12px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#121826}
+.prep-title{font-size:13px;font-weight:600;color:var(--acc);margin-bottom:6px}
+.prep-body{font-size:13px;color:var(--muted);line-height:1.5;white-space:pre-wrap}
+.prep-actions{margin-top:8px}
+.prep.bad{border-color:#5a2a2a;background:#2a1518}
+.prep.warn{border-color:#5a4a2a;background:#2a2415}
+.failbox{margin:0 0 12px;padding:12px;border-radius:10px;border:1px solid #5a2a2a;background:#2a1518;color:#ffd0d0}
+.fail-title{font-weight:700;margin-bottom:6px}
+.fail-msg{margin-bottom:6px}
+.fail-next{color:#ffd0d0;opacity:.9;font-size:13px;margin-bottom:8px}
+.failbox[hidden]{display:none !important}
+
+.fp-steps{margin:0;padding:0 0 0 1.25em}
+.fp-steps>li{margin:0 0 10px;line-height:1.5}
+.fp-cmd-wrap{margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.fp-cmd-wrap .mono{flex:1 1 260px;margin:0;word-break:break-all}
+#fpCmdCopyStatus{margin:4px 0 0;font-size:12px;min-height:1.2em}
+.fp-scanned{margin-top:8px}
+.fp-scanned-label{font-size:12px;color:var(--muted);margin:0 0 6px}
+.fp-row{display:grid;grid-template-columns:minmax(140px,auto) minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;margin:0 0 6px;background:#0f141e;border:1px solid var(--line);border-radius:8px}
+.fp-alg{font-size:12px;color:var(--acc)}
+.fp-sha{font-family:ui-monospace,Consolas,monospace;font-size:12px;word-break:break-all;user-select:all}
+.fp-row button.secondary{padding:6px 10px}
+.fp-mark{margin:4px 0 0;font-size:12px}
+#p_fingerprint .card{max-width:100%}
+@media (max-width:900px){
+  .fp-row{grid-template-columns:1fr auto}
+  .fp-alg{grid-column:1 / -1}
+}
+
+.guide-steps{margin:0;padding:0 0 0 1.25em}
+.guide-steps>li{margin:0 0 10px;line-height:1.5}
+.cmd-wrap{margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+.cmd-wrap .mono{flex:1 1 260px;margin:0;word-break:break-all}
+.cmd-copy-status{margin:4px 0 0;font-size:12px;min-height:1.2em}
+#p_preflight .card,#p_plan .card,#p_auth .card,#p_done .card{max-width:100%}
+.plan-hints{margin:8px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.plan-hints.bad{color:var(--bad)}
+
+.route-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0;width:100%;max-width:none}
+.route-card{display:block;padding:12px 12px 10px;cursor:pointer;border:1px solid rgba(56,86,130,.55);border-radius:10px;background:#0d121c;color:var(--fg);margin:0;transition:border-color .12s,background .12s,box-shadow .12s;position:relative}
+.route-card:hover{background:#111827}
+.route-card input[type=radio]{position:absolute;opacity:0;width:1px;height:1px;margin:0;padding:0;pointer-events:none}
+.route-card .rtitle{display:block;font-weight:780;font-size:14px;line-height:1.25;color:var(--title)}
+.route-card .rblurb{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.35;font-weight:400}
+.route-card .rtag{display:inline-block;margin:8px 0 0;font-size:10.5px;padding:2px 7px;border-radius:5px;border:1px solid var(--line);color:var(--hint);background:rgba(0,0,0,.28);font-weight:650}
+.route-card[data-route=local]{border-color:rgba(79,212,200,.42)}
+.route-card[data-route=local]:hover{border-color:var(--c-cyan)}
+.route-card[data-route=local]:has(input:checked),.route-card[data-route=local].on{border-color:var(--c-cyan);background:rgba(79,212,200,.14);box-shadow:0 0 0 1px rgba(79,212,200,.35)}
+.route-card[data-route=local]:has(input:checked) .rtag,.route-card[data-route=local].on .rtag{border-color:rgba(79,212,200,.5);color:var(--c-cyan);background:rgba(79,212,200,.12)}
+.route-card[data-route=vm]{border-color:rgba(232,184,77,.42)}
+.route-card[data-route=vm]:hover{border-color:var(--c-amber)}
+.route-card[data-route=vm]:has(input:checked),.route-card[data-route=vm].on{border-color:var(--c-amber);background:rgba(232,184,77,.14);box-shadow:0 0 0 1px rgba(232,184,77,.35)}
+.route-card[data-route=vm]:has(input:checked) .rtag,.route-card[data-route=vm].on .rtag{border-color:rgba(232,184,77,.5);color:var(--c-amber);background:rgba(232,184,77,.12)}
+.route-card[data-route=vps]{border-color:rgba(110,168,254,.42)}
+.route-card[data-route=vps]:hover{border-color:var(--c-blue)}
+.route-card[data-route=vps]:has(input:checked),.route-card[data-route=vps].on{border-color:var(--c-blue);background:rgba(91,157,255,.16);box-shadow:0 0 0 1px rgba(91,157,255,.35)}
+.route-card[data-route=vps]:has(input:checked) .rtag,.route-card[data-route=vps].on .rtag{border-color:rgba(110,168,254,.55);color:var(--c-sky);background:rgba(91,157,255,.14)}
+.easy{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(56,86,130,.35);border-radius:10px;background:rgba(16,24,38,.55)}
+.easy-title{display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:6px 8px;font-size:14.5px;font-weight:780;color:var(--acc-hi);letter-spacing:.02em;border:0;border-radius:7px;background:linear-gradient(90deg,rgba(91,157,255,.16),transparent 70%);position:relative}
+.easy-title::before{content:"";width:4px;height:1.1em;border-radius:2px;background:linear-gradient(180deg,#b7d6ff,var(--acc));flex:0 0 auto}
+.easy-title::after{display:none}
+.easy .hint,.easy p.hint{margin:0;color:var(--muted);font-size:12.5px;line-height:1.45;font-weight:400}
+.easy ol{margin:6px 0 0;padding-left:1.15em;color:var(--muted);font-size:12.5px;line-height:1.4}
+.easy ol li{margin:2px 0}
+.pref-box{margin:0 0 10px;padding:0;border:0;background:transparent}
+.pref-box .pref-title{font-weight:650;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
+.pref-check label{font-weight:500}
+.pref-line{display:flex;align-items:flex-start;gap:8px;margin:0 0 8px;padding-bottom:8px;border-bottom:1px solid var(--div-weak)}
+.pref-line:last-child{margin-bottom:0;padding-bottom:0;border-bottom:0}
+.pref-line>label{margin:0;flex:0 1 auto;min-width:0;color:var(--fg);font-size:13px}
+.pref-check{display:flex;align-items:flex-start;gap:8px;margin:0 0 8px;padding:6px 0;border-bottom:1px solid var(--div-weak)}
+.pref-check:last-child{margin-bottom:0;border-bottom:0;padding-bottom:0}
+.pref-check > label{display:inline-flex;align-items:flex-start;gap:8px;margin:0;flex:0 1 auto;max-width:100%;color:var(--body);font-size:13px;line-height:1.4;font-weight:600}
+.pref-check > label input[type=checkbox]{margin-top:2px}
+.pref-check > .tip{flex:0 0 auto;margin-left:0}
+.tip{flex:0 0 auto;width:18px;height:18px;margin-top:1px;border-radius:999px;border:1px solid #3a4d6e;background:#1a2436;color:#9ec1ff;font:650 12px/16px system-ui,sans-serif;cursor:help;position:relative;padding:0}
+.tip:hover,.tip:focus{border-color:#6ea8fe;color:#dce9ff;outline:none}
+.tip::after{content:attr(data-tip);position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);width:min(320px,70vw);padding:10px 12px;border-radius:10px;border:1px solid #31486e;background:#0f1726;color:var(--fg);font:400 12px/1.45 system-ui,sans-serif;text-align:left;white-space:normal;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;pointer-events:none;visibility:hidden;z-index:40}
+.tip:hover::after,.tip:focus::after{opacity:1;visibility:visible}
+.novice-only{margin-top:10px}
+.step-cue{margin:6px 16px 0;padding:8px 12px;border:1px solid rgba(232,184,77,.28);border-left:3px solid var(--c-amber);border-radius:9px;background:linear-gradient(90deg,rgba(232,184,77,.08),rgba(91,157,255,.04));flex:0 0 auto}
+.step-cue .cue-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 3px}
+.easy{margin:0 0 12px !important}
+.easy-title{font-size:14.5px !important;margin:0 0 8px !important;font-weight:780 !important}
+.sec > .hint{margin:0 0 10px;color:var(--muted)}
+.prep-summary,.fp-scanned-label,.plan-hints{color:var(--muted)}
+.footnote,.note{color:var(--hint)}
+.sec.pref-box{border-style:dashed;border-color:rgba(166,209,90,.35);background:rgba(28,34,16,.35);padding:10px 12px;margin-bottom:4px;box-shadow:none}
+.sec.pref-box::after{display:none}
+.sec.pref-box details.help summary{color:var(--c-lime)}
+.subhead{display:flex;align-items:center;gap:6px;margin:14px 0 8px;padding:0;font-size:13px;font-weight:750;color:var(--label);letter-spacing:.01em}
+.subhead:first-of-type{margin-top:4px}
+.subhead::before{content:"";width:3px;height:1em;border-radius:2px;background:var(--c-cyan);flex:0 0 auto}
+#p_route #routeAllSec{border-color:rgba(110,200,255,.5);background:linear-gradient(180deg,rgba(24,56,92,.55),rgba(14,22,36,.5))}
+#p_route #routeAllSec .sec-title{color:var(--c-sky);background:linear-gradient(90deg,rgba(110,200,255,.2),transparent 72%)}
+#p_route #routeAllSec .sec-title::before{background:linear-gradient(180deg,#c8e8ff,var(--c-sky));box-shadow:0 0 8px rgba(110,200,255,.35)}
+.subhead.sh-sky{color:var(--c-sky)}.subhead.sh-sky::before{background:var(--c-sky)}
+.subhead.sh-teal{color:var(--c-teal)}.subhead.sh-teal::before{background:var(--c-teal)}
+.subhead.sh-cyan{color:var(--c-cyan)}.subhead.sh-cyan::before{background:var(--c-cyan)}
+.subhead.sh-amber{color:var(--c-amber)}.subhead.sh-amber::before{background:var(--c-amber)}
+#p_connect #connectAllSec{border-color:rgba(79,212,200,.5);background:linear-gradient(180deg,rgba(18,52,52,.5),rgba(14,20,32,.5))}
+#p_connect #connectAllSec .sec-title{color:var(--c-cyan);background:linear-gradient(90deg,rgba(79,212,200,.2),transparent 70%)}
+#p_connect #connectAllSec .sec-title::before{background:linear-gradient(180deg,#b8fff6,var(--c-cyan));box-shadow:0 0 8px rgba(79,212,200,.35)}
+#userPassRow{grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:start}
+#userPassRow:not(:has(#panelPassword.is-on)){grid-template-columns:1fr}
+.auth-cred{display:none;margin:8px 0 0}
+.auth-cred.is-on{display:block !important}
+#panelKey.is-on,#panelConfig.is-on,#panelAgent.is-on{padding:8px 9px 6px;border:1px solid rgba(79,212,200,.4);border-radius:9px;background:rgba(18,48,48,.4)}
+#panelPassword{margin:0;padding:0;border:0;background:transparent}
+#panelPassword .field-lab label{color:var(--c-cyan)}
+#panelKey .field-lab label,#panelConfig .field-lab label{color:var(--c-cyan)}
+#panelPassword input{border-color:rgba(79,212,200,.45)}
+#panelKey input,#panelConfig select{border-color:rgba(79,212,200,.45)}
+#panelAgent.is-on{border-color:rgba(166,209,90,.4);background:rgba(28,34,16,.4)}
+.fp-compare{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:0 0 10px}
+@media (max-width:900px){.fp-compare{grid-template-columns:1fr}}
+.fp-compare .fp-pane{margin:0;padding:10px;border:1px solid rgba(232,184,77,.3);border-radius:9px;background:rgba(40,32,14,.35)}
+.fp-compare .fp-pane h3{margin:0 0 8px;font-size:13px;color:var(--c-amber)}
+.auth-primary{margin:0 0 12px;padding:10px 12px;border:1px solid rgba(255,143,107,.4);border-radius:9px;background:rgba(56,28,20,.4)}
+.auth-primary .cmd-wrap{margin-top:8px}
+@media (max-width:720px){#userPassRow{grid-template-columns:1fr}}
+#p_fingerprint .easy{border-color:rgba(232,184,77,.4);background:linear-gradient(180deg,rgba(48,36,12,.5),rgba(14,18,28,.5))}
+#p_fingerprint .easy-title{color:var(--c-amber)!important;background:linear-gradient(90deg,rgba(232,184,77,.18),transparent 70%)}
+#p_fingerprint .easy-title::before{background:linear-gradient(180deg,#ffe6a8,var(--c-amber))}
+#p_preflight .easy{border-color:rgba(79,212,200,.4);background:linear-gradient(180deg,rgba(16,48,48,.5),rgba(14,18,28,.5))}
+#p_preflight .easy-title{color:var(--c-cyan)!important;background:linear-gradient(90deg,rgba(79,212,200,.18),transparent 70%)}
+#p_preflight .easy-title::before{background:linear-gradient(180deg,#b8fff6,var(--c-cyan))}
+#p_plan .easy{border-color:rgba(166,209,90,.4);background:linear-gradient(180deg,rgba(36,48,16,.5),rgba(14,18,28,.5))}
+#p_plan .easy-title{color:var(--c-lime)!important;background:linear-gradient(90deg,rgba(166,209,90,.18),transparent 70%)}
+#p_plan .easy-title::before{background:linear-gradient(180deg,#d8f0a0,var(--c-lime))}
+#p_auth .easy{border-color:rgba(255,143,107,.45);background:linear-gradient(180deg,rgba(56,28,20,.5),rgba(14,18,28,.5))}
+#p_auth .easy-title{color:var(--c-coral)!important;background:linear-gradient(90deg,rgba(255,143,107,.18),transparent 70%)}
+#p_auth .easy-title::before{background:linear-gradient(180deg,#ffc2ad,var(--c-coral))}
+#p_done .easy{border-color:rgba(62,207,154,.45);background:linear-gradient(180deg,rgba(16,48,36,.5),rgba(14,18,28,.5))}
+#p_done .easy-title{color:var(--c-teal)!important;background:linear-gradient(90deg,rgba(62,207,154,.18),transparent 70%)}
+#p_done .easy-title::before{background:linear-gradient(180deg,#b8ffe0,var(--c-teal))}
+#p_connect .connect-check .prep-fold{border-color:rgba(232,184,77,.45);background:linear-gradient(180deg,rgba(48,38,14,.55),rgba(20,22,18,.6))}
+#p_connect .prep-fold .prep-kicker{color:var(--c-amber)}
+details.help{margin-top:6px;border:1px solid rgba(56,86,130,.45);border-radius:9px;padding:8px 10px;background:rgba(16,22,34,.75)}
+details.help summary{cursor:pointer;color:var(--muted);font-size:13px;font-weight:650}
+details.help summary:hover{color:var(--label)}
+details.help[open] summary{margin-bottom:8px}
+.rail li.on{background:rgba(28,56,92,.65);color:var(--c-sky);border-color:rgba(110,200,255,.45)}
+.rail li.done{color:var(--c-teal)}
+.mobile-steps .ms.on{color:var(--c-sky);border-color:rgba(110,200,255,.45);background:rgba(24,56,92,.55)}
+.mobile-steps .ms.done{color:var(--c-teal)}
+.mobile-steps{display:none;gap:6px;padding:6px 12px 0;overflow:auto;white-space:nowrap;flex:0 0 auto}
+@media (max-width:720px){.route-cards,.choice-grid.cols-3,.choice-grid.cols-2{grid-template-columns:1fr}.choice-grid.cols-4,.choice-grid.cols-row{grid-template-columns:1fr 1fr}}
+@media (max-width:900px) and (min-width:721px){.route-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.mobile-steps .ms{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12px;background:#121826}
+.mobile-steps .ms.on{color:var(--acc);border-color:#31486e;background:#1c2940}
+.mobile-steps .ms.done{color:var(--ok)}
+.mobile-steps .ms.lock{opacity:.5}
+@media (max-width:820px){
+  .mobile-steps{display:flex}
+}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-wizard">
+<nav class="appnav" id="appnav" aria-label="配置导航">
+  <a href="/welcome.html">开始</a>
+  <a class="on" href="/wizard.html">配置向导</a>
+  <span class="spacer"></span>
+  <span class="ver" id="uiVer">配置区</span>
+  <button type="button" id="btnRefresh">刷新</button>
+  <span id="btnCancelHome"><button type="button" class="danger" id="btnCancel" hidden style="display:none">取消当前任务</button></span>
+</nav>
+<div class="banner" id="bootBanner" role="alert">
+  <div id="bootBannerText">配置脚本未能加载。下面第 1 步表单仍可阅读；提交配置需要脚本与本机服务就绪。</div>
+  <button type="button" class="secondary" id="btnBootReload">刷新本页</button>
+</div>
+<div class="layout">
+  <aside class="rail">
+    <h2>按顺序完成</h2>
+    <ol id="rail">
+      <li class="on" data-step="route">选择运行路线</li>
+      <li class="lock" data-step="connect">填写连接信息</li>
+      <li class="lock" data-step="fingerprint">核对主机指纹</li>
+      <li class="lock" data-step="preflight">环境检查</li>
+      <li class="lock" data-step="plan">变更清单与安装</li>
+      <li class="lock" data-step="auth">Claude 授权与验证</li>
+      <li class="lock" data-step="done">完成</li>
+    </ol>
+  </aside>
+  <section class="main">
+    <div class="mobile-steps" id="mobileSteps" aria-label="步骤进度"></div>
+    <div id="wizardTopProgress" aria-label="三步主进度" style="display:flex;gap:6px;flex-wrap:wrap;padding:8px 14px 0;flex:0 0 auto">
+      <span class="tag" id="topProg1" style="border:1px solid rgba(91,157,255,.35);background:rgba(91,157,255,.1);color:#9ec7ff;padding:3px 9px;border-radius:999px;font-size:11.5px">1. 连接 VPS 并验风控环境</span>
+      <span class="tag" id="topProg2" style="border:1px solid var(--line);color:var(--muted);padding:3px 9px;border-radius:999px;font-size:11.5px">2. 选择本机项目与聊天记录目录</span>
+      <span class="tag" id="topProg3" style="border:1px solid var(--line);color:var(--muted);padding:3px 9px;border-radius:999px;font-size:11.5px">3. 一键部署并默认开启方案 A</span>
+    </div>
+    <header class="stephead">
+      <div class="step-index" id="stepIndex">第 1 步 · 共 7 步</div>
+      <h1 id="title">选择运行路线</h1>
+      <div class="sub" id="subtitle">先连上 VPS，再选本机目录与聊天归档，最后一键开启方案 A 纯本地安全桥接</div>
+    </header>
+    <div class="step-cue" id="stepCue" aria-live="polite">
+      <div class="cue-row">
+        <span class="cue-chip" id="cueStatus">状态：待选择</span>
+        <span class="cue-chip where" id="cueWhere">在本软件操作</span>
+      </div>
+      <p class="cue-next" id="cueNext">先选 Claude 跑在本机、虚拟机还是 VPS，再点「确认路线并继续」。</p>
+      <p class="cue-why" id="cueWhy">三条路线并列；选错了也可以回来改。</p>
+    </div>
+    <div class="stepbody">
+      <div class="panel on" id="p_route"><div class="card">
+        <div class="sec" id="routeAllSec">
+          <div class="sec-title">选择运行路线</div>
+          <p class="hint">多数人选云服务器。选错了还能回来改。</p>
+          <div class="subhead sh-sky">Claude 跑在哪里？</div>
+          <div id="routeCards" class="route-cards">
+            <label class="route-card" data-route="local"><input type="radio" name="routePick" value="local"> <span class="rtitle">本机（Windows）</span><div class="rblurb">本机跑 Claude，跳过 SSH</div><span class="rtag">跳过 SSH</span></label>
+            <label class="route-card" data-route="vm"><input type="radio" name="routePick" value="vm"> <span class="rtitle">虚拟机（VM）</span><div class="rblurb">本机 Linux 虚拟机，需 SSH</div><span class="rtag">需要 SSH</span></label>
+            <label class="route-card on" data-route="vps"><input type="radio" name="routePick" value="vps" checked> <span class="rtitle">云服务器（VPS）</span><div class="rblurb">已有云主机；本机做工作台</div><span class="rtag">需要 SSH · 常用</span></label>
+          </div>
+          <div class="subhead sh-teal">项目文件放哪
+            <button type="button" class="tip" aria-label="说明：项目文件放哪" data-tip="决定工作台默认打开哪边的项目目录。选 Windows：代码主要在本机，远程只跑 Claude。选远程：项目主要在 VM/VPS 上管理。">?</button>
+          </div>
+          <div class="choice-grid cols-2" id="projectSourceCards">
+            <label class="choice on"><input type="radio" name="projectSourcePick" value="windows" checked><b>Windows 本机</b><p>推荐，与工作台一致</p></label>
+            <label class="choice"><input type="radio" name="projectSourcePick" value="remote"><b>远程机目录</b><p>项目主要在 VM/VPS</p></label>
+          </div>
+          <select id="choiceProjectSource" hidden aria-hidden="true">
+            <option value="windows" selected>windows</option>
+            <option value="remote">remote</option>
+          </select>
+          <div class="pref-check" id="skipInstallRow" style="margin-top:10px;padding:8px 10px;border:1px solid rgba(110,168,254,.35);border-radius:8px;background:rgba(26,39,64,.45)">
+            <label><input type="checkbox" id="choiceSkipInstall"> VPS/虚拟机已搭建好：跳过安装，只连上并验证授权</label>
+            <button type="button" class="tip" aria-label="说明：跳过安装" data-tip="勾选后：填 SSH → 确认/跳过指纹 → 可直接进入 Claude 授权验证，不再走环境检查与变更清单。适合远端已装好 Claude 的情况。若验证失败，再回来走完整步骤。">?</button>
+          </div>
+          <details class="help" id="safeCodeDeployPrefs" style="margin-top:10px">
+            <summary>Safe Code 对齐部署（默认全关，按需勾选） <button type="button" class="tip" aria-label="说明：Safe Code 对齐" data-tip="对齐桌面版 Safe Code 的部署能力。含完整桌面/挂载等，部分有较高风险，会在清单里标注。已配好环境请改用上方「已搭建好」。">?</button></summary>
+            <div class="pref-check"><label><input type="checkbox" id="choiceAptPrep"> 更新系统软件包（等待 apt）</label></div>
+            <div class="pref-check"><label><input type="checkbox" id="choiceWorkUser"> 创建/更新工作用户（免密 sudo，权限大）</label></div>
+            <div class="pref-line" style="display:flex;gap:8px;flex-wrap:wrap;margin:6px 0">
+              <label>用户名 <input id="choiceWorkUsername" value="workspace" style="width:110px"></label>
+              <label>主机名 <input id="choiceWorkHostname" placeholder="可选" style="width:140px"></label>
+            </div>
+            <div class="pref-check"><label><input type="checkbox" id="choiceXfceXrdp"> 安装 XFCE + xrdp（勿对公网裸开 3389）</label></div>
+            <div class="pref-check"><label><input type="checkbox" id="choiceChrome"> 安装 Google Chrome</label></div>
+            <div class="pref-check"><label><input type="checkbox" id="choiceFcitx5"> 安装 Fcitx5 中文输入法</label></div>
+            <div class="pref-check" style="border:1px solid rgba(255,140,140,.35);border-radius:8px;padding:6px 8px;background:rgba(60,20,20,.35)">
+              <label><input type="checkbox" id="choiceWebdav"> 【C 高风险】WebDAV 回环挂载栈（优先用 Syncthing）</label>
+            </div>
+            <p class="hint" style="margin-top:6px">装完后可到「维护」页一键终端 / RDP 隧道 / IP 与高风险项。</p>
+          </details>
+        </div>
+        <div class="sec pref-box">
+          <details class="help" id="routePrefs">
+            <summary>更多偏好（可选）</summary>
+          <div class="pref-check" style="margin-top:8px">
+            <label><input type="checkbox" id="choiceInstallNodeClaude" checked> 需要准备 Node / Claude</label>
+            <button type="button" class="tip" aria-label="说明：准备 Node / Claude" data-tip="是否把安装 Node 与 Claude Code 放进后面的变更清单。远程缺省时可自动装；本机缺省时只会标成「需你本人安装」，不会偷偷改你本机。">?</button>
+          </div>
+          <div class="pref-check" id="localCloudCliRow">
+            <label><input type="checkbox" id="choiceCloudCliLocal"> 本机稍后使用 CloudCLI（AGPL，外链安装）</label>
+            <button type="button" class="tip" aria-label="说明：本机 CloudCLI" data-tip="仅本机路线有意义。勾选后会在「能力」页给出 npm/npx 安装命令。CloudCLI 是 AGPL 第三方，云桥台不内嵌其源码。">?</button>
+          </div>
+          <div id="routeCapPreview" class="prep" style="margin-top:10px" aria-live="polite">
+            <div class="prep-summary" id="routeCapSummary">选路线后显示本机/远程能力摘要</div>
+          </div>
+          </details>
+          <details class="help" id="advPrefs" style="margin-top:10px">
+            <summary>远程进阶选项（本机路线会自动忽略） <button type="button" class="tip" aria-label="说明：远程进阶选项" data-tip="这些只影响虚拟机/VPS。选本机路线时会被忽略。真正装不装，仍要在后面的变更清单里再确认一次。">?</button></summary>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceAutoApt" checked> 远程缺省时自动装 tmux / python3 / curl</label>
+              <button type="button" class="tip" aria-label="说明：自动装基础工具" data-tip="远程没有这些基础工具时，清单会建议用系统包管理器安装。tmux 用来挂住会话；python3、curl 给脚本和下载用。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceGit" checked> 远程缺省时安装 git</label>
+              <button type="button" class="tip" aria-label="说明：安装 git" data-tip="远程没有 git 时建议装上，方便克隆仓库、看提交记录。不强制；可在清单里取消。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceLiveness" checked> 远程保活建议（swap / earlyoom）</label>
+              <button type="button" class="tip" aria-label="说明：远程保活" data-tip="内存紧张时建议加 swap、装 earlyoom，降低 Claude 等进程被系统突然杀掉的概率。只是建议项，仍可在清单里改。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceNovnc"> 临时远程桌面（noVNC）</label>
+              <button type="button" class="tip" aria-label="说明：临时远程桌面" data-tip="临时在远程起一套可用浏览器看的桌面，只经本机端口转发访问，不开放公网。适合偶尔需要图形界面；用完应关掉。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceZhLocale"> 远程中文环境（locale / 字体）</label>
+              <button type="button" class="tip" aria-label="说明：远程中文" data-tip="安装 zh_CN locale 与中文字体，方便远程桌面操作。不上报定位、不改代理。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceTimezone"> 设置远程时区</label>
+              <button type="button" class="tip" aria-label="说明：远程时区" data-tip="用 timedatectl 设置时区（默认 Asia/Shanghai）。不做 IP 评分。">?</button>
+              <select id="choiceTimezoneValue" style="margin-left:8px;background:#121826;color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:4px 8px">
+                <option value="Asia/Shanghai" selected>Asia/Shanghai</option>
+                <option value="Asia/Tokyo">Asia/Tokyo</option>
+                <option value="Asia/Singapore">Asia/Singapore</option>
+                <option value="UTC">UTC</option>
+                <option value="America/Los_Angeles">America/Los_Angeles</option>
+                <option value="Europe/Berlin">Europe/Berlin</option>
+              </select>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceCloudCliRemote"> 远程 CloudCLI（AGPL，经 SSH 隧道打开）</label>
+              <button type="button" class="tip" aria-label="说明：远程 CloudCLI" data-tip="在远程安装 CloudCLI，本机用 SSH -L 3001 打开网页。AGPL 第三方；TAKT 只写启停脚本与隧道说明。">?</button>
+            </div>
+            <div class="pref-check">
+              <label><input type="checkbox" id="choiceBbr"> 临时启用 BBR</label>
+              <button type="button" class="tip" aria-label="说明：临时 BBR" data-tip="临时打开 Linux 的 BBR 网络加速，可能改善高延迟/跨境吞吐。不写进持久配置，重启后失效；也不会改防火墙。">?</button>
+            </div>
+          </details>
+        </div>
+        <div class="err" id="err_route"></div>
+        <div class="actions">
+          <button type="button" class="primary cta btn-next" id="btnSetRoute">下一步：确认路线并继续</button>
+        </div>
+        <p class="footnote">勾选与下拉会在后台自动保存（无提示、不闪屏）。点继续后：本机进环境检查；虚拟机/VPS 进「填写连接信息」。网络代理异常请用左侧「急救」。</p>
+      </div></div>
+      <div class="panel" id="p_connect" hidden inert>
+      <div class="connect-layout">
+      <div class="card connect-form">
+        <p class="hint" id="connectLead" style="margin:0 0 8px">先选登录方式，再填地址与账号。信息在云厂商控制台里；先测试连通，再进下一步。不要填网站账号密码。</p>
+        <div class="failbox" id="failBox" hidden>
+          <div class="fail-title" id="failTitle">连接未成功</div>
+          <div class="fail-msg" id="failMsg"></div>
+          <div class="fail-next" id="failNext"></div>
+          <p class="muted" style="margin:8px 0 0">请改完上方信息后，到页面最底部点「① 测试连接」。</p>
+          <button type="button" class="secondary" id="btnRetryConnect" style="margin-top:8px;display:none" tabindex="-1" aria-hidden="true">修正后重试</button>
+        </div>
+
+        <div class="sec" id="connectAllSec">
+          <div class="sec-title">填写 SSH 连接</div>
+          <div class="subhead sh-cyan">登录方式</div>
+          <div class="field">
+            <div class="choice-grid cols-row" id="authMethodCards">
+              <label class="choice compact on"><input type="radio" name="authPick" value="password" checked><b>SSH 密码</b><p>新手推荐</p></label>
+              <label class="choice compact"><input type="radio" name="authPick" value="identityFile"><b>私钥文件</b><p>进阶</p></label>
+              <label class="choice compact"><input type="radio" name="authPick" value="agent"><b>SSH 代理</b><p>进阶</p></label>
+              <label class="choice compact"><input type="radio" name="authPick" value="sshConfig"><b>config 别名</b><p>进阶</p></label>
+            </div>
+            <select id="authMethod" name="authMethod" hidden aria-hidden="true">
+              <option value="password" selected>password</option>
+              <option value="identityFile">identityFile</option>
+              <option value="agent">agent</option>
+              <option value="sshConfig">sshConfig</option>
+            </select>
+          </div>
+          <div class="field auth-cred" id="panelKey" hidden>
+            <div class="field-lab">
+              <label for="identityFile">私钥文件路径</label>
+              <button type="button" class="tip" aria-label="说明：私钥路径" data-tip="填本机私钥文件路径，不会把私钥内容上传。常见在 C:\Users\你\.ssh\ 下。">?</button>
+            </div>
+            <input id="identityFile" placeholder="例如 C:\Users\你\.ssh\id_ed25519" autocomplete="off"/>
+            <div class="field-lab" style="margin-top:8px">
+              <label for="keyPassphrase">私钥口令（可选）</label>
+              <button type="button" class="tip" aria-label="说明：私钥口令" data-tip="仅当私钥本身加密时才需要。没有口令就留空。">?</button>
+            </div>
+            <input id="keyPassphrase" type="password" autocomplete="off" placeholder="无私钥口令可留空"/>
+          </div>
+          <div class="field auth-cred" id="panelAgent" hidden>
+            <p class="field-hint" style="margin:0">使用本机已加载的 SSH Agent，无需再填密码或私钥。请确认 agent 里已有对应密钥。</p>
+          </div>
+          <div class="field auth-cred" id="panelConfig" hidden>
+            <div class="field-lab">
+              <label for="configAlias">本机 SSH config 别名</label>
+              <button type="button" class="tip" aria-label="说明：config 别名" data-tip="只读取 Host / HostName / User / Port / IdentityFile。含 ProxyCommand、跳板等会标明未支持。">?</button>
+            </div>
+            <select id="configAlias" name="configAlias"><option value="">（正在读取，只读扫描）</option></select>
+            <p class="footnote" id="configAliasNote">选别名后会尽量回填地址/用户名/端口；含跳板机的条目不会盲执行。</p>
+          </div>
+          <div class="subhead sh-amber">服务器与账号</div>
+          <div class="row">
+            <div class="field">
+              <div class="field-lab">
+                <label for="host">服务器地址</label>
+                <button type="button" class="tip" aria-label="说明：服务器地址" data-tip="到买服务器的网站控制台，复制公网 IP 或域名。例如 203.0.113.10。">?</button>
+              </div>
+              <input id="host" name="host" placeholder="公网 IP 或域名" autocomplete="off"/>
+              <p class="field-hint">来自云厂商控制台的公网 IP / 域名</p>
+            </div>
+            <div class="field">
+              <div class="field-lab">
+                <label for="port">端口</label>
+                <button type="button" class="tip" aria-label="说明：端口" data-tip="多数是 22。只有你自己改过 SSH 端口时才需要改这里。">?</button>
+              </div>
+              <input id="port" name="port" value="22" inputmode="numeric"/>
+              <p class="field-hint">默认 22，一般不用改</p>
+            </div>
+          </div>
+          <div class="row" id="userPassRow">
+            <div class="field">
+              <div class="field-lab">
+                <label for="user">登录用户名</label>
+                <button type="button" class="tip" aria-label="说明：用户名" data-tip="一般是控制台写的默认账号，常见 ubuntu、debian、root。以购买时的说明为准。">?</button>
+              </div>
+              <input id="user" name="user" placeholder="如 ubuntu / root" autocomplete="username"/>
+              <p class="field-hint">常见 ubuntu / debian / root</p>
+            </div>
+            <div class="field auth-cred" id="panelPassword">
+              <div class="field-lab">
+                <label for="sshPassword">SSH 登录密码</label>
+                <button type="button" class="tip" aria-label="说明：SSH 密码" data-tip="控制台里常叫「远程密码 / 登录密码」。不是云厂商网站账号的密码。默认只记在内存；勾选下方「记住密码」才会加密写入本机。">?</button>
+              </div>
+              <input id="sshPassword" name="sshPassword" type="password" autocomplete="off" placeholder="控制台里的远程登录密码"/>
+              <label class="field-hint" style="display:flex;align-items:flex-start;gap:8px;margin-top:8px;cursor:pointer">
+                <input id="savePasswordToDisk" name="savePasswordToDisk" type="checkbox" style="margin-top:3px"/>
+                <span>记住密码（加密写入本机；不勾选则仅本次进程有效，关掉要重填）</span>
+              </label>
+              <p class="field-hint" id="pwSavedHint" hidden>已有记住的密码：留空则继续使用；改密码请重新输入。</p>
+            </div>
+          </div>
+        </div>
+        <details id="helpWhere" class="help novice-only">
+          <summary>还是不会填？点这里看</summary>
+          <ul class="help-list">
+            <li>打开买 VPS 的网站控制台，在实例详情找 <strong>公网 IP</strong>。</li>
+            <li>用户名看控制台说明（常见 ubuntu / debian / root）。</li>
+            <li>密码用控制台的 <strong>远程登录密码</strong>，不是网站登录密码。</li>
+            <li>测连接失败时：确认实例已开机、安全组放行 SSH 端口，再重试。</li>
+            <li>本轮不支持跳板机、二次验证、硬件密钥专有流程。</li>
+          </ul>
+        </details>
+        <div id="probeBox" class="probe-card" aria-live="polite" data-kind="untested" hidden>
+          <div id="probeVerdict" class="probe-verdict"></div>
+          <p id="probeReason" class="probe-reason"></p>
+          <button type="button" class="primary" id="btnProbeAction" hidden tabindex="-1" aria-hidden="true"></button>
+          <details id="probeDetails" class="probe-details">
+            <summary>查看详情</summary>
+            <div id="probeReach" class="probe-row">服务器 / SSH 端口：未测</div>
+            <div id="probeIdentity" class="probe-row">主机身份：未测</div>
+            <div id="probeAuth" class="probe-row">SSH 账号认证：未测</div>
+            <div id="probeNext" class="probe-next" hidden></div>
+            <div id="probeTech" class="probe-tech" hidden></div>
+          </details>
+        </div>
+        <div class="err" id="err_connect" role="alert"></div>
+        <div class="actions" id="connectActions">
+          <button type="button" class="secondary btn-back" id="btnBackRoute">上一步</button>
+          <button type="button" class="primary cta btn-step" id="btnTestConnect">① 测试连接</button>
+          <button type="button" class="secondary btn-next" id="btnStart">② 下一步：核对指纹</button>
+        </div>
+      </div>
+      <aside class="connect-check" aria-label="本机检查">
+        <details class="prep-fold" id="prepDetails" aria-live="polite">
+          <summary>
+            <span class="prep-kicker">本机检查</span>
+            <span class="prep-summary" id="prepSummary">正在检查本机 OpenSSH…</span>
+          </summary>
+          <div class="prep-panel" id="prepBox">
+            <div class="prep-body" id="prepBody">正在检查本机 OpenSSH / 代理状态…</div>
+            <div class="prep-actions">
+              <button type="button" class="secondary" id="btnPrepRefresh">重新检查</button>
+            </div>
+          </div>
+        </details>
+      </aside>
+      </div>
+      </div>
+      <div class="panel" id="p_fingerprint" hidden inert><div class="card">
+        <div class="easy">
+          <div class="easy-title">核对主机指纹</div>
+          <p class="hint">左边命令在<strong>服务商控制台</strong>跑，右边是本机扫描结果；按<strong>同一算法</strong>对照。不是硬性门禁：地址确定无误时可「跳过核对」。</p>
+        </div>
+        <div class="fp-compare">
+          <div class="fp-pane">
+            <h3>① 在 VPS 控制台运行</h3>
+            <div class="fp-cmd-wrap">
+              <code class="mono" id="fpCmd">for f in /etc/ssh/ssh_host_*_key.pub; do ssh-keygen -E sha256 -lf "$f"; done</code>
+              <button type="button" class="secondary" id="btnCopyFpCmd">复制命令</button>
+            </div>
+            <p class="muted" id="fpCmdCopyStatus" hidden></p>
+            <p class="field-hint">不要在 Windows 跑。多条指纹彼此不同是正常的；DSA 可忽略。</p>
+          </div>
+          <div class="fp-pane">
+            <h3>② 本机扫描结果</h3>
+            <div class="fp-scanned">
+              <div id="fpValue">（等待探测）</div>
+            </div>
+          </div>
+        </div>
+        <details class="help" id="fpDetailHelp">
+          <summary>详细对照说明（可展开）</summary>
+          <ol class="fp-steps">
+            <li>到购买这台 VPS 的<strong>服务商后台</strong>，打开网页 / VNC / 串口控制台（不是本软件终端）。</li>
+            <li>在<strong>那台服务器上</strong>运行左侧命令，只读公钥指纹。</li>
+            <li>按同一算法对照：ED25519 ↔ ssh-ed25519，RSA ↔ ssh-rsa，ECDSA ↔ ecdsa-sha2-nistp*。</li>
+            <li>一致点「指纹一致，确认」；暂时无法对照可「跳过核对」；同算法对不上就拒绝。</li>
+          </ol>
+        </details>
+        <div class="err" id="err_fp" role="alert"></div>
+        <p class="cue-why" id="fpConfirmWhy">还没有扫描到主机指纹，不能确认。</p>
+        <div class="actions">
+          <button type="button" class="secondary btn-back" id="btnBackConnect">上一步</button>
+          <button type="button" class="secondary btn-step" id="btnRejectFp">不一致，拒绝并返回</button>
+          <button type="button" class="primary cta btn-next" id="btnConfirmFp" disabled>指纹一致，确认</button>
+          <button type="button" class="secondary btn-next" id="btnSkipFp" disabled>跳过核对，继续</button>
+          <button type="button" class="secondary btn-next" id="btnSkipInstallFp" hidden>环境已就绪：跳过安装，直接验证</button>
+        </div>
+      </div></div>
+      <div class="panel" id="p_preflight" hidden inert><div class="card">
+        <div class="easy">
+          <div class="easy-title">环境检查</div>
+          <p class="hint" id="preflightEasyHint">建议先「开始检查」再进清单。只读，一般不装东西。若你只想先看清单，可跳过检查。</p>
+        </div>
+        <details class="help" id="preHelp">
+          <summary>检查失败时怎么办</summary>
+          <ol class="guide-steps">
+            <li>到服务商后台确认实例开机、安全组放行 SSH，并核对用户名和端口，然后重试。</li>
+            <li>目前自动安装主要支持 Ubuntu 22.04 / 24.04、Debian 12。不在列表时本工具不会盲装。</li>
+          </ol>
+        </details>
+        <div class="result-chip" id="preStatus">状态：尚未运行</div>
+        <div class="probe-card" id="livenessCard" hidden>
+          <div class="probe-verdict" id="livenessVerdict">保活：未检查</div>
+          <p class="probe-reason" id="livenessSummary"></p>
+          <ul class="guide-steps" id="livenessIssues"></ul>
+        </div>
+        <details class="help" id="preOutWrap">
+          <summary>详细结果（可折叠）</summary>
+          <div class="mono" id="preOut">尚未运行</div>
+        </details>
+        <div class="err" id="err_pre"></div>
+        <div class="actions">
+          <button type="button" class="secondary btn-back" id="btnBackFp">上一步</button>
+          <button type="button" class="primary cta btn-step" id="btnPreflight">① 开始检查</button>
+          <button type="button" class="secondary btn-next" id="btnToPlan" disabled>② 下一步：变更清单</button>
+          <button type="button" class="secondary btn-next" id="btnSkipPre">跳过检查，先看清单</button>
+          <button type="button" class="secondary btn-next" id="btnSkipInstallPre">环境已就绪：跳过安装，直接验证</button>
+        </div>
+      </div></div>
+      <div class="panel" id="p_plan" hidden inert><div class="card">
+        <div class="easy">
+          <div class="easy-title">变更清单</div>
+          <p class="hint">先核对表格，再「① 确认清单」→「② 执行安装」。不改 sshd / 防火墙 / SSH 端口，也不代登 Claude。</p>
+        </div>
+        <p class="lead-step" hidden id="planLeadHidden">先看清清单。</p>
+        <details class="help" id="planHelp">
+          <summary>安装时会做什么（可选阅读）</summary>
+          <ol class="guide-steps">
+            <li>核对表格中每一项是「安装」还是「复用」。需要 sudo 的系统包会免交互安装；没有 sudo 时该项会停止。</li>
+            <li>风险分档：A 只读/说明，B 可随清单一次确认，C（防火墙/sshd）只说明、永不自动执行。</li>
+            <li>可选框可在确认前勾选或取消；改勾选会重新生成确认令牌。</li>
+            <li>不要自己另跑来路不明的 curl|bash。</li>
+          </ol>
+        </details>
+        <div class="muted" id="planMeta"></div>
+        <div class="plan-hints" id="planHints"></div>
+        <div id="planOptionalBox" class="card" style="margin:10px 0;padding:12px" hidden>
+          <div style="font-weight:600;margin-bottom:6px">可选增强（一般保持默认即可）</div>
+          <div id="planOptionalList"></div>
+          <p class="muted" style="margin:8px 0 0">可勾选：swap / earlyoom / git / 临时 BBR / noVNC。防火墙与 BBR 持久化不会自动执行。</p>
+        </div>
+        <details class="help" id="fwPreviewBox" style="margin:10px 0">
+          <summary>高级：防火墙预演（只生成文本，不会真正改防火墙）</summary>
+          <p class="muted">填写管理来源 CIDR 后生成预演。本工具<strong>不会</strong>执行 ufw enable / 改 sshd。</p>
+          <div class="row" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px">
+            <label>ADMIN_NET <input id="fwAdminNet" placeholder="203.0.113.7/32" style="min-width:180px"></label>
+            <label>SSH 端口 <input id="fwSshPort" type="number" value="22" style="width:80px"></label>
+            <button type="button" class="secondary" id="btnFwPreview">生成预演</button>
+          </div>
+          <pre class="mono" id="fwPreviewOut" style="margin-top:8px;white-space:pre-wrap">尚未生成</pre>
+        </details>
+        <table><thead><tr><th>项</th><th>档位</th><th>版本</th><th>权限</th><th>影响</th><th>状态</th></tr></thead><tbody id="planBody"></tbody></table>
+        <div class="err" id="err_plan"></div>
+        <div class="actions">
+          <button type="button" class="secondary btn-back" id="btnBackPre">上一步</button>
+          <button type="button" class="primary cta btn-step" id="btnConfirmPlan" disabled>① 确认清单</button>
+          <button type="button" class="secondary btn-next" id="btnExecute" disabled>② 下一步：执行安装</button>
+          <button type="button" class="secondary btn-next" id="btnSkipInstallPlan">环境已就绪：跳过安装，直接验证</button>
+        </div>
+      </div></div>
+      <div class="panel" id="p_auth" hidden inert><div class="card">
+        <div class="easy">
+          <div class="easy-title">Claude 授权</div>
+          <p class="hint">在<strong>服务器/虚拟机</strong>终端登录，再回本页验证。不代登、不收密码。<a href="https://code.claude.com/docs/en/authentication" target="_blank" rel="noopener">官方文档</a></p>
+        </div>
+        <div class="auth-primary">
+          <div class="field-lab"><label>在远程终端运行（与下方验证放一块）</label></div>
+          <div class="cmd-wrap">
+            <code class="mono" id="authLoginCmd">claude auth login</code>
+            <button type="button" class="secondary" id="btnCopyAuthLogin">复制登录命令</button>
+          </div>
+          <div class="cmd-wrap">
+            <code class="mono" id="authCmd">claude auth status</code>
+            <button type="button" class="secondary" id="btnCopyAuthCmd">复制状态命令</button>
+          </div>
+          <p class="muted cmd-copy-status" id="authCmdCopyStatus" hidden></p>
+          <p class="field-hint">登录成功后再点下面「开始验证」。不要只在 Windows 浏览器登官网代替。</p>
+        </div>
+        <div id="authResultCard" class="probe-card" data-kind="need" hidden>
+          <div id="authVerdict" class="probe-verdict">尚未验证</div>
+          <p id="authReason" class="probe-reason">请先验证后再看结果。</p>
+          <button type="button" id="btnAuthAction" hidden tabindex="-1" aria-hidden="true"></button>
+          <details class="probe-details" id="authDetails">
+            <summary>查看详情</summary>
+            <pre class="mono" id="authRaw">（还没有验证输出）</pre>
+            <table><thead><tr><th>检查</th><th>结果</th><th>位置</th><th>详情</th></tr></thead><tbody id="evBody"></tbody></table>
+          </details>
+        </div>
+        <div id="authOut" class="muted" hidden>尚未验证</div>
+        <details class="help" id="authHelp">
+          <summary>详细登录步骤（需要时再展开）</summary>
+          <ol class="guide-steps">
+            <li>在远程 Linux 环境操作：服务商网页 / VNC / 串口控制台，或已连上的 SSH。</li>
+            <li>运行上方 <code class="mono">claude auth login</code>，按提示在浏览器完成登录。</li>
+            <li>若浏览器没有自动打开，按官方说明按 <code class="mono">c</code> 复制登录链接；成功时终端会显示 Login successful。</li>
+            <li>完成后回到本页点「我已完成授权，开始验证」。</li>
+          </ol>
+          <details class="help" style="margin-top:8px">
+            <summary>可选：用临时远程桌面（noVNC）辅助登录</summary>
+            <ol class="guide-steps">
+              <li>仅在清单里装过 noVNC 时需要。先在远程运行 <code class="mono" id="novncStartCmd">takt-novnc-start</code>。</li>
+              <li>在 Windows 执行转发命令，再打开 <code class="mono">http://127.0.0.1:6080/vnc.html</code>。用完运行 <code class="mono">takt-novnc-stop</code>。切勿对公网开放 5901/6080。</li>
+              <li>
+                <div class="cmd-wrap">
+                  <code class="mono" id="novncFwdCmd">ssh -N -L 127.0.0.1:6080:127.0.0.1:6080 USER@HOST</code>
+                  <button type="button" class="secondary" id="btnCopyNovncFwd">复制转发命令</button>
+                </div>
+                <p class="muted cmd-copy-status" id="novncFwdCopyStatus" hidden></p>
+              </li>
+            </ol>
+          </details>
+          <details class="help" style="margin-top:8px">
+            <summary>可选：远程 CloudCLI（AGPL）经隧道打开</summary>
+            <ol class="guide-steps">
+              <li>仅在清单装过 CloudCLI 时需要。远端运行 <code class="mono" id="cloudcliStartCmd">takt-cloudcli-start</code>。</li>
+              <li>本机执行隧道后打开 <code class="mono">http://127.0.0.1:3001/</code>。用完 <code class="mono">takt-cloudcli-stop</code>。勿对公网开放 3001。</li>
+              <li>
+                <div class="cmd-wrap">
+                  <code class="mono" id="cloudcliFwdCmd">ssh -N -L 127.0.0.1:3001:127.0.0.1:3001 USER@HOST</code>
+                  <button type="button" class="secondary" id="btnCopyCloudcliFwd">复制隧道命令</button>
+                </div>
+                <p class="muted cmd-copy-status" id="cloudcliFwdCopyStatus" hidden></p>
+              </li>
+            </ol>
+          </details>
+        </details>
+        <div class="err" id="err_auth"></div>
+        <div class="actions">
+          <button type="button" class="secondary btn-back" id="btnWaitAuth">重新读取验证结果</button>
+          <button type="button" class="primary cta btn-step" id="btnVerify">① 我已完成授权，开始验证</button>
+          <button type="button" class="secondary btn-next" id="btnToDone" disabled>② 下一步：进入完成</button>
+        </div>
+      </div></div>
+      <div class="panel" id="p_done" hidden inert><div class="card">
+        <div class="easy">
+          <div class="easy-title">配置完成 · 清单</div>
+          <p class="hint">点「完成配置」进入日常使用。清理向导进度只动本机文件，不会卸载服务器软件。</p>
+          <ul class="hint" id="doneChecklist" style="margin:8px 0 0;padding-left:1.2em;line-height:1.55">
+            <li>VPS 已连接且风控环境检查通过</li>
+            <li>本机项目目录与聊天记录目录已选定（文件 100% 留本地）</li>
+            <li>默认启用方案 A：MCP 本机直读写，零代码上传 VPS</li>
+            <li>首次使用 CloudCLI 时请在浏览器完成注册/登录（只需一次）</li>
+          </ul>
+        </div>
+        <div class="actions"><button type="button" class="primary cta" id="btnGoHome">完成配置</button>
+          <div class="err" id="err_finish" hidden></div>
+        </div>
+      </div></div>
+    </div>
+    <details class="drawer" id="logDrawer"><summary>日志</summary><div class="log mono" id="runLog">（无）</div></details>
+  </section>
+</div>
+<script>
+window.__TAKT_UI_VERSION__ = "LAYOUT-20261113-save2";
+window.__TAKT_WIZARD_APP__ = false;
+window.__TAKT_ASSET_PROTO__ = 1;
+function taktShowBoot(msg){
+  var b = document.getElementById('bootBanner');
+  var t = document.getElementById('bootBannerText');
+  if (t && msg) t.textContent = msg;
+  if (b) b.classList.add('on');
+  // Keep only the current route panel visible on boot failure — never unhide connect.
+  var route = document.getElementById('p_route');
+  if (route) {
+    route.classList.add('on');
+    route.removeAttribute('hidden');
+  }
+}
+document.getElementById('btnBootReload').onclick = function(){ location.reload(); };
+window.addEventListener('error', function(ev){
+  if (ev && ev.filename && String(ev.filename).indexOf('wizard-app') >= 0) {
+    taktShowBoot('向导脚本运行出错：' + (ev.message || '语法/运行时错误') + '。第 1 步表单仍可见；请刷新，或关闭窗口后打开 TAKT-Windows-layout.exe。');
+  }
+}, true);
+</script>
+<div id="wizardBusyModal" hidden>
+  <div class="busy-backdrop" id="busyBackdrop" aria-hidden="true"></div>
+  <div class="busy-dialog" id="wizardBusyDialog" role="dialog" aria-modal="true" aria-labelledby="wizardBusyLabel" tabindex="-1">
+    <div id="wizardBusy" role="status" aria-live="polite">
+      <div class="busy-title" id="wizardBusyLabel">正在处理…</div>
+      <div class="busy-sub" id="wizardBusyTime"></div>
+      <div class="busy-live-wrap">
+        <div class="busy-live-cap">实时命令输出（与下方「日志」同源，密码等已脱敏）</div>
+        <pre id="busyLiveLog" class="mono" aria-live="polite"></pre>
+      </div>
+    </div>
+    <div id="busyDialogActions"></div>
+  </div>
+</div>
+<script src="/wizard-auth-status.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-auth-status.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
+<script src="/wizard-cue.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-cue.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
+<script src="/wizard-busy.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-busy.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
+<script src="/wizard-app.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-app.js（常见原因：本机服务仍是旧进程，未包含该路由）。第 1 步表单已静态显示。请关闭本窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
+<script>
+setTimeout(function(){
+  if (!window.__TAKT_WIZARD_APP__) {
+    taktShowBoot('配置脚本未就绪。请关闭窗口后打开 TAKT-Windows-layout.exe 刷新本机服务。第 1 步表单可先阅读字段说明。');
+  }
+}, 2500);
+</script>
+</body></html>

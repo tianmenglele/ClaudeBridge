@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>组件更新 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;--card:#10141e;--elev:#151b28;--fg:#eef2f7;--muted:#8c98ad;--hint:#5e697d;
+  --line:rgba(255,255,255,.07);--acc:#5b9dff;--ok:#6bcf8e;--warn:#f0c14d;--bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+
+main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+
+.page-hd{
+  background:linear-gradient(170deg,#151d2e 0%,var(--card) 100%);
+  border:1px solid rgba(91,157,255,.22);border-radius:11px;padding:14px 16px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.page-hd h1{margin:0 0 3px;font-size:17px;font-weight:750;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.page-hd p{margin:0;color:var(--muted);font-size:12px}
+.hd-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
+.panel-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.panel-hd h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff}
+.panel-hd span{font-size:11.5px;color:var(--hint)}
+
+.tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:780px){.tools-grid{grid-template-columns:1fr}}
+
+.tool-card{
+  background:#0d111a;border:1px solid var(--line);border-radius:9px;padding:12px 14px;
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+}
+.tool-card.has-up{border-color:rgba(240,193,77,.35);background:linear-gradient(180deg,rgba(240,193,77,.06),#0d111a)}
+.tool-info{min-width:0;display:grid;gap:4px}
+.tool-title{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ver-row{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+.ver-row strong{color:#e6edf7}
+
+.up-list{display:grid;gap:8px}
+.up-row{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  background:#0d111a;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+}
+.up-row.has-up{border-color:rgba(240,193,77,.32)}
+.up-body{min-width:0;flex:1;display:grid;gap:3px}
+.up-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;font-weight:700}
+.up-title a{color:#8eb6ff;text-decoration:none}
+.up-title a:hover{text-decoration:underline}
+.up-desc{margin:0;color:var(--muted);font-size:12px}
+.up-meta{font-size:11px;color:var(--hint);font-family:ui-monospace,Consolas,monospace}
+
+button{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:7px;padding:6px 12px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+}
+button:hover:not(:disabled){background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button.primary{background:#254680;border-color:#487ad0;color:#f3f7ff}
+button.primary:hover:not(:disabled){background:#2d5396}
+button.warn-btn{background:#3a2b10;border-color:#9b7320;color:#ffe299}
+button.warn-btn:hover:not(:disabled){background:#4b3714}
+button:disabled{opacity:.48;cursor:not-allowed}
+
+.tag{display:inline-flex;align-items:center;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.025)}
+.tag.upd{color:var(--warn);border-color:rgba(240,193,77,.42);background:rgba(240,193,77,.09)}
+.tag.ok{color:var(--ok);border-color:rgba(107,207,142,.42);background:rgba(107,207,142,.08)}
+.tag.err{color:var(--bad);border-color:rgba(255,142,142,.42);background:rgba(255,142,142,.08)}
+
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;background:#090d14;border:1px solid var(--line);border-radius:8px;padding:10px;max-height:220px;overflow:auto;color:#c9d6e8;margin:0}
+.msg{display:none;font-size:12px;padding:8px 11px;border-radius:7px}
+.msg.on{display:block}
+.msg.ok{background:rgba(107,207,142,.09);border:1px solid rgba(107,207,142,.35);color:var(--ok)}
+.msg.err{background:rgba(255,142,142,.09);border:1px solid rgba(255,142,142,.35);color:var(--bad)}
+.msg.info{background:rgba(91,157,255,.09);border:1px solid rgba(91,157,255,.35);color:#a8cbff}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a class="on" href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <section class="page-hd">
+      <div>
+        <h1>组件与规则更新 <span class="tag" id="upSummaryBadge">检测状态加载中…</span></h1>
+        <p>对比 VPS 远端工具版本与上游参考仓库更新，发现新版时提示并通过本页一键升级与同步。</p>
+      </div>
+      <div class="hd-actions">
+        <button type="button" class="primary" id="btnCheckUpdates">检查更新</button>
+        <button type="button" class="warn-btn" id="btnUpgradeAll" disabled>一键全部更新</button>
+      </div>
+    </section>
+
+    <div class="msg" id="upMsg"></div>
+
+    <!-- 1. VPS 远端核心工具 -->
+    <section class="panel" id="toolsPanel">
+      <div class="panel-hd">
+        <h2>VPS 远端运行组件</h2>
+        <span id="toolsCheckedHint">对比 VPS 实装版本与 npm 最新正式版</span>
+      </div>
+      <div class="tools-grid" id="toolsGrid"></div>
+      <pre class="mono" id="upgradeLog" hidden></pre>
+    </section>
+
+    <!-- 2. 上游参考项目与安全实践 -->
+    <section class="panel" id="upstreamPanel">
+      <div class="panel-hd">
+        <h2>上游参考项目</h2>
+        <button type="button" id="btnSyncAllRules">同步全部规则</button>
+      </div>
+      <div class="up-list" id="upList">正在加载…</div>
+      <div class="up-meta" id="upMeta"></div>
+    </section>
+  </div>
+</main>
+<script>
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
+async function api(url, opt){
+  var r = await fetch(url, Object.assign({ headers: { Origin: location.origin, 'Content-Type': 'application/json' } }, opt || {}));
+  var j = await r.json().catch(function(){ return {}; });
+  if (!r.ok || j.ok === false) throw new Error((j && j.error) || ('HTTP ' + r.status));
+  return j;
+}
+function showMsg(kind, text){
+  var el = $('upMsg');
+  if (!text) { el.className = 'msg'; el.textContent = ''; return; }
+  el.className = 'msg on ' + (kind || 'info');
+  el.textContent = text;
+}
+function postBadge(count){
+  try {
+    if (window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function') {
+      window.chrome.webview.postMessage(JSON.stringify({ type: 'takt-updates-count', count: Number(count) || 0 }));
+    }
+  } catch (_e) {}
+}
+function statusTag(st, label){
+  if (st === 'updated') return '<span class="tag upd">' + esc(label || '有更新') + '</span>';
+  if (st === 'current') return '<span class="tag ok">' + esc(label || '已同步') + '</span>';
+  if (st === 'error') return '<span class="tag err">' + esc(label || '失败') + '</span>';
+  if (st === 'local_only') return '<span class="tag">' + esc(label || '本地闭源') + '</span>';
+  return '<span class="tag">' + esc(label || '未检查') + '</span>';
+}
+
+var lastOverview = null;
+
+function renderOverview(data){
+  lastOverview = data || {};
+  var total = Number(lastOverview.totalUpdates) || 0;
+  postBadge(total);
+
+  var sumEl = $('upSummaryBadge');
+  if (total > 0) {
+    sumEl.className = 'tag upd';
+    sumEl.textContent = '发现 ' + total + ' 项可更新';
+  } else if (lastOverview.checkedAt || lastOverview.remoteCheckedAt) {
+    sumEl.className = 'tag ok';
+    sumEl.textContent = '当前均为最新';
+  } else {
+    sumEl.className = 'tag';
+    sumEl.textContent = '尚未联机检查';
+  }
+
+  $('btnUpgradeAll').disabled = total <= 0;
+
+  // Render VPS Tools
+  var tools = Array.isArray(lastOverview.tools) ? lastOverview.tools : [];
+  $('toolsGrid').innerHTML = tools.map(function(t){
+    var isClaude = t.id === 'claude-code';
+    var badgeCls = t.hasUpdate ? 'upd' : (t.installed ? 'ok' : '');
+    var btnId = isClaude ? 'btnUpgradeClaude' : 'btnUpgradeCloudcli';
+    var btnText = t.hasUpdate ? (isClaude ? '立即更新 Claude' : '立即更新 CloudCLI') : (isClaude ? '重装/检查升级' : '安装/升级到最新');
+    return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '">'
+      + '<div class="tool-info">'
+      + '<div class="tool-title"><b>' + esc(t.label) + '</b><span class="tag ' + badgeCls + '">' + esc(t.statusLabel) + '</span></div>'
+      + '<div class="ver-row">'
+      + '<span>已装：<strong>' + esc(t.installed || '未探测（点检查更新）') + '</strong></span>'
+      + '<span>最新：<strong>' + esc(t.latest || '未知') + '</strong></span>'
+      + '</div>'
+      + (t.runtimeKind ? ('<div class="up-meta">运行路径模式：' + esc(t.runtimeKind) + '</div>') : '')
+      + '</div>'
+      + '<button type="button" class="' + (t.hasUpdate ? 'warn-btn' : '') + '" id="' + btnId + '">' + btnText + '</button>'
+      + '</article>';
+  }).join('');
+
+  if (lastOverview.remoteCheckedAt) {
+    $('toolsCheckedHint').textContent = 'VPS 版本采样时间：' + lastOverview.remoteCheckedAt.replace('T', ' ').slice(0, 19);
+  }
+
+  var btnCl = $('btnUpgradeClaude');
+  if (btnCl) btnCl.onclick = function(){ runUpgrade('claude', btnCl); };
+  var btnCc = $('btnUpgradeCloudcli');
+  if (btnCc) btnCc.onclick = function(){ runUpgrade('cloudcli', btnCc); };
+
+  // Render Upstream Repos
+  var up = lastOverview.upstream || {};
+  var repos = Array.isArray(up.repos) ? up.repos : [];
+  var rows = repos.map(function(r){
+    var ver = [r.releaseTag ? ('发布 ' + r.releaseTag) : '', r.npmVersion ? ('npm ' + r.npmVersion) : ''].filter(Boolean).join(' · ');
+    var hasUp = r.status === 'updated';
+    return '<div class="up-row' + (hasUp ? ' has-up' : '') + '">'
+      + '<div class="up-body">'
+      + '<div class="up-title"><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.label) + '</a>'
+      + statusTag(r.status, r.statusLabel) + '<span class="tag">' + esc(r.license) + '</span></div>'
+      + '<p class="up-desc">' + esc(r.policyNote || '') + '</p>'
+      + (ver ? ('<div class="up-meta">' + esc(ver) + '</div>') : '')
+      + (r.error ? ('<div class="up-meta" style="color:var(--bad)">' + esc(r.error) + '</div>') : '')
+      + '</div>'
+      + '<button type="button" class="' + (hasUp ? 'warn-btn' : '') + '" data-sync-id="' + esc(r.id) + '">' + (hasUp ? '同步更新' : '重新同步') + '</button>'
+      + '</div>';
+  }).join('');
+
+  if (up.localNote) {
+    rows += '<div class="up-row">'
+      + '<div class="up-body">'
+      + '<div class="up-title"><span>' + esc(up.localNote.label) + '</span>' + statusTag(up.localNote.status, up.localNote.statusLabel) + '</div>'
+      + '<p class="up-desc">' + esc(up.localNote.policyNote || '') + '</p>'
+      + '</div></div>';
+  }
+  $('upList').innerHTML = rows || '<p class="up-desc">暂无监视项</p>';
+  $('upList').querySelectorAll('button[data-sync-id]').forEach(function(btn){
+    btn.onclick = function(){ runUpgrade('rules', btn, [btn.getAttribute('data-sync-id')]); };
+  });
+
+  var bits = [];
+  if (up.checkedAt) bits.push('上次检查 ' + up.checkedAt.replace('T', ' ').slice(0, 19));
+  if (up.syncedAt) bits.push('上次同步 ' + up.syncedAt.replace('T', ' ').slice(0, 19));
+  if (lastOverview.repoUpdatesCount) bits.push(lastOverview.repoUpdatesCount + ' 个参考仓库有更新');
+  $('upMeta').textContent = bits.join(' · ');
+}
+
+async function loadOverview(probeRemote, probeNpm){
+  try {
+    var qs = [];
+    if (probeRemote) qs.push('probeRemote=1');
+    if (probeNpm) qs.push('probeNpm=1');
+    var data = await api('/api/updates/overview' + (qs.length ? ('?' + qs.join('&')) : ''));
+    renderOverview(data);
+  } catch (e) {
+    showMsg('err', '加载更新信息失败：' + (e.message || e));
+  }
+}
+
+async function checkAll(){
+  var btn = $('btnCheckUpdates');
+  var old = btn.textContent;
+  btn.disabled = true; btn.textContent = '正在检查…';
+  showMsg('info', '正在并发检查 VPS 远端工具版本、npm 最新版与 GitHub 上游提交…');
+  try {
+    var data = await api('/api/updates/check', { method: 'POST', body: '{}' });
+    renderOverview(data);
+    showMsg('ok', data.totalUpdates > 0
+      ? ('检查完成：发现 ' + data.totalUpdates + ' 项可用更新，可点击「立即更新 / 同步更新」。')
+      : '检查完成：远端工具与上游安全规则均为最新状态。');
+  } catch (e) {
+    showMsg('err', '检查更新失败：' + (e.message || e));
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+}
+
+async function runUpgrade(target, triggerBtn, ids){
+  var oldText = triggerBtn ? triggerBtn.textContent : '';
+  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = '执行中…'; }
+  $('btnCheckUpdates').disabled = true;
+  $('btnUpgradeAll').disabled = true;
+  var logBox = $('upgradeLog');
+  showMsg('info', target === 'rules' ? '正在同步上游参考规则摘要…' : '正在通过 SSH 升级远端组件，请稍候…');
+  try {
+    var j = await api('/api/updates/upgrade', {
+      method: 'POST',
+      body: JSON.stringify({ target: target, ids: ids || null })
+    });
+    if (j.logs && j.logs.length) {
+      logBox.hidden = false;
+      logBox.textContent = j.logs.join('\n\n');
+    }
+    if (j.overview) renderOverview(j.overview);
+    showMsg('ok', target === 'rules' ? '上游规则同步完成。' : '组件升级与服务刷新已完成！');
+  } catch (e) {
+    showMsg('err', '升级/同步失败：' + (e.message || e));
+  } finally {
+    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = oldText; }
+    $('btnCheckUpdates').disabled = false;
+    $('btnUpgradeAll').disabled = !(lastOverview && Number(lastOverview.totalUpdates) > 0);
+  }
+}
+
+$('btnCheckUpdates').onclick = checkAll;
+$('btnUpgradeAll').onclick = function(){ runUpgrade('all', this); };
+$('btnSyncAllRules').onclick = function(){ runUpgrade('rules', this); };
+
+(async function(){
+  await loadOverview(false, false);
+  // 若尚无远端采样缓存或缺少 npm 最新版本号，后台轻量拉取刷新显示
+  var missLatest = lastOverview && Array.isArray(lastOverview.tools) && lastOverview.tools.some(function(t){ return !t.latest; });
+  if (lastOverview && (!lastOverview.remoteCheckedAt || missLatest)) {
+    loadOverview(!lastOverview.remoteCheckedAt, true);
+  }
+})();
+</script>
+</body></html>

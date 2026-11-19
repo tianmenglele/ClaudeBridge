@@ -1,0 +1,22 @@
+﻿唯一启动入口: ClaudeBridge.exe（仓库根 / winapp\publish / winapp\TaktWindows\bin\x64\Release\net8.0-windows\win-x64，三份同哈希）
+品牌名称: 云桥台 · ClaudeBridge
+当前资产版本: LAYOUT-20261118-redesign-v3
+SHA256: FC22191C5E10AAF8FAAC75918BAFC8F17607ED3E869639E1F6F84E38331112CF
+字节大小: 72241009
+
+核心交互与新增能力:
+  1) 工作台主入口: CloudCLI http://127.0.0.1:3001/（外部 AGPL-3.0 独立进程经 SSH 隧道转发至远端隔离守护 :3101..3115，未并入本 MIT 主仓）
+  2) 手动启动与托盘守护: 双击 ClaudeBridge.exe 静默拉起本机服务并打开「概览主页」，点击「启动工作台」再开浏览器；托盘左键弹出 260×182 深色守护卡，右键提供完整菜单
+  3) Claude 额度监控悬浮窗: 在 CloudCLI 网页端内置 OAuth 实时额度（严格走 VPS 出口 + 60s 缓存）与会话 Token 统计
+  4) 按需跨端访问与安全须知: 默认仅监听 127.0.0.1；手动确认风险提示后可生成离线二维码供局域网/Tailscale 跨端使用并持久化显示提示横幅
+  5) Claude 重置卡安全通道: 渠道一通过临时 VPS SOCKS5 SSH 隧道拉起隔离浏览器（Fail-Closed，防本机直连风控且禁止远端跨设备页面触发）；渠道二提供一键复制 /limit-reset
+  6) 全端中英双语: WinForms 侧栏「EN / 中」、Web 控制台与 CloudCLI 悬浮窗联动切换，持久化于 %USERPROFILE%\.takt-ai\ui-prefs.json (locale)
+
+构建与同步发布命令:
+  powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish-winapp.ps1
+  或 npm run build:win
+
+版本对齐要求:
+  - server/server.js → uiAssetsVersion = LAYOUT-20261118-redesign-v3
+  - winapp/TaktWindows/ServiceManager.cs → RequiredUiAssetsVersionPrefixes / Exact
+  - winapp/TaktWindows/AppBrand.cs & AppI18n.cs → ClaudeBridge / 云桥台

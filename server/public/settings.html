@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>目录与设置 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;--card:#10141e;--panel:#0c1018;--row:#101520;--fg:#edf1f7;
+  --label:#8eb6ff;--muted:#8c98ad;--hint:#667388;--acc:#5b9dff;
+  --line:rgba(255,255,255,.07);--ok:#6bcf8e;--bad:#ff8e8e;--warn:#f0c14d
+}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif;background:var(--bg);color:var(--fg);display:flex;flex-direction:column}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+
+main{
+  flex:1;padding:12px 18px 16px;max-width:1200px;margin:0 auto;width:100%;
+  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:11px;align-items:start
+}
+.page-top{
+  grid-column:1 / -1;display:flex;align-items:baseline;justify-content:space-between;
+  gap:12px;flex-wrap:wrap;padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.05)
+}
+.page-top h1{margin:0;font-size:17px;font-weight:750;color:#f3f6fc}
+.page-top-sub{margin:0;font-size:12px;color:var(--muted)}
+main > .diag-card{grid-column:1 / -1}
+@media (min-width:901px){#paths{grid-row:span 2}}
+@media (max-width:900px){main{grid-template-columns:1fr}}
+
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+h2{margin:0 0 8px;font-size:13.5px;color:var(--label);font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
+p{color:var(--muted);margin:0 0 6px;font-size:12px;line-height:1.45}
+details{border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--panel)}
+summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:12px;user-select:none}
+details.mini-tech{margin-top:8px;padding:5px 9px;background:#0a0e16;border-color:rgba(255,255,255,.05)}
+details.mini-tech summary{font-size:11px;font-weight:500;color:var(--hint)}
+details.mini-tech[open] summary{color:var(--muted)}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:pre-wrap;word-break:break-all;margin-top:5px;color:var(--muted)}
+.err{color:#ffb4b4;display:none;font-size:12px;margin:4px 0 0}.err.on{display:block}
+.okmsg{color:var(--ok);display:none;font-size:12px;margin:4px 0 0}.okmsg.on{display:block}
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:8px}
+
+input[type=text]{
+  width:100%;padding:6px 9px;border-radius:6px;border:1px solid var(--line);
+  background:#0b0f17;color:var(--fg);font:12px ui-monospace,Consolas,monospace;min-width:0
+}
+input[type=text]:focus{outline:none;border-color:rgba(91,157,255,.45)}
+button,a.btn{
+  appearance:none;border:1px solid var(--line);background:#171f2e;color:var(--fg);
+  border-radius:6px;padding:5px 11px;font:650 12px "Microsoft YaHei UI",system-ui;
+  cursor:pointer;text-decoration:none;white-space:nowrap
+}
+button:hover,a.btn:hover{background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button.primary{background:#24447c;border-color:#4476c8;color:#f3f7ff}
+button.primary:hover{background:#2c5295}
+button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
+button.danger:hover{background:#3b1c23}
+button.sm{padding:4px 9px;font-size:11.5px}
+button:disabled{opacity:.48;cursor:not-allowed}
+
+.tag{
+  display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;
+  border:1px solid var(--line);font-size:11px;color:var(--muted);white-space:nowrap
+}
+.tag.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.07)}
+.tag.bad{border-color:rgba(255,142,142,.42);color:var(--bad);background:rgba(255,142,142,.07)}
+.tag.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.07)}
+.path{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#c7d3e3;word-break:break-word;overflow-wrap:anywhere}
+.path.dim{color:var(--muted);font-size:11px}
+.hint{font-size:11.5px;color:var(--hint);margin:4px 0 0}
+
+/* 多项目切换与项目头部 */
+.proj-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding-bottom:9px;border-bottom:1px solid var(--line);margin-bottom:9px}
+.proj-tab{
+  padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:#0d111a;color:var(--muted);
+  font-size:12px;font-weight:600;cursor:pointer;display:inline-flex;align-items:center;gap:5px
+}
+.proj-tab.editing{border-color:rgba(91,157,255,.55);background:rgba(91,157,255,.14);color:#e9f2ff}
+.proj-tab .star{color:var(--ok);font-size:11px}
+.proj-inline{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center}
+.proj-inline-lbl{font-size:12px;color:var(--label);font-weight:600;white-space:nowrap}
+.btn-group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+
+.zone-box{
+  margin-top:9px;padding:10px 11px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.06);background:var(--panel)
+}
+.zone-title{font-size:12px;font-weight:700;color:#d6e3f5;margin:0 0 7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.zone-title-left{display:inline-flex;align-items:center;gap:6px}
+.zone-sub{font-size:11px;font-weight:500;color:var(--hint)}
+
+.field-with-browse{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+.field-with-open{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+
+.extra-list{display:grid;gap:6px;margin-bottom:8px}
+.extra-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:var(--row)
+}
+.extra-main{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.extra-main .path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.extra-actions{display:flex;gap:5px;flex:0 0 auto}
+.extra-add{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
+
+.save-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.save-bar .okmsg,.save-bar .err{margin:0}
+
+/* 右侧：聊天记录与节点卡片 */
+.sep{height:1px;background:var(--line);margin:10px 0 8px}
+.chat-node-list{display:grid;gap:6px;margin-top:6px}
+.chat-node-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:var(--panel)
+}
+.chat-node-meta{min-width:0;display:grid;gap:2px}
+.chat-node-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+
+.tunnel-card{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--panel)
+}
+.tunnel-meta{min-width:0;display:grid;gap:3px}
+.tunnel-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.node-sec-label{font-size:11.5px;color:var(--hint);margin:10px 0 5px}
+.node-list{display:grid;gap:6px}
+.node-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel)
+}
+.node-row-meta{min-width:0;display:grid;gap:2px}
+.node-row-head{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a class="on" href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="page-top">
+    <h1>目录与节点设置</h1>
+    <p class="page-top-sub">多项目「1 主目录 + 多子目录」跨目录授权 · 独立聊天归档 · 远端节点与隧道</p>
+  </div>
+
+  <!-- 左栏：多项目与工作目录（主目录 + 多个关联子目录） -->
+  <div class="card" id="paths">
+    <h2>项目目录配置 <span class="tag ok" id="projCountBadge">1 个项目</span></h2>
+    <div class="proj-bar" id="projectTabs" aria-label="项目切换列表"></div>
+
+    <div class="proj-inline">
+      <label class="proj-inline-lbl" for="inpProjName">项目名称</label>
+      <input type="text" id="inpProjName" placeholder="例如：默认项目 / 后端服务" maxlength="40" spellcheck="false"/>
+      <div class="btn-group">
+        <button type="button" class="sm" id="btnSetActiveProj">设为激活</button>
+        <button type="button" class="sm danger" id="btnDelProj">删除</button>
+      </div>
+    </div>
+
+    <div class="zone-box">
+      <div class="zone-title">
+        <span class="zone-title-left"><strong>① 项目主目录</strong></span>
+        <span class="zone-sub">作为当前项目工作根路径</span>
+      </div>
+      <div class="field-with-open">
+        <input type="text" id="inpWork" placeholder="D:\Projects\my-app" spellcheck="false"/>
+        <button type="button" class="sm" id="btnPickWork" title="浏览本机目录">浏览…</button>
+        <button type="button" class="sm" id="btnOpenWork" title="在资源管理器中打开">打开</button>
+      </div>
+    </div>
+
+    <div class="zone-box">
+      <div class="zone-title">
+        <span class="zone-title-left"><strong>② 关联子目录</strong><span class="tag" id="extraCountBadge">0 个</span></span>
+        <span class="zone-sub">同项目任意对话可直接读写</span>
+      </div>
+      <div class="extra-list" id="extraList" aria-live="polite"></div>
+      <div class="extra-add">
+        <input type="text" id="inpExtraNew" placeholder="输入或浏览添加关联子目录绝对路径（回车添加）" spellcheck="false" autocomplete="off"/>
+        <button type="button" class="sm" id="btnPickExtra" title="浏览本机目录">浏览…</button>
+        <button type="button" class="sm" id="btnExtraAdd">添加</button>
+      </div>
+      <details class="mini-tech" id="extraTechDetails" hidden>
+        <summary id="addDirSummary">已配置跨目录映射与授权</summary>
+        <div class="mono" id="addDirHint"></div>
+      </details>
+    </div>
+
+    <div class="save-bar">
+      <button type="button" class="primary" id="btnSavePaths">保存项目目录</button>
+      <span class="okmsg" id="pathsOk"></span>
+      <span class="err" id="pathsErr"></span>
+    </div>
+  </div>
+
+  <!-- 右上栏：聊天记录存储（独立分区） -->
+  <div class="card" id="chatsCard">
+    <h2>聊天记录存储 <span class="tag">独立分区</span></h2>
+    <p>集中归档 Claude 对话记录与远端 <code>~/.claude/projects</code> 挂载（增量同步到本机 chatsDir，历史对话完整保留），与项目源码隔离。同步状态见下方节点列表。</p>
+    <div class="field-with-browse">
+      <input type="text" id="inpChats" placeholder="D:\ClaudeChats" spellcheck="false"/>
+      <button type="button" class="sm" id="btnPickChats" title="浏览本机目录">浏览…</button>
+    </div>
+    <div class="row">
+      <button type="button" class="primary sm" id="btnSaveChats">保存聊天目录</button>
+      <button type="button" class="sm" id="btnOpenChats">打开目录</button>
+      <button type="button" class="sm" id="btnSyncChats">同步历史对话</button>
+      <span class="tag" id="chatsCountBadge">会话：—</span>
+      <span class="okmsg" id="chatsOk" style="margin:0"></span>
+      <span class="err" id="chatsErr" style="margin:0"></span>
+    </div>
+
+    <div class="sep"></div>
+    <div class="path dim" id="chatsRoot">本机根目录：读取中…</div>
+    <div id="chatsList" class="chat-node-list"><span class="hint">正在读取节点挂载状态…</span></div>
+  </div>
+
+  <!-- 右下栏：节点与 CloudCLI 隧道 -->
+  <div class="card" id="nodes">
+    <h2>节点与 CloudCLI 隧道</h2>
+    <div class="tunnel-card">
+      <div class="tunnel-meta" id="cloudBox">
+        <div class="tunnel-head"><span class="tag">检测中</span><b>CloudCLI 隧道</b></div>
+        <div class="path dim">读取隧道状态…</div>
+      </div>
+      <div class="btn-group">
+        <button type="button" class="sm" id="btnCloudTunnel">重连隧道</button>
+        <button type="button" class="sm" id="btnCloudSyncProjects">同步项目栏</button>
+      </div>
+    </div>
+
+    <div class="node-sec-label">远端节点</div>
+    <div id="nodeList" class="node-list"><span class="hint">正在读取节点…</span></div>
+    <p class="err" id="nodeErr"></p>
+  </div>
+
+  <div class="card diag-card">
+    <details id="diag">
+      <summary>环境诊断信息</summary>
+      <div class="mono" id="diagOut">加载中…</div>
+      <p class="err" id="err"></p>
+    </details>
+  </div>
+</main>
+<script>
+function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
+async function api(url,opt){
+  const r=await fetch(url,Object.assign({headers:{Origin:location.origin,'Content-Type':'application/json'}},opt||{}));
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok||j.ok===false) throw new Error((j&&j.error)||('HTTP '+r.status));
+  return j;
+}
+function showErr(id,msg){var el=document.getElementById(id);if(!el)return;el.textContent=msg||'';el.classList.toggle('on',!!msg);}
+function showOk(id,msg){var el=document.getElementById(id);if(!el)return;el.textContent=msg||'';el.classList.toggle('on',!!msg);}
+function stripQuotes(s){
+  return String(s||'').trim().replace(/^[\s"'「」『』“”‘’]+/,'').replace(/[\s"'「」『』“”‘’]+$/,'').trim();
+}
+function pathKey(p){ return String(p||'').replace(/\//g,'\\').toLowerCase(); }
+
+// 多项目状态模型：projects = [{ id, name, mainDir, remoteDir, subDirs: [] }]
+var projects=[];
+var activeProjectId='proj_default';
+var editingProjectId='proj_default';
+var extraDirs=[];
+var extraEntries=[];
+var chatsStatusLoaded=false;
+
+function getEditingProject(){
+  var p=projects.find(function(x){return x.id===editingProjectId;});
+  if(!p && projects.length){ p=projects[0]; editingProjectId=p.id; }
+  return p||null;
+}
+
+function flushEditingProjectFromInputs(){
+  var p=getEditingProject();
+  if(!p) return;
+  p.name=(document.getElementById('inpProjName').value||'').trim()||p.name||'默认项目';
+  p.mainDir=stripQuotes(document.getElementById('inpWork').value);
+  p.subDirs=extraDirs.slice();
+}
+
+function updateAddDirTechSummary(addDirShell, linkCount){
+  var box=document.getElementById('extraTechDetails');
+  var sum=document.getElementById('addDirSummary');
+  var hint=document.getElementById('addDirHint');
+  var badge=document.getElementById('extraCountBadge');
+  if(badge){
+    badge.textContent=extraDirs.length+' 个';
+    badge.className='tag'+(extraDirs.length?' ok':'');
+  }
+  if(!box || !sum || !hint) return;
+  if(!extraDirs.length){
+    box.hidden=true;
+    box.open=false;
+    hint.textContent='';
+    return;
+  }
+  box.hidden=false;
+  var mappedNames=(extraEntries||[])
+    .filter(function(e){ return e && e.linkRel; })
+    .map(function(e){ return e.linkRel; });
+  if(mappedNames.length){
+    sum.textContent='映射至 '+mappedNames.join(' · ')+(linkCount!=null?('（已建立 '+linkCount+' 个）'):'');
+  }else{
+    sum.textContent='保存后映射到 主目录/_extra_dirs/<目录名> 并写入跨目录授权';
+  }
+  if(addDirShell){
+    hint.textContent='将注入参数：'+addDirShell;
+  }else{
+    hint.textContent='将注入 --add-dir 跨目录权限并同步 .claude/settings.local.json（点击「保存项目目录」生效）。';
+  }
+}
+
+function loadProjectIntoInputs(p){
+  if(!p) return;
+  document.getElementById('inpProjName').value=p.name||'';
+  document.getElementById('inpWork').value=p.mainDir||'';
+  extraDirs=Array.isArray(p.subDirs)?p.subDirs.slice():[];
+  extraEntries=extraDirs.map(function(d){return {path:d};});
+  renderProjectTabs();
+  renderExtraList();
+  updateAddDirTechSummary('', null);
+  probeAllExtrasForCurrent();
+}
+
+function renderProjectTabs(){
+  var bar=document.getElementById('projectTabs');
+  var badge=document.getElementById('projCountBadge');
+  if(badge) badge.textContent=projects.length+' 个项目';
+  if(!bar) return;
+  var html=projects.map(function(p){
+    var isEdit=p.id===editingProjectId;
+    var isActive=p.id===activeProjectId;
+    var subN=(p.subDirs&&p.subDirs.length)||0;
+    return '<button type="button" class="proj-tab'+(isEdit?' editing':'')+'" data-proj-id="'+esc(p.id)+'">'
+      +(isActive?'<span class="star" title="当前默认工作项目">★</span>':'')
+      +'<span>'+esc(p.name||p.id)+'</span>'
+      +(subN?'<span class="tag ok" style="margin:0">+'+subN+'</span>':'')
+      +'</button>';
+  }).join('');
+  html+='<button type="button" class="sm" id="btnAddProject">+ 新建项目</button>';
+  bar.innerHTML=html;
+
+  bar.querySelectorAll('[data-proj-id]').forEach(function(btn){
+    btn.onclick=function(){
+      flushEditingProjectFromInputs();
+      editingProjectId=btn.getAttribute('data-proj-id');
+      loadProjectIntoInputs(getEditingProject());
+    };
+  });
+  var addBtn=document.getElementById('btnAddProject');
+  if(addBtn){
+    addBtn.onclick=function(){
+      flushEditingProjectFromInputs();
+      var nid='proj_'+Date.now().toString(36).slice(-5);
+      var newProj={ id:nid, name:'新项目 '+(projects.length+1), mainDir:'', remoteDir:'', subDirs:[] };
+      projects.push(newProj);
+      editingProjectId=nid;
+      loadProjectIntoInputs(newProj);
+      document.getElementById('inpProjName').focus();
+    };
+  }
+  var btnSet=document.getElementById('btnSetActiveProj');
+  if(btnSet){
+    var isAct=editingProjectId===activeProjectId;
+    btnSet.disabled=isAct;
+    btnSet.textContent=isAct?'当前激活':'设为激活';
+  }
+  var btnDel=document.getElementById('btnDelProj');
+  if(btnDel) btnDel.disabled=projects.length<=1;
+}
+
+document.getElementById('btnSetActiveProj').onclick=function(){
+  flushEditingProjectFromInputs();
+  activeProjectId=editingProjectId;
+  renderProjectTabs();
+  showOk('pathsOk','已设为当前激活项目，点击「保存项目目录」生效');
+};
+
+document.getElementById('btnDelProj').onclick=function(){
+  if(projects.length<=1) return;
+  var idx=projects.findIndex(function(x){return x.id===editingProjectId;});
+  if(idx<0) return;
+  projects.splice(idx,1);
+  if(activeProjectId===editingProjectId && projects[0]) activeProjectId=projects[0].id;
+  editingProjectId=projects[0]?projects[0].id:'proj_default';
+  loadProjectIntoInputs(getEditingProject());
+  showOk('pathsOk','已移除项目草稿（点击「保存项目目录」确认落盘）');
+};
+
+async function openLocal(p){
+  if(!p) return;
+  await api('/api/open-local-path',{method:'POST',body:JSON.stringify({path:p,pendingExtra:p})});
+}
+
+var __nativePickPending={};
+if(window.chrome && chrome.webview && typeof chrome.webview.addEventListener==='function'){
+  chrome.webview.addEventListener('message',function(ev){
+    var d=ev && ev.data;
+    if(typeof d==='string'){ try{ d=JSON.parse(d); }catch(_e){ return; } }
+    if(!d || d.type!=='takt-pick-result' || !d.reqId) return;
+    var cb=__nativePickPending[d.reqId];
+    if(cb){ delete __nativePickPending[d.reqId]; cb(d); }
+  });
+}
+
+function tryNativeShellPick(kind, opts){
+  if(!(window.chrome && chrome.webview && typeof chrome.webview.postMessage==='function')) return null;
+  return new Promise(function(resolve){
+    var reqId='pk_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+    var timer=setTimeout(function(){
+      if(__nativePickPending[reqId]){
+        delete __nativePickPending[reqId];
+        resolve({ok:false,cancelled:true});
+      }
+    },180000);
+    __nativePickPending[reqId]=function(res){
+      clearTimeout(timer);
+      resolve(res||{ok:false,cancelled:true});
+    };
+    try{
+      chrome.webview.postMessage(JSON.stringify(Object.assign({type:kind,reqId:reqId},opts||{})));
+    }catch(_e){
+      clearTimeout(timer);
+      delete __nativePickPending[reqId];
+      resolve(null);
+    }
+  });
+}
+
+async function pickFolder(title, initialDir){
+  var nativeP=tryNativeShellPick('takt-pick-folder',{title:title||'选择文件夹',initialDir:initialDir||''});
+  if(nativeP){
+    var nr=await nativeP;
+    if(nr){
+      if(nr.cancelled) return null;
+      if(nr.ok && nr.path) return nr.path;
+      return null;
+    }
+  }
+  const r=await fetch('/api/pick-folder',{
+    method:'POST',
+    headers:{Origin:location.origin,'Content-Type':'application/json'},
+    body:JSON.stringify({title:title||'选择文件夹',initialDir:initialDir||''})
+  });
+  const j=await r.json().catch(function(){return {};});
+  if(j&&j.cancelled) return null;
+  if(!r.ok||!j||!j.ok||!j.path) throw new Error((j&&j.error)||('HTTP '+r.status));
+  return j.path;
+}
+
+function wireBrowse(btnId, inputId, title){
+  var btn=document.getElementById(btnId);
+  var inp=document.getElementById(inputId);
+  if(!btn||!inp) return;
+  btn.onclick=async function(){
+    showErr('pathsErr',''); showOk('pathsOk',''); showErr('chatsErr',''); showOk('chatsOk','');
+    btn.disabled=true;
+    try{
+      var p=await pickFolder(title, stripQuotes(inp.value));
+      if(p){
+        inp.value=p;
+        if(inputId==='inpWork') flushEditingProjectFromInputs();
+      }
+    }catch(e){
+      showErr(inputId==='inpChats'?'chatsErr':'pathsErr',String(e.message||e));
+    }finally{ btn.disabled=false; }
+  };
+}
+wireBrowse('btnPickWork','inpWork','选择项目主目录');
+wireBrowse('btnPickChats','inpChats','选择聊天记录目录');
+(function(){
+  var btn=document.getElementById('btnPickExtra');
+  var inp=document.getElementById('inpExtraNew');
+  if(!btn||!inp) return;
+  btn.onclick=async function(){
+    showErr('pathsErr',''); showOk('pathsOk','');
+    btn.disabled=true;
+    try{
+      var p=await pickFolder('选择关联子目录', stripQuotes(inp.value));
+      if(p){ inp.value=p; await addExtraFromInput(); }
+    }catch(e){ showErr('pathsErr',String(e.message||e)); }
+    finally{ btn.disabled=false; }
+  };
+})();
+
+function renderExtraList(){
+  var box=document.getElementById('extraList');
+  if(!extraDirs.length){
+    box.innerHTML='<p class="hint" style="margin:0">暂未添加关联子目录，可在下方输入或浏览添加。</p>';
+    updateAddDirTechSummary('', null);
+    return;
+  }
+  var byPath={};
+  (extraEntries||[]).forEach(function(e){ if(e&&e.path) byPath[pathKey(e.path)]=e; });
+  box.innerHTML=extraDirs.map(function(d,i){
+    var meta=byPath[pathKey(d)]||{};
+    var tip=meta.linkRel?('映射位置：主目录/'+meta.linkRel):'保存后建立 _extra_dirs 映射';
+    var stateTag='<span class="tag warn">待校验</span>';
+    if(meta.exists===false){
+      stateTag='<span class="tag bad" title="本机未找到该路径">不存在</span>';
+    }else if(meta.exists===true && meta.linked){
+      stateTag='<span class="tag ok" title="'+esc(tip)+'">已映射</span>';
+    }else if(meta.exists===true){
+      stateTag='<span class="tag warn" title="'+esc(tip)+'">待保存映射</span>';
+    }else if(meta.linked){
+      stateTag='<span class="tag ok" title="'+esc(tip)+'">已映射</span>';
+    }
+    return '<div class="extra-row" data-i="'+i+'">'
+      +'<div class="extra-main"><span class="path" title="'+esc(d)+'">'+esc(d)+'</span>'+stateTag+'</div>'
+      +'<div class="extra-actions">'
+      +'<button type="button" class="sm" data-act="open">打开</button>'
+      +'<button type="button" class="sm" data-act="del">删除</button>'
+      +'</div></div>';
+  }).join('');
+  updateAddDirTechSummary('', null);
+  box.querySelectorAll('.extra-row').forEach(function(row){
+    var i=Number(row.getAttribute('data-i'));
+    row.querySelector('[data-act="open"]').onclick=async function(){
+      try{
+        await api('/api/open-local-path',{method:'POST',body:JSON.stringify({path:extraDirs[i],pendingExtra:extraDirs[i]})});
+      }catch(e){ showErr('pathsErr',String(e.message||e)); }
+    };
+    row.querySelector('[data-act="del"]').onclick=function(){
+      var gone=extraDirs.splice(i,1)[0];
+      var gk=pathKey(gone);
+      extraEntries=extraEntries.filter(function(e){ return e&&pathKey(e.path)!==gk; });
+      flushEditingProjectFromInputs();
+      renderProjectTabs();
+      renderExtraList();
+      showOk('pathsOk','已移除子目录（点「保存项目目录」生效）');
+    };
+  });
+}
+
+async function probeExtraPath(p){
+  try{
+    var wd=stripQuotes(document.getElementById('inpWork').value);
+    var url='/api/local-path-info?path='+encodeURIComponent(p)+(wd?('&workDir='+encodeURIComponent(wd)):'');
+    var j=await api(url);
+    if(!j||!j.path) return;
+    var pk=pathKey(j.path);
+    var idx=extraDirs.findIndex(function(d){return pathKey(d)===pathKey(p)||pathKey(d)===pk;});
+    if(idx>=0) extraDirs[idx]=j.path;
+    var ei=extraEntries.findIndex(function(e){return e&&(pathKey(e.path)===pathKey(p)||pathKey(e.path)===pk);});
+    var row={ path:j.path, exists:!!j.exists, alias:j.alias||null, linkRel:j.linkRel||null, linked:false };
+    if(ei>=0) extraEntries[ei]=Object.assign({},extraEntries[ei],row);
+    else extraEntries.push(row);
+  }catch(_e){ /* keep 待校验 */ }
+}
+
+async function probeAllExtrasForCurrent(){
+  if(!extraDirs.length) return;
+  await Promise.all(extraDirs.map(probeExtraPath));
+  renderExtraList();
+}
+
+async function addExtraFromInput(){
+  showErr('pathsErr',''); showOk('pathsOk','');
+  var v=stripQuotes(document.getElementById('inpExtraNew').value);
+  if(!v){ showErr('pathsErr','请输入子目录绝对路径'); return; }
+  if(!/^[A-Za-z]:[\\/]/.test(v) && !v.startsWith('/') && !v.startsWith('\\\\')){
+    showErr('pathsErr','子目录必须是本机绝对路径');
+    return;
+  }
+  v=v.replace(/[\\/]+$/,'');
+  var key=pathKey(v);
+  var mainV=stripQuotes(document.getElementById('inpWork').value);
+  if(mainV && pathKey(mainV)===key){
+    showErr('pathsErr','该路径已是当前项目的主目录，无需重复添加');
+    return;
+  }
+  if(extraDirs.some(function(d){return pathKey(d)===key;})){
+    showErr('pathsErr','该子目录已在当前项目中');
+    return;
+  }
+  extraDirs.push(v);
+  extraEntries.push({ path:v, exists:null, alias:null, linkRel:null });
+  document.getElementById('inpExtraNew').value='';
+  flushEditingProjectFromInputs();
+  renderProjectTabs();
+  renderExtraList();
+  showOk('pathsOk','已加入关联子目录（记得点「保存项目目录」生效）');
+  await probeExtraPath(v);
+  renderExtraList();
+}
+document.getElementById('btnExtraAdd').onclick=addExtraFromInput;
+document.getElementById('inpExtraNew').addEventListener('keydown',function(ev){
+  if(ev.key==='Enter'){ ev.preventDefault(); addExtraFromInput(); }
+});
+document.getElementById('inpProjName').addEventListener('input',function(){
+  var p=getEditingProject();
+  if(p){ p.name=(this.value||'').trim()||'未命名项目'; renderProjectTabs(); }
+});
+
+async function loadUiPrefs(){
+  try{
+    var j=await api('/api/ui-prefs');
+    var p=j.prefs||{};
+    var initChats=(typeof p.chatsDir==='string' && p.chatsDir)?p.chatsDir:(j.chatsRoot||'');
+    if(initChats){
+      document.getElementById('inpChats').value=initChats;
+      if(!chatsStatusLoaded){
+        document.getElementById('chatsRoot').textContent='本机根目录：'+initChats;
+      }
+    }
+
+    if(Array.isArray(j.projects) && j.projects.length){
+      projects=j.projects.map(function(x){
+        return {
+          id:x.id, name:x.name, mainDir:x.mainDir||'', remoteDir:x.remoteDir||'',
+          subDirs:Array.isArray(x.subDirs)?x.subDirs.slice():[]
+        };
+      });
+    }else{
+      projects=[{
+        id:'proj_default',
+        name:'默认项目',
+        mainDir:j.workDir||p.workDir||'',
+        remoteDir:'',
+        subDirs:Array.isArray(p.extraDirs)?p.extraDirs.slice():[]
+      }];
+    }
+    activeProjectId=j.activeProjectId||p.activeProjectId||(projects[0]&&projects[0].id)||'proj_default';
+    if(!projects.some(function(x){return x.id===editingProjectId;})) editingProjectId=activeProjectId;
+
+    var cur=getEditingProject();
+    if(cur){
+      document.getElementById('inpProjName').value=cur.name||'';
+      document.getElementById('inpWork').value=cur.mainDir||j.workDir||'';
+      extraDirs=Array.isArray(cur.subDirs)?cur.subDirs.slice():[];
+    }
+    if(Array.isArray(j.extraDirEntries) && editingProjectId===activeProjectId){
+      extraEntries=j.extraDirEntries.slice();
+    }else{
+      extraEntries=extraDirs.map(function(d){return {path:d};});
+    }
+    renderProjectTabs();
+    renderExtraList();
+
+    var linkedN=j.linkSync&&j.linkSync.linkedCount!=null?j.linkSync.linkedCount:null;
+    updateAddDirTechSummary(j.addDir&&j.addDir.shell?j.addDir.shell:'', linkedN);
+    return j;
+  }catch(e){
+    showErr('pathsErr','无法读取目录偏好：'+(e&&e.message||e));
+    return null;
+  }
+}
+
+function renderChats(j){
+  chatsStatusLoaded=true;
+  var root=document.getElementById('chatsRoot');
+  var box=document.getElementById('chatsList');
+  root.textContent='本机根目录：'+(j.chatsRoot||'(无)');
+  var badge=document.getElementById('chatsCountBadge');
+  if(badge){
+    var n=(j.sessionCount!=null)?Number(j.sessionCount):null;
+    badge.textContent=(n!=null && !isNaN(n))?('会话：'+n):'会话：—';
+    badge.className='tag'+(n>0?' ok':'');
+  }
+  if(!document.getElementById('inpChats').value.trim() && j.chatsRoot){
+    document.getElementById('inpChats').value=j.chatsRoot;
+  }
+  var rows=(j.statuses||[]);
+  if(!rows.length){
+    box.innerHTML='<p class="hint">还没有节点，请先完成配置向导。</p>';
+    return;
+  }
+  box.innerHTML=rows.map(function(s){
+    var tag=s.ok
+      ? '<span class="tag ok">已挂载</span>'
+      : '<span class="tag warn">'+(s.sftpRunning?'待挂载':'未挂载')+'</span>';
+    return '<div class="chat-node-row" data-id="'+esc(s.nodeId)+'">'
+      +'<div class="chat-node-meta">'
+      +'<div class="chat-node-head"><b>'+esc(s.name||s.nodeId)+'</b> '+tag+'</div>'
+      +'<div class="path dim">'+esc(s.localDir||'')+'</div>'
+      +'<div class="mono" data-log hidden></div>'
+      +'</div>'
+      +'<div class="btn-group">'
+      +'<button type="button" class="primary sm" data-act="mount">挂载</button>'
+      +'<button type="button" class="sm" data-act="unmount">卸载</button>'
+      +'</div></div>';
+  }).join('');
+  box.querySelectorAll('.chat-node-row').forEach(function(el){
+    var id=el.getAttribute('data-id');
+    el.querySelectorAll('button[data-act]').forEach(function(b){
+      b.onclick=async function(){
+        var act=b.getAttribute('data-act');
+        var log=el.querySelector('[data-log]');
+        b.disabled=true;
+        try{
+          if(act==='mount'){
+            var out=await api('/api/claude-chats/mount',{method:'POST',body:JSON.stringify({nodeId:id})});
+            if(log){ log.hidden=false; log.textContent=(out.logs||[]).join('\n')||(out.error||'完成'); }
+            if(!out.ok) throw new Error(out.error||'挂载失败');
+          }
+          if(act==='unmount'){
+            await api('/api/claude-chats/unmount',{method:'POST',body:JSON.stringify({nodeId:id})});
+          }
+          await loadChats();
+        }catch(e){
+          showErr('chatsErr',String(e.message||e));
+          if(log){ log.hidden=false; log.textContent=String(e.message||e); }
+        }finally{
+          b.disabled=false;
+          if(act==='mount') b.textContent='挂载';
+          if(act==='unmount') b.textContent='卸载';
+        }
+      };
+    });
+  });
+}
+async function loadChats(){
+  showErr('chatsErr','');
+  try{
+    var j=await api('/api/claude-chats/status');
+    renderChats(j);
+  }catch(e){
+    showErr('chatsErr','无法读取对话挂载状态：'+(e&&e.message||e));
+    document.getElementById('chatsList').innerHTML='<span class="hint">(暂不可用)</span>';
+  }
+}
+
+function renderNodeList(hub){
+  var box=document.getElementById('nodeList');
+  if(!box) return;
+  var rows=(hub&&hub.nodes)||[];
+  if(!rows.length){
+    box.innerHTML='<p class="hint">还没有节点，请先走「重新配置」向导。</p>';
+    return;
+  }
+  var primaryId=hub.primaryNode&&hub.primaryNode.id;
+  box.innerHTML=rows.map(function(n){
+    var on=!!n.enabled && !!String(n.sshHost||'').trim();
+    var isPrimary=n.id===primaryId;
+    var roleTag=on
+      ? (isPrimary?'<span class="tag ok">主节点</span>':'<span class="tag ok">已启用</span>')
+      : '<span class="tag warn">已停用</span>';
+    var connTag=isPrimary
+      ? '<span class="tag '+(hub.accessOk?'ok':'warn')+'">'+(hub.accessOk?'已连接':'未就绪')+'</span>'
+      : '';
+    return '<div class="node-row" data-id="'+esc(n.id)+'">'
+      +'<div class="node-row-meta">'
+      +'<div class="node-row-head"><b>'+esc(n.name||n.id)+'</b> '+roleTag+connTag+'</div>'
+      +'<div class="path dim">'+esc(n.sshHost||'(无主机)')+'</div>'
+      +'</div>'
+      +'<button type="button" class="sm" data-act="toggle">'+(on?'停用':'启用')+'</button>'
+      +'</div>';
+  }).join('');
+  box.querySelectorAll('.node-row').forEach(function(el){
+    var id=el.getAttribute('data-id');
+    var btn=el.querySelector('[data-act="toggle"]');
+    if(!btn) return;
+    btn.onclick=async function(){
+      btn.disabled=true;
+      try{
+        var n=rows.find(function(x){return x.id===id;})||{};
+        await api('/api/nodes',{method:'POST',body:JSON.stringify({
+          id:id, name:n.name||id, badge:n.badge||'', sshHost:n.sshHost||'',
+          remoteWorkDir:n.remoteWorkDir||'/root/work', localWorkDir:n.localWorkDir||'',
+          enabled:!n.enabled
+        })});
+        await loadDashboard();
+      }catch(e){
+        showErr('nodeErr','切换节点失败：'+(e&&e.message||e));
+      }finally{ btn.disabled=false; }
+    };
+  });
+}
+
+async function loadDashboard(){
+  showErr('nodeErr','');
+  try{
+    var hub=await api('/api/dashboard');
+    var cc=hub.cloudcli||{};
+    var vs=hub.vpsSummary||{};
+    var cb=document.getElementById('cloudBox');
+    var isVps=cc.mode==='vps-tunnel'||cc.mode==='tunnel'||cc.vpsConfigured;
+    var modeText=(cc.modeLabel&&cc.modeLabel!=='未连接')?cc.modeLabel:(isVps?'VPS 远端隧道':(cc.mode==='local'?'本机 CloudCLI':'待配置'));
+    var tag=cc.staleLocalOnVps?'本机占用':(cc.up?(cc.needsSetup?'待建账号':(cc.authNeeded?'待登录':'运行中')):'按需拉起');
+    var tagKind=cc.staleLocalOnVps?'bad':(cc.up?(cc.authNeeded||cc.needsSetup?'warn':'ok'):'warn');
+    var remoteP=cc.remotePort||vs.remotePort||3101;
+    var syncCount=vs.syncedProjectsCount||0;
+    var routeText=(cc.url||'http://127.0.0.1:3001/').replace(/\/$/,'')+(isVps?(' → :'+remoteP):'');
+    cb.innerHTML='<div class="tunnel-head"><span class="tag '+tagKind+'">'+esc(tag)+'</span><b>'+esc(modeText)+'</b></div>'
+      +'<div class="path dim">'+esc(routeText)+(syncCount>0?(' · '+syncCount+' 个工作区'):'')+'</div>';
+    renderNodeList(hub);
+    return hub;
+  }catch(e){
+    showErr('nodeErr','无法读取节点状态：'+(e&&e.message||e));
+    var nl=document.getElementById('nodeList');
+    if(nl) nl.innerHTML='<span class="hint">(暂不可用)</span>';
+    return null;
+  }
+}
+
+document.getElementById('btnSavePaths').onclick=async function(){
+  showErr('pathsErr',''); showOk('pathsOk','');
+  flushEditingProjectFromInputs();
+  var btn=this; btn.disabled=true;
+  try{
+    var out=await api('/api/ui-prefs',{method:'POST',body:JSON.stringify({
+      projects:projects,
+      activeProjectId:activeProjectId,
+      awaitRemoteSync:true
+    })});
+    showOk('pathsOk',out.note||'已保存全部项目目录');
+    await Promise.allSettled([loadUiPrefs(), loadDashboard()]);
+  }catch(e){
+    showErr('pathsErr',String(e.message||e));
+  }finally{ btn.disabled=false; }
+};
+
+document.getElementById('btnSaveChats').onclick=async function(){
+  showErr('chatsErr',''); showOk('chatsOk','');
+  var btn=this; btn.disabled=true;
+  try{
+    var val=stripQuotes(document.getElementById('inpChats').value);
+    if(!val) throw new Error('请输入有效的聊天记录目录路径');
+    var out=await api('/api/ui-prefs',{method:'POST',body:JSON.stringify({ chatsDir:val })});
+    showOk('chatsOk',out.note||'聊天记录目录已保存（与项目目录互不干扰）');
+    await loadChats();
+  }catch(e){
+    showErr('chatsErr',String(e.message||e));
+  }finally{ btn.disabled=false; }
+};
+
+document.getElementById('btnOpenWork').onclick=async function(){
+  try{ await openLocal(stripQuotes(document.getElementById('inpWork').value)); }catch(e){ showErr('pathsErr',String(e.message||e)); }
+};
+document.getElementById('btnOpenChats').onclick=async function(){
+  try{ await openLocal(stripQuotes(document.getElementById('inpChats').value)); }catch(e){ showErr('chatsErr',String(e.message||e)); }
+};
+document.getElementById('btnSyncChats').onclick=async function(){
+  var btn=this; btn.disabled=true; var old=btn.textContent; btn.textContent='同步中…';
+  showErr('chatsErr',''); showOk('chatsOk','');
+  try{
+    var out=await api('/api/claude-chats/sync',{method:'POST',body:JSON.stringify({force:true})});
+    if(!out.ok) throw new Error(out.error||'同步失败');
+    var badge=document.getElementById('chatsCountBadge');
+    if(badge && out.totalSessions!=null) badge.textContent='会话：'+out.totalSessions;
+    showOk('chatsOk','已同步 '+(out.syncedFiles||0)+' 个文件，本机共 '+(out.totalSessions||0)+' 段对话');
+    await loadChats();
+  }catch(e){
+    showErr('chatsErr','同步历史对话失败：'+(e.message||e));
+  }finally{
+    btn.disabled=false; btn.textContent=old||'同步历史对话';
+  }
+};
+document.getElementById('btnCloudTunnel').onclick=async function(){
+  var btn=this; btn.disabled=true; btn.textContent='连接中…'; showErr('nodeErr','');
+  try{
+    await api('/api/cloudcli/tunnel',{method:'POST',body:'{}'});
+    await loadDashboard();
+    showOk('pathsOk','CloudCLI SSH 隧道已重连');
+  }catch(e){
+    try{
+      await api('/api/cloudcli/ensure',{method:'POST',body:JSON.stringify({openBrowser:false})});
+      await loadDashboard();
+    }catch(e2){
+      showErr('nodeErr','隧道重连失败：'+(e2.message||e.message||e));
+    }
+  }finally{ btn.disabled=false; btn.textContent='重连隧道'; }
+};
+document.getElementById('btnCloudSyncProjects').onclick=async function(){
+  var btn=this; btn.disabled=true; btn.textContent='同步中…'; showErr('nodeErr',''); showOk('pathsOk','');
+  try{
+    var j=await api('/api/cloudcli/sync-projects',{method:'POST',body:'{}'});
+    await loadDashboard();
+    var ps=j.projectsSync||{};
+    showOk('pathsOk','已将 '+(ps.synced!=null?ps.synced:(j.projects?j.projects.length:0))+' 个项目及关联子目录权限同步到远端工作台');
+  }catch(e){ showErr('nodeErr','同步项目栏失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent='同步项目栏'; }
+};
+
+async function loadDiag(){
+  var out=document.getElementById('diagOut');
+  var err=document.getElementById('err');
+  try{
+    var j=await api('/api/platform');
+    out.textContent=[
+      '界面资源: '+(j.uiAssetsVersion||'(无)'),
+      '协议: '+(j.assetProto!=null?j.assetProto:'(无)'),
+      '本机目录: '+(j.taktHome||'(无)'),
+      j.wizard&&j.wizard.stage?('向导阶段: '+j.wizard.stage):'',
+      j.chatsRoot?('聊天根目录: '+j.chatsRoot):'',
+      j.defaultWorkDir?('默认工作目录: '+j.defaultWorkDir):''
+    ].filter(Boolean).join('\n');
+  }catch(e){
+    err.textContent='无法读取诊断：'+(e&&e.message||e);
+    err.classList.add('on');
+    out.textContent='(不可用)';
+  }
+}
+
+(async function(){
+  await Promise.allSettled([loadDiag(), loadUiPrefs(), loadDashboard(), loadChats()]);
+  if(location.hash==='#paths' || location.hash==='#nodes' || location.hash==='#chatsCard'){
+    var t=document.getElementById(location.hash.slice(1));
+    if(t) try{ t.scrollIntoView({block:'start'}); }catch(_e){}
+  }
+})();
+</script>
+</body></html>

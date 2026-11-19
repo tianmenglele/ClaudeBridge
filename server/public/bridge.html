@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>本机桥接 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;--card:#10141e;--panel:#0c1018;--elev:#151b28;--fg:#eef2f7;
+  --label:#8eb6ff;--muted:#8c98ad;--hint:#667388;--line:rgba(255,255,255,.07);
+  --acc:#5b9dff;--ok:#6bcf8e;--warn:#f0c14d;--bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+
+main{flex:1;min-height:0;overflow:auto;padding:12px 18px 16px}
+.shell{max-width:1200px;margin:0 auto;display:grid;gap:11px}
+
+.page-top{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:2px 2px 6px;border-bottom:1px solid rgba(255,255,255,.06);
+}
+.page-top h1{margin:0 0 2px;font-size:17px;font-weight:750;color:#f3f6fc}
+.page-top p{margin:0;font-size:12px;color:var(--muted)}
+.top-badges{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.mode-pill{font-weight:700;padding:3px 10px}
+
+/* 互斥二选一控制卡 */
+.scheme-switcher{display:grid;grid-template-columns:1fr 1fr;gap:11px;align-items:stretch}
+@media (max-width:860px){.scheme-switcher{grid-template-columns:1fr}}
+.mode-card{
+  background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;
+  display:flex;flex-direction:column;gap:8px;transition:border-color .15s,background .15s;
+}
+.mode-card.active-ok{border-color:rgba(107,207,142,.48);background:linear-gradient(170deg,rgba(107,207,142,.07),var(--card) 58%)}
+.mode-card.active-warn{border-color:rgba(240,193,77,.48);background:linear-gradient(170deg,rgba(240,193,77,.07),var(--card) 58%)}
+.mode-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.mode-title{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:750;color:#eef2f8}
+.radio-dot{
+  width:13px;height:13px;border-radius:50%;border:2px solid rgba(255,255,255,.28);
+  display:inline-grid;place-items:center;flex:0 0 auto;
+}
+.radio-dot::after{content:"";width:5px;height:5px;border-radius:50%;background:transparent}
+.mode-card.active-ok .radio-dot{border-color:var(--ok)}
+.mode-card.active-ok .radio-dot::after{background:var(--ok)}
+.mode-card.active-warn .radio-dot{border-color:var(--warn)}
+.mode-card.active-warn .radio-dot::after{background:var(--warn)}
+
+.spec-list{
+  margin:0;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid rgba(255,255,255,.05);
+  display:grid;gap:5px;flex:1;align-content:start;
+}
+.spec-item{display:grid;grid-template-columns:56px minmax(0,1fr);gap:8px;align-items:baseline;font-size:11.5px;line-height:1.42}
+.spec-k{color:#8eb6ff;font-weight:650;white-space:nowrap}
+.spec-v{color:#cdd7e7}
+.spec-v b.good{color:var(--ok)}.spec-v b.slow{color:var(--warn)}.spec-v b.risk{color:#ffb4b4}
+
+.mode-meta-line{font-size:11.5px;color:var(--muted);padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mode-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:auto}
+
+/* 通用卡片与表单 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 15px;display:grid;gap:8px}
+.card-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.card-hd h2{margin:0;font-size:13.5px;font-weight:700;color:var(--label);display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+
+.seg-tabs{display:inline-flex;gap:4px;padding:3px;border-radius:8px;background:#0a0e16;border:1px solid var(--line)}
+.seg-tab{
+  appearance:none;border:1px solid transparent;background:transparent;color:var(--muted);
+  border-radius:6px;padding:4px 11px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+}
+.seg-tab:hover{color:var(--fg)}
+.seg-tab.on{background:rgba(91,157,255,.16);border-color:rgba(91,157,255,.38);color:#dceaff}
+
+.safe-banner{padding:7px 10px;border-radius:7px;border:1px solid rgba(107,207,142,.26);background:rgba(107,207,142,.05);color:#b9ebd0;font-size:11.5px;line-height:1.4}
+.risk-banner{padding:7px 10px;border-radius:7px;border:1px solid rgba(240,80,60,.36);background:rgba(80,24,20,.30);color:#ffd2ca;font-size:11.5px;line-height:1.45}
+.risk-box-hl{box-shadow:0 0 0 2px rgba(240,193,77,.68);border-radius:6px;padding:4px 7px;background:rgba(240,193,77,.10)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+@media (max-width:760px){.grid-2{grid-template-columns:1fr}}
+
+.zone-box{padding:9px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.06);background:var(--panel);display:grid;gap:6px}
+.zone-title{font-size:12px;font-weight:700;color:#d6e3f5;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.field-with-browse{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
+label.field{display:grid;gap:4px;font-size:12px;color:var(--label);font-weight:600}
+input[type=text],input[type=number],textarea{
+  width:100%;padding:6px 9px;border-radius:6px;border:1px solid var(--line);background:#090d14;
+  color:var(--fg);font:12px ui-monospace,Consolas,monospace;min-width:0;
+}
+textarea{resize:vertical;line-height:1.4}
+input[type=text]:focus,input[type=number]:focus,textarea:focus{outline:none;border-color:var(--acc)}
+
+details{border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--panel)}
+summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:12px;user-select:none}
+.tool-row{display:grid;grid-template-columns:140px 1fr auto;gap:6px;align-items:center;margin-top:8px}
+@media (max-width:720px){.tool-row{grid-template-columns:1fr}}
+.extra-list{display:grid;gap:6px}
+.extra-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:#101520}
+.extra-map{font-size:11px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.path{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#dbe6f5;word-break:break-word}
+.hint{font-size:11.5px;color:var(--hint);margin:0}
+
+.row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+button,.nav-btn{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:7px;padding:6px 11px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;white-space:nowrap;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:4px;
+}
+button:hover:not(:disabled),.nav-btn:hover{background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button.primary{background:#254680;border-color:#487ad0;color:#f3f7ff}
+button.primary:hover:not(:disabled){background:#2d5396}
+button.selected-ok{background:rgba(107,207,142,.12);border-color:rgba(107,207,142,.45);color:var(--ok);cursor:default;opacity:1}
+button.selected-warn{background:rgba(240,193,77,.12);border-color:rgba(240,193,77,.45);color:var(--warn);cursor:default;opacity:1}
+button.danger{background:#2e161a;border-color:#74333d;color:#ffd0d0}
+button.danger:hover:not(:disabled){background:#3d1d22}
+button.sm,.nav-btn.sm{padding:5px 10px;font-size:11.5px}
+button:disabled:not(.selected-ok):not(.selected-warn){opacity:.48;cursor:not-allowed}
+
+.tag{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--muted);background:rgba(255,255,255,.025);white-space:nowrap}
+.tag.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
+.tag.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.09)}
+.tag.bad{border-color:rgba(255,142,142,.42);color:var(--bad);background:rgba(255,142,142,.08)}
+
+/* 已授权本机目录摘要条 */
+.dir-summary{
+  display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 10px;
+  border-radius:8px;border:1px solid rgba(255,255,255,.06);background:var(--panel);
+}
+.dir-chip{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:7px;
+  border:1px solid rgba(255,255,255,.08);background:#101520;font-size:11.5px;color:#dce6f5;
+}
+.dir-chip .dir-role{color:#8eb6ff;font-weight:700}
+.dir-chip code{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#eef4fc}
+.dir-chip.is-active{border-color:rgba(107,207,142,.36);background:rgba(107,207,142,.06)}
+
+label.check{display:flex;gap:7px;align-items:center;font-size:12px;color:#d6e0f0;cursor:pointer;transition:background .2s}
+.status-strip{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel)}
+.mono{
+  font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;word-break:break-all;
+  background:#090d14;border:1px solid var(--line);border-radius:8px;padding:8px 10px;color:#c9d6e8;margin:0;
+}
+.okmsg{color:var(--ok);display:none;font-size:12px;margin:0}.okmsg.on{display:block}
+.err{color:#ffb4b4;display:none;font-size:12px;margin:0}.err.on{display:block}
+
+/* 二级详情模态弹窗 */
+dialog.takt-dialog{
+  padding:0;border:1px solid rgba(110,160,240,.34);border-radius:12px;background:var(--card);color:var(--fg);
+  width:min(820px,calc(100vw - 28px));max-height:calc(100vh - 36px);box-shadow:0 24px 64px rgba(0,0,0,.78);
+  overflow:hidden;margin:auto;
+}
+dialog.takt-dialog[open]{display:flex;flex-direction:column}
+dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2px)}
+.dlg-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding:11px 15px;border-bottom:1px solid var(--line);background:#121826;
+}
+.dlg-hd-left{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.dlg-title{font-size:14px;font-weight:750;color:#eef3fc;margin:0}
+.dlg-body{padding:13px 15px;overflow:auto;display:grid;gap:10px}
+.panel{display:grid;gap:10px}
+.panel[hidden]{display:none !important}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-i18n.js"></script>
+<script src="/takt-shell.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a class="on" href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <!-- 顶部标题与当前全局模式 -->
+    <section class="page-top">
+      <div>
+        <h1>本机桥接</h1>
+        <p>代码 <strong>100% 留在本机硬盘</strong>（绝不上传或存放到 VPS）；方案 A 与方案 B <strong>互斥二选一</strong>，对外出口 IP 均保持在 VPS。</p>
+      </div>
+      <div class="top-badges">
+        <span class="tag mode-pill" id="activeBridgeModeBadge">当前：检测中…</span>
+        <span class="tag" id="privacyShieldBadge">隐私防风控盾：检测中</span>
+        <span class="tag" id="mcpSrvBadge">MCP :18765</span>
+        <button type="button" class="danger sm" id="btnStopAllBridge" hidden>■ 停用桥接</button>
+      </div>
+    </section>
+
+    <!-- 上半区：互斥二选一单选控制卡（含特点说明 + 配置详情弹窗入口） -->
+    <section class="scheme-switcher" aria-label="本机桥接方案互斥选择">
+      <div class="mode-card" id="cardModeA">
+        <div class="mode-hd">
+          <span class="mode-title"><i class="radio-dot"></i>方案 A · MCP 本机直读写与引擎白名单 <span class="tag ok">推荐</span></span>
+          <span class="tag" id="mcpTunBadge">检测中</span>
+        </div>
+        <div class="spec-list">
+          <div class="spec-item"><span class="spec-k">代码位置</span><span class="spec-v"><b class="good">100% 留在本机硬盘</b>，不上传、不占用 VPS 磁盘</span></div>
+          <div class="spec-item"><span class="spec-k">工作机制</span><span class="spec-v">通过 :18765 回环 MCP 直接在本机 SSD 读/搜/改代码，并调用 Godot / Blender（34 白名单工具）</span></div>
+          <div class="spec-item"><span class="spec-k">读写效率</span><span class="spec-v"><b class="good">极快</b> — 遍历与搜索均在本机 SSD 执行，跨网只传结果，比跨网挂载快几十倍</span></div>
+          <div class="spec-item"><span class="spec-k">安全隔离</span><span class="spec-v"><b class="good">高隔离</b> — 严格沙箱在已授权项目目录内，不开放本机 Shell，零网络泄漏</span></div>
+          <div class="spec-item"><span class="spec-k">适用场景</span><span class="spec-v">日常主力开发、大型 Godot 工程、本地无头检查与渲染构建</span></div>
+        </div>
+        <div class="mode-meta-line" id="summaryToolsA">本机工具：读取中…</div>
+        <div class="mode-actions">
+          <button type="button" class="primary sm" id="btnSelectA">切换并启用方案 A</button>
+          <button type="button" class="sm" id="btnConfigA">⚙ 配置详情</button>
+        </div>
+      </div>
+
+      <div class="mode-card" id="cardModeB">
+        <div class="mode-hd">
+          <span class="mode-title"><i class="radio-dot"></i>方案 B · SSH 反向隧道直连 <span class="tag warn">高权限</span></span>
+          <span class="tag" id="sshBridgeTopBadge">检测中</span>
+        </div>
+        <div class="spec-list">
+          <div class="spec-item"><span class="spec-k">代码位置</span><span class="spec-v"><b>同样留在本机硬盘</b>（经反向 SSH 执行命令或跨机挂载访问，不存放到 VPS）</span></div>
+          <div class="spec-item"><span class="spec-k">工作机制</span><span class="spec-v">通过 :2222 反向 SSH 隧道，允许 VPS 直接免密执行本机 Windows 命令</span></div>
+          <div class="spec-item"><span class="spec-k">读写效率</span><span class="spec-v"><b class="slow">较慢</b> — 跨网目录挂载/遍历受宽带延迟影响大，不适合大工程全库扫描</span></div>
+          <div class="spec-item"><span class="spec-k">安全隔离</span><span class="spec-v"><b class="risk">高权限</b> — 开放本机命令执行权限，命令回显可能进入 AI 上下文（需勾选确认）</span></div>
+          <div class="spec-item"><span class="spec-k">适用场景</span><span class="spec-v">需直接执行任意未进白名单的本机脚本、或兼容 ssh win-local / SSHFS 挂载工作流</span></div>
+        </div>
+        <div class="mode-meta-line" id="summaryToolsB">本机 OpenSSH：读取中…</div>
+        <div class="mode-actions">
+          <button type="button" class="sm" id="btnSelectB">切换并启用方案 B</button>
+          <button type="button" class="sm" id="btnConfigB">⚙ 配置详情</button>
+        </div>
+      </div>
+    </section>
+    <p class="okmsg" id="quickSwitchOk"></p>
+    <p class="err" id="quickSwitchErr"></p>
+
+    <!-- 下半区：已授权本机项目目录（纯本地代码，不落盘 VPS） -->
+    <section class="card" id="authorizedDirsCard">
+      <div class="card-hd">
+        <h2>已授权本机项目目录 <span class="tag ok">代码 100% 留在本机 · 零落盘 VPS</span></h2>
+        <a class="nav-btn sm" href="/settings.html#paths">修改授权目录 →</a>
+      </div>
+      <div id="authorizedDirsList" class="dir-summary">读取已授权本机项目目录中…</div>
+      <p class="hint">方案 A 的本机代码 MCP 工具仅允许读写上述授权目录内的文件，自动拦截越权路径，且绝不向 VPS 磁盘上传代码。</p>
+    </section>
+  </div>
+</main>
+
+<!-- 二级弹窗 1：方案 A / B 配置详情 -->
+<dialog id="dlgBridgeConfig" class="takt-dialog" aria-labelledby="dlgBridgeTitle">
+  <div class="dlg-hd">
+    <div class="dlg-hd-left">
+      <h2 class="dlg-title" id="dlgBridgeTitle">桥接方案配置详情</h2>
+      <div class="seg-tabs" role="tablist" aria-label="方案配置详情切换">
+        <button type="button" class="seg-tab on" id="tabSchemeA" role="tab" aria-selected="true">方案 A · MCP 工具</button>
+        <button type="button" class="seg-tab" id="tabSchemeB" role="tab" aria-selected="false">方案 B · SSH 反向参数</button>
+      </div>
+    </div>
+    <button type="button" class="sm" id="btnCloseBridgeDlg">✕ 关闭</button>
+  </div>
+  <div class="dlg-body">
+    <section class="panel" id="panelSchemeA" role="tabpanel">
+      <div class="safe-banner">
+        通过 SSH 回环反向隧道在 VPS Claude 与本机之间建立沙箱 MCP（:18765）：支持<strong>本机 SSD 直接检索与读写源码</strong>（零代码上传 VPS）并调用 Godot / Blender / 自定义 CLI。对外仅暴露虚拟路径 <code>/workspace</code>、<code>/extra/&lt;alias&gt;</code>、<code>/chats</code>，输出经脱敏防火墙，杜绝命令注入与本机指纹泄漏。
+      </div>
+      <div class="grid-2">
+        <div class="zone-box">
+          <div class="zone-title">
+            <strong>Godot 引擎路径</strong>
+            <span id="godotBadge">未配置</span>
+          </div>
+          <div class="field-with-browse">
+            <input type="text" id="inpGodotBin" placeholder="推荐控制台版，如 D:\Tools\Godot_v4.4_win64_console.exe" spellcheck="false"/>
+            <button type="button" class="sm" id="btnPickGodot">浏览…</button>
+          </div>
+        </div>
+        <div class="zone-box">
+          <div class="zone-title">
+            <strong>Blender 路径</strong>
+            <span id="blenderBadge">未配置</span>
+          </div>
+          <div class="field-with-browse">
+            <input type="text" id="inpBlenderBin" placeholder="如 C:\Program Files\Blender Foundation\Blender 4.5\blender.exe" spellcheck="false"/>
+            <button type="button" class="sm" id="btnPickBlender">浏览…</button>
+          </div>
+        </div>
+      </div>
+      <details id="customToolsFold">
+        <summary>自定义本机白名单工具（可选，如 Unity / FFmpeg / Python 脚本工具）</summary>
+        <div id="customToolsList" class="extra-list" style="margin-top:8px"></div>
+        <div class="tool-row">
+          <input type="text" id="inpCustomName" placeholder="工具名称，如 ffmpeg" maxlength="40" spellcheck="false"/>
+          <input type="text" id="inpCustomExe" placeholder="可执行文件绝对路径，如 D:\Tools\ffmpeg.exe" spellcheck="false"/>
+          <div class="row">
+            <button type="button" class="sm" id="btnPickCustomExe">浏览…</button>
+            <button type="button" class="sm" id="btnAddCustomTool">添加</button>
+          </div>
+        </div>
+      </details>
+      <div class="row">
+        <button type="button" class="sm" id="btnDetectTools">自动探测</button>
+        <button type="button" class="sm" id="btnSaveLocalTools">保存工具路径</button>
+        <button type="button" class="primary sm" id="btnSyncMcpVps">切换并启用方案 A（注册 VPS MCP）</button>
+        <button type="button" class="danger sm" id="btnStopMcp">断开 MCP 隧道</button>
+      </div>
+      <p class="okmsg" id="toolsOk"></p>
+      <p class="err" id="toolsErr"></p>
+    </section>
+
+    <section class="panel" id="panelSchemeB" role="tabpanel" hidden>
+      <div class="risk-banner">
+        <strong>高风险提示：</strong>方案 B 允许 VPS 上的 Claude 通过本地回环 SSH 免密执行 Windows 命令；虽然网络连接出口仍在 VPS，但命令输出（含环境变量或内网状态）可能进入对话上下文，请勿让 AI 在本机运行网络探测命令，日常优先使用方案 A。
+      </div>
+      <div class="status-strip">
+        <span class="tag" id="sshdBadge">本机 OpenSSH：检测中…</span>
+        <span class="tag" id="sshBridgeTunBadge">VPS 反向隧道：检测中…</span>
+        <span class="tag" id="sshBridgeProbeBadge">回环互测：未测试</span>
+      </div>
+      <div class="grid-2">
+        <label class="field">VPS 反向端口（推荐 2222）
+          <input type="number" id="inpSshRemotePort" min="1024" max="65535" value="2222"/>
+        </label>
+        <label class="field">本机 OpenSSH 端口（默认 22）
+          <input type="number" id="inpSshLocalPort" min="1" max="65535" value="22"/>
+        </label>
+        <label class="field">Windows 登录用户名
+          <input type="text" id="inpSshWinUser" placeholder="如 Administrator" spellcheck="false"/>
+        </label>
+        <label class="field">VPS SSH 别名（写入 ~/.ssh/config）
+          <input type="text" id="inpSshAlias" placeholder="如 win-local" spellcheck="false"/>
+        </label>
+        <label class="field">VPS 侧私钥路径
+          <input type="text" id="inpSshVpsKey" placeholder="~/.ssh/id_ed25519_winmount" spellcheck="false"/>
+        </label>
+        <label class="field">VPS 侧 known_hosts 路径
+          <input type="text" id="inpSshVpsKnown" placeholder="~/.ssh/known_hosts_win" spellcheck="false"/>
+        </label>
+      </div>
+      <label class="check" id="lblRiskAck">
+        <input type="checkbox" id="chkSshBridgeAck"/>
+        我已了解方案 B 会向 VPS 开放本机 SSH 命令行访问权限，并自愿开启
+      </label>
+      <div class="row">
+        <button type="button" class="sm" id="btnSaveSshBridge">保存配置</button>
+        <button type="button" class="primary sm" id="btnStartSshBridge" disabled>启用方案 B 并写 VPS 别名</button>
+        <button type="button" class="sm" id="btnTestSshBridge">连通测试</button>
+        <button type="button" class="danger sm" id="btnStopSshBridge">停止方案 B</button>
+      </div>
+      <p class="okmsg" id="sshBridgeOk"></p>
+      <p class="err" id="sshBridgeErr"></p>
+      <pre class="mono" id="sshBridgeProbeOut" hidden></pre>
+      <div class="zone-box">
+        <div class="zone-title">
+          <strong>VPS 侧可直接执行的调用示例（兼容外部反向隧道）</strong>
+          <button type="button" class="sm" id="btnCopySshCmd">复制示例命令</button>
+        </div>
+        <pre class="mono" id="sshBridgeCmdOut">加载中…</pre>
+      </div>
+    </section>
+  </div>
+</dialog>
+
+<script>
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
+function stripQuotes(s){return String(s||'').trim().replace(/^[\s"'「」『』“”‘’]+/,'').replace(/[\s"'「」『』“”‘’]+$/,'').trim();}
+function showErr(id,msg){var el=$(id);if(!el)return;el.textContent=msg||'';el.classList.toggle('on',!!msg);}
+function showOk(id,msg){var el=$(id);if(!el)return;el.textContent=msg||'';el.classList.toggle('on',!!msg);}
+async function api(url,opt){
+  const r=await fetch(url,Object.assign({headers:{Origin:location.origin,'Content-Type':'application/json'}},opt||{}));
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok||j.ok===false) throw Object.assign(new Error((j&&j.error)||('HTTP '+r.status)),{payload:j});
+  return j;
+}
+
+// 桌面壳内 0ms 原生目录/文件选择器
+var __nativePickPending={};
+if(window.chrome && chrome.webview && typeof chrome.webview.addEventListener==='function'){
+  chrome.webview.addEventListener('message',function(ev){
+    var d=ev && ev.data;
+    if(typeof d==='string'){ try{ d=JSON.parse(d); }catch(_e){ return; } }
+    if(!d || d.type!=='takt-pick-result' || !d.reqId) return;
+    var cb=__nativePickPending[d.reqId];
+    if(cb){ delete __nativePickPending[d.reqId]; cb(d); }
+  });
+}
+function tryNativeShellPick(kind, opts){
+  if(!(window.chrome && chrome.webview && typeof chrome.webview.postMessage==='function')) return null;
+  return new Promise(function(resolve){
+    var reqId='pk_'+Date.now()+'_'+Math.random().toString(36).slice(2,7);
+    var timer=setTimeout(function(){
+      if(__nativePickPending[reqId]){ delete __nativePickPending[reqId]; resolve({ok:false,cancelled:true}); }
+    },180000);
+    __nativePickPending[reqId]=function(res){ clearTimeout(timer); resolve(res||{ok:false,cancelled:true}); };
+    try{
+      chrome.webview.postMessage(JSON.stringify(Object.assign({type:kind,reqId:reqId},opts||{})));
+    }catch(_e){ clearTimeout(timer); delete __nativePickPending[reqId]; resolve(null); }
+  });
+}
+async function pickExeFile(title, currentVal){
+  var nativeP=tryNativeShellPick('takt-pick-file',{title:title||'选择可执行文件',initialDir:stripQuotes(currentVal||'')});
+  if(nativeP){
+    var nr=await nativeP;
+    if(nr) return (nr.ok&&nr.path&&!nr.cancelled)?nr.path:null;
+  }
+  var j=await api('/api/pick-file',{method:'POST',body:JSON.stringify({title:title||'选择可执行文件',initialDir:stripQuotes(currentVal||'')})});
+  return (j&&j.path)?j.path:null;
+}
+async function pickFolder(title, currentVal){
+  var nativeP=tryNativeShellPick('takt-pick-folder',{title:title||'选择文件夹',initialDir:stripQuotes(currentVal||'')});
+  if(nativeP){
+    var nr=await nativeP;
+    if(nr) return (nr.ok&&nr.path&&!nr.cancelled)?nr.path:null;
+  }
+  var j=await api('/api/pick-folder',{method:'POST',body:JSON.stringify({title:title||'选择文件夹',initialDir:stripQuotes(currentVal||'')})});
+  return (j&&j.path)?j.path:null;
+}
+
+// 二级弹窗控制（点击遮罩关闭 + Tab 切换）
+function wireDialogBackdropClose(dlg){
+  if(!dlg) return;
+  dlg.addEventListener('click',function(ev){
+    if(ev.target===dlg) dlg.close();
+  });
+}
+var dlgBridge=$('dlgBridgeConfig');
+wireDialogBackdropClose(dlgBridge);
+
+function selectSchemeTab(which){
+  var isB=(which==='B');
+  $('tabSchemeA').classList.toggle('on',!isB);
+  $('tabSchemeB').classList.toggle('on',isB);
+  $('tabSchemeA').setAttribute('aria-selected',String(!isB));
+  $('tabSchemeB').setAttribute('aria-selected',String(isB));
+  $('panelSchemeA').hidden=isB;
+  $('panelSchemeB').hidden=!isB;
+}
+function openConfigDialog(which, highlightRisk){
+  selectSchemeTab(which==='B'?'B':'A');
+  showErr('toolsErr',''); showOk('toolsOk','');
+  showErr('sshBridgeErr',''); showOk('sshBridgeOk','');
+  if(dlgBridge && typeof dlgBridge.showModal==='function' && !dlgBridge.open) dlgBridge.showModal();
+  if(highlightRisk && which==='B'){
+    $('lblRiskAck').classList.add('risk-box-hl');
+    showErr('sshBridgeErr','首次切换至方案 B 前，请先勾选下方「自愿开启」确认框后再启用。');
+    setTimeout(function(){ $('lblRiskAck').classList.remove('risk-box-hl'); },3200);
+  }
+}
+$('tabSchemeA').onclick=function(){ selectSchemeTab('A'); };
+$('tabSchemeB').onclick=function(){ selectSchemeTab('B'); };
+$('btnConfigA').onclick=function(){ openConfigDialog('A'); };
+$('btnConfigB').onclick=function(){ openConfigDialog('B'); };
+$('btnCloseBridgeDlg').onclick=function(){ if(dlgBridge&&dlgBridge.open) dlgBridge.close(); };
+
+// 状态与卡片渲染
+var lastBridgeState=null;
+var customTools=[];
+
+function renderCustomTools(){
+  var box=$('customToolsList');
+  if(!box) return;
+  if(!customTools.length){
+    box.innerHTML='<p class="hint" style="margin:0">尚未添加自定义工具。Godot 与 Blender 已内置专用工具，其余本机 CLI 可按需加入此白名单。</p>';
+    return;
+  }
+  box.innerHTML=customTools.map(function(t,i){
+    var st=t.exists===true?'<span class="tag ok">存在</span>':(t.exists===false?'<span class="tag warn">未找到</span>':'');
+    return '<div class="extra-row">'
+      +'<div><div class="path"><b>'+esc(t.name||t.id)+'</b> <span class="hint">('+esc(t.id||'')+')</span> '+st+'</div>'
+      +'<div class="extra-map">'+esc(t.exe||'')+'</div></div>'
+      +'<div><button type="button" class="danger sm" data-del-tool="'+i+'">移除</button></div>'
+      +'</div>';
+  }).join('');
+  box.querySelectorAll('button[data-del-tool]').forEach(function(b){
+    b.onclick=function(){
+      var idx=Number(b.getAttribute('data-del-tool'));
+      if(!isNaN(idx)&&idx>=0&&idx<customTools.length){ customTools.splice(idx,1); renderCustomTools(); }
+    };
+  });
+}
+
+function applySchemeAView(data){
+  var lt=data.localTools||{};
+  $('inpGodotBin').value=lt.godotBin||'';
+  $('inpBlenderBin').value=lt.blenderBin||'';
+  $('godotBadge').innerHTML=lt.godotBin?(lt.godotExists?'<span class="tag ok">已就绪</span>':'<span class="tag warn">路径不存在</span>'):'未配置';
+  $('blenderBadge').innerHTML=lt.blenderBin?(lt.blenderExists?'<span class="tag ok">已就绪</span>':'<span class="tag warn">路径不存在</span>'):'未配置';
+  customTools=Array.isArray(lt.customTools)?lt.customTools.slice():[];
+  renderCustomTools();
+
+  var srv=data.mcpServer||{};
+  var tun=data.mcpTunnel||{};
+  var sb=$('mcpSrvBadge');
+  sb.className='tag '+(srv.up?'ok':'warn');
+  sb.textContent=srv.up?('MCP :'+(data.mcpPort||18765)+' 就绪 ('+(srv.tools||0)+' 工具)'):('MCP :'+(data.mcpPort||18765)+' 待启动');
+
+  var parts=[];
+  parts.push(srv.up?('MCP :'+(data.mcpPort||18765)+' 在线'):'MCP 待启动');
+  parts.push('Blender '+(lt.blenderExists?'已就绪':(lt.blenderBin?'路径异常':'未配置')));
+  parts.push('Godot '+(lt.godotExists?'已就绪':(lt.godotBin?'路径异常':'未配置')));
+  if(customTools.length) parts.push(customTools.length+' 项自定义');
+  $('summaryToolsA').textContent='当前配置：'+parts.join(' · ');
+
+  var tb=$('mcpTunBadge');
+  tb.className='tag '+(tun.active?'ok':'');
+  tb.textContent=tun.active?('已启用 · :'+(data.mcpPort||18765)):'未启用';
+}
+
+function readSshBridgeForm(){
+  return {
+    remotePort:Number($('inpSshRemotePort').value)||2222,
+    localSshPort:Number($('inpSshLocalPort').value)||22,
+    winUser:($('inpSshWinUser').value||'').trim(),
+    alias:($('inpSshAlias').value||'').trim()||'win-local',
+    keyPathOnVps:($('inpSshVpsKey').value||'').trim(),
+    knownHostsOnVps:($('inpSshVpsKnown').value||'').trim(),
+    riskAck:!!$('chkSshBridgeAck').checked,
+  };
+}
+
+function applySchemeBView(data){
+  var sb=data.sshBridge||{};
+  var cfg=sb.config||{};
+  $('inpSshRemotePort').value=cfg.remotePort||2222;
+  $('inpSshLocalPort').value=cfg.localSshPort||22;
+  $('inpSshWinUser').value=cfg.winUser||'';
+  $('inpSshAlias').value=cfg.alias||'win-local';
+  $('inpSshVpsKey').value=cfg.keyPathOnVps!=null?cfg.keyPathOnVps:'~/.ssh/id_ed25519_winmount';
+  $('inpSshVpsKnown').value=cfg.knownHostsOnVps!=null?cfg.knownHostsOnVps:'~/.ssh/known_hosts_win';
+  $('chkSshBridgeAck').checked=!!cfg.riskAck;
+  $('btnStartSshBridge').disabled=!$('chkSshBridgeAck').checked;
+
+  var sshdOk=!!sb.localSshListening;
+  $('sshdBadge').className='tag '+(sshdOk?'ok':'bad');
+  $('sshdBadge').textContent=sshdOk?('本机 OpenSSH :'+(cfg.localSshPort||22)+' 运行中'):('本机 OpenSSH :'+(cfg.localSshPort||22)+' 未启动');
+
+  var man=sb.managedTunnel||{};
+  var ext=sb.externalTunnel||{};
+  var tunActive=!!(man.active||ext.active);
+  var rPort=cfg.remotePort||2222;
+  var tunText=man.active
+    ? ('已启用 · PID '+man.pid+' (:'+rPort+')')
+    : (ext.active ? ('外部运行中 · PID '+(ext.pids||[]).join(',')) : 'VPS 反向隧道：未运行');
+  $('sshBridgeTunBadge').className='tag '+(tunActive?'warn':'');
+  $('sshBridgeTunBadge').textContent=tunText;
+
+  $('sshBridgeTopBadge').className='tag '+(tunActive?'warn':'');
+  $('sshBridgeTopBadge').textContent=man.active
+    ? ('已启用 · :'+rPort)
+    : (ext.active ? ('外部运行中 :'+rPort) : '未启用');
+
+  $('summaryToolsB').textContent='本机 OpenSSH :'+(cfg.localSshPort||22)+(sshdOk?' 运行中':' 未启动')
+    +' · 反向端口 :'+rPort+' · 别名 '+(cfg.alias||'win-local');
+
+  var cmds=Array.isArray(sb.sampleCmds)?sb.sampleCmds:[];
+  $('sshBridgeCmdOut').textContent=cmds.join('\n')||('ssh '+(cfg.alias||'win-local')+' "hostname"');
+}
+
+function applyExclusiveSchemeCards(data){
+  lastBridgeState=data;
+  var scheme=data.activeScheme||'none';
+  var isExclusiveA=(scheme==='A');
+  var isExclusiveB=(scheme==='B');
+  var isConflict=(scheme==='conflict');
+  var anyRunning=(scheme!=='none');
+
+  var pill=$('activeBridgeModeBadge');
+  if(isExclusiveA){
+    pill.className='tag mode-pill ok';
+    pill.textContent='当前启用：方案 A（MCP 本机直读写）';
+  }else if(isExclusiveB){
+    pill.className='tag mode-pill warn';
+    pill.textContent='当前启用：方案 B（SSH 反向隧道）';
+  }else if(isConflict){
+    pill.className='tag mode-pill bad';
+    pill.textContent='检测到外部 :2222 冲突，请点下方统一为单方案';
+  }else{
+    pill.className='tag mode-pill';
+    pill.textContent='当前：未启用桥接';
+  }
+  var ps=$('privacyShieldBadge');
+  if(ps){
+    var on=!!(data.privacyShield&&data.privacyShield.enabled);
+    ps.className='tag'+(on?' ok':'');
+    ps.textContent=on?'隐私防风控盾：已启用':'隐私防风控盾：未就绪';
+  }
+
+  $('btnStopAllBridge').hidden=!anyRunning;
+  $('cardModeA').classList.toggle('active-ok',isExclusiveA);
+  $('cardModeB').classList.toggle('active-warn',isExclusiveB||isConflict);
+
+  var btnA=$('btnSelectA');
+  if(isExclusiveA){
+    btnA.textContent='✓ 当前使用中';
+    btnA.className='selected-ok sm';
+    btnA.disabled=true;
+  }else{
+    btnA.textContent=isConflict?'统一切换为纯方案 A':'切换并启用方案 A';
+    btnA.className='primary sm';
+    btnA.disabled=false;
+  }
+
+  var btnB=$('btnSelectB');
+  if(isExclusiveB){
+    btnB.textContent='✓ 当前使用中';
+    btnB.className='selected-warn sm';
+    btnB.disabled=true;
+  }else{
+    btnB.textContent='切换并启用方案 B';
+    btnB.className='sm';
+    btnB.disabled=false;
+  }
+}
+
+async function loadBridgeStatus(){
+  try{
+    var j=await api('/api/bridge/status');
+    applySchemeAView(j);
+    applySchemeBView(j);
+    applyExclusiveSchemeCards(j);
+    return j;
+  }catch(e){
+    showErr('quickSwitchErr','读取桥接状态失败：'+(e.message||e));
+    return null;
+  }
+}
+
+function setSwitchBusy(on){
+  ['btnSelectA','btnSelectB','btnStopAllBridge'].forEach(function(id){
+    var el=$(id); if(el) el.disabled=on;
+  });
+}
+
+async function selectExclusiveScheme(targetScheme, extraPayload){
+  showErr('quickSwitchErr',''); showOk('quickSwitchOk','');
+  setSwitchBusy(true);
+  try{
+    var res=await api('/api/bridge/select-scheme',{
+      method:'POST',
+      body:JSON.stringify(Object.assign({ scheme:targetScheme, stopExternal:true }, extraPayload||{}))
+    });
+    await loadBridgeStatus();
+    if(targetScheme==='A'){
+      if(res.remoteHealthOk) showOk('quickSwitchOk',res.note||'已切换并启用方案 A！');
+      else showErr('quickSwitchErr',res.note||'已启用方案 A，但远端回环探测未通过，请打开「配置详情」核查。');
+    }else if(targetScheme==='B'){
+      if(res.sshRoundTripOk) showOk('quickSwitchOk',res.note||'已切换并启用方案 B！');
+      else showErr('quickSwitchErr',res.note||'已切换为方案 B，但免密回环测试未通过，请点「配置详情」查看。');
+    }else{
+      showOk('quickSwitchOk',res.note||'已停用全部本机桥接。');
+    }
+  }catch(e){
+    var needAck=e&&e.payload&&e.payload.needRiskAck;
+    if(needAck){
+      openConfigDialog('B',true);
+    }else{
+      showErr('quickSwitchErr','切换失败：'+(e.message||e));
+    }
+  }finally{
+    setSwitchBusy(false);
+    await loadBridgeStatus();
+  }
+}
+
+$('btnSelectA').onclick=function(){ selectExclusiveScheme('A'); };
+$('btnSelectB').onclick=function(){
+  if(!$('chkSshBridgeAck').checked){
+    openConfigDialog('B',true);
+    return;
+  }
+  selectExclusiveScheme('B',{ sshConfig:readSshBridgeForm() });
+};
+$('btnStopAllBridge').onclick=function(){
+  var sb=(lastBridgeState&&lastBridgeState.sshBridge)||{};
+  var ext=sb.externalTunnel||{};
+  if(ext.active){
+    if(!confirm('停用桥接将断开当前全部桥接隧道（含外部脚本隧道 PID '+(ext.pids||[]).join(',')+'），是否确认？')) return;
+  }
+  selectExclusiveScheme('none',{ stopExternal:true });
+};
+
+// --- 已授权本机项目目录只读摘要 ---
+async function loadAuthorizedDirs(){
+  var box=$('authorizedDirsList');
+  if(!box) return;
+  try{
+    var j=await api('/api/ui-prefs');
+    var projs=Array.isArray(j.projects)?j.projects:[];
+    var active=projs.find(function(p){ return p.id===j.activeProjectId; })||projs[0]||null;
+    var chips=[];
+    if(active){
+      if(active.mainDir){
+        chips.push('<span class="dir-chip is-active"><span class="dir-role">主目录 ('+esc(active.name||'默认')+')</span><code>'+esc(active.mainDir)+'</code></span>');
+      }
+      (active.subDirs||[]).forEach(function(sd){
+        chips.push('<span class="dir-chip"><span class="dir-role">关联子目录</span><code>'+esc(sd)+'</code></span>');
+      });
+    }else if(j.workDir){
+      chips.push('<span class="dir-chip is-active"><span class="dir-role">主目录</span><code>'+esc(j.workDir)+'</code></span>');
+    }
+    var extraProjs=projs.filter(function(p){ return active && p.id!==active.id; });
+    if(extraProjs.length){
+      chips.push('<span class="tag">其余 '+extraProjs.length+' 个已授权项目</span>');
+    }
+    box.innerHTML=chips.length?chips.join(''):'<span class="hint">尚未配置本机项目目录，请点击右上角「修改授权目录 →」添加。</span>';
+  }catch(e){
+    box.innerHTML='<span class="hint">读取授权目录失败：'+esc(e.message||e)+'</span>';
+  }
+}
+
+// --- 弹窗内：方案 A 详细配置事件 ---
+$('btnPickGodot').onclick=async function(){
+  showErr('toolsErr','');
+  try{ var p=await pickExeFile('选择 Godot 可执行文件（推荐 *_console.exe）',$('inpGodotBin').value); if(p) $('inpGodotBin').value=p; }
+  catch(e){ if(!/已取消/.test(String(e.message||e))) showErr('toolsErr',String(e.message||e)); }
+};
+$('btnPickBlender').onclick=async function(){
+  showErr('toolsErr','');
+  try{ var p=await pickExeFile('选择 Blender 可执行文件 (blender.exe)',$('inpBlenderBin').value); if(p) $('inpBlenderBin').value=p; }
+  catch(e){ if(!/已取消/.test(String(e.message||e))) showErr('toolsErr',String(e.message||e)); }
+};
+$('btnPickCustomExe').onclick=async function(){
+  showErr('toolsErr','');
+  try{ var p=await pickExeFile('选择白名单工具可执行文件',$('inpCustomExe').value); if(p) $('inpCustomExe').value=p; }
+  catch(e){ if(!/已取消/.test(String(e.message||e))) showErr('toolsErr',String(e.message||e)); }
+};
+$('btnAddCustomTool').onclick=function(){
+  showErr('toolsErr','');
+  var name=($('inpCustomName').value||'').trim();
+  var exe=stripQuotes($('inpCustomExe').value||'');
+  if(!exe){ showErr('toolsErr','请先填写或浏览选择可执行文件路径'); return; }
+  var id=(name||exe.split(/[\\/]/).pop().replace(/\.[^.]+$/,'')).toLowerCase().replace(/[^a-z0-9_-]+/g,'_')||'tool';
+  customTools.push({id:id,name:name||id,exe:exe});
+  $('inpCustomName').value=''; $('inpCustomExe').value='';
+  renderCustomTools();
+  showOk('toolsOk','已加入白名单草稿，点击「保存工具路径」生效');
+};
+$('btnDetectTools').onclick=async function(){
+  var btn=this; btn.disabled=true; btn.textContent='扫描中…'; showErr('toolsErr',''); showOk('toolsOk','');
+  try{
+    var j=await api('/api/local-tools/detect',{method:'POST',body:'{}'});
+    var det=j.detected||{};
+    if(det.godotBin) $('inpGodotBin').value=det.godotBin;
+    if(det.blenderBin) $('inpBlenderBin').value=det.blenderBin;
+    showOk('toolsOk',j.note||'扫描完成');
+  }catch(e){ showErr('toolsErr','自动探测失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent='自动探测'; }
+};
+async function saveSchemeA(){
+  await api('/api/local-tools',{
+    method:'POST',
+    body:JSON.stringify({
+      godotBin:stripQuotes($('inpGodotBin').value),
+      blenderBin:stripQuotes($('inpBlenderBin').value),
+      customTools:customTools.map(function(t){return {id:t.id,name:t.name,exe:t.exe,description:t.description||''};})
+    })
+  });
+}
+$('btnSaveLocalTools').onclick=async function(){
+  var btn=this; btn.disabled=true; showErr('toolsErr',''); showOk('toolsOk','');
+  try{ await saveSchemeA(); await loadBridgeStatus(); showOk('toolsOk','本机引擎与白名单路径已保存'); }
+  catch(e){ showErr('toolsErr','保存失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; }
+};
+$('btnSyncMcpVps').onclick=async function(){
+  var btn=this; var old=btn.textContent;
+  btn.disabled=true; btn.textContent='正在打通隧道并注册…'; showErr('toolsErr',''); showOk('toolsOk','');
+  try{
+    await saveSchemeA();
+    var j=await api('/api/local-tools/sync-vps',{method:'POST',body:'{}'});
+    await loadBridgeStatus();
+    if(j.remoteHealthOk) showOk('toolsOk',j.note||'已切换至方案 A 并注册到 VPS Claude！');
+    else showErr('toolsErr',j.note||'已注册但远端回环探测未通过');
+  }catch(e){ showErr('toolsErr','同步失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+};
+$('btnStopMcp').onclick=async function(){
+  var btn=this; btn.disabled=true; showErr('toolsErr',''); showOk('toolsOk','');
+  try{
+    var j=await api('/api/local-tools/stop-mcp',{method:'POST',body:'{}'});
+    await loadBridgeStatus();
+    showOk('toolsOk',j.note||'已断开 MCP 反向隧道');
+  }catch(e){ showErr('toolsErr','断开失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; }
+};
+
+// --- 弹窗内：方案 B 详细配置事件 ---
+$('chkSshBridgeAck').onchange=function(){
+  $('btnStartSshBridge').disabled=!$('chkSshBridgeAck').checked;
+};
+$('btnSaveSshBridge').onclick=async function(){
+  var btn=this; btn.disabled=true; showErr('sshBridgeErr',''); showOk('sshBridgeOk','');
+  try{
+    var j=await api('/api/bridge/ssh/save',{method:'POST',body:JSON.stringify(readSshBridgeForm())});
+    await loadBridgeStatus();
+    showOk('sshBridgeOk',j.note||'方案 B 配置已保存');
+  }catch(e){ showErr('sshBridgeErr','保存失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; }
+};
+$('btnStartSshBridge').onclick=async function(){
+  var btn=this; var old=btn.textContent;
+  btn.disabled=true; btn.textContent='正在切换并建立隧道…'; showErr('sshBridgeErr',''); showOk('sshBridgeOk','');
+  try{
+    var j=await api('/api/bridge/ssh/start',{method:'POST',body:JSON.stringify(readSshBridgeForm())});
+    await loadBridgeStatus();
+    var pb=$('sshBridgeProbeBadge');
+    pb.className='tag '+(j.sshRoundTripOk?'ok':'warn');
+    pb.textContent=j.sshRoundTripOk?'回环互测：通过':'回环互测：需查公钥/已知主机';
+    if(j.roundTripOutput){ $('sshBridgeProbeOut').hidden=false; $('sshBridgeProbeOut').textContent=j.roundTripOutput; }
+    if(j.sshRoundTripOk) showOk('sshBridgeOk',j.note);
+    else showErr('sshBridgeErr',j.note||'已启用方案 B 但回环互测未通过');
+  }catch(e){ showErr('sshBridgeErr','启用失败：'+(e.message||e)); }
+  finally{ btn.disabled=!$('chkSshBridgeAck').checked; btn.textContent=old; }
+};
+$('btnTestSshBridge').onclick=async function(){
+  var btn=this; var old=btn.textContent;
+  btn.disabled=true; btn.textContent='测试中…'; showErr('sshBridgeErr',''); showOk('sshBridgeOk','');
+  try{
+    var j=await api('/api/bridge/ssh/test',{method:'POST',body:'{}'});
+    await loadBridgeStatus();
+    var pb=$('sshBridgeProbeBadge');
+    pb.className='tag '+(j.sshRoundTripOk?'ok':'bad');
+    pb.textContent=j.sshRoundTripOk?'回环互测：通过':'回环互测：未通过';
+    $('sshBridgeProbeOut').hidden=false;
+    $('sshBridgeProbeOut').textContent=j.roundTripOutput||j.note||'（无回显）';
+    if(j.sshRoundTripOk) showOk('sshBridgeOk',j.note);
+    else showErr('sshBridgeErr',j.note||'连通测试未通过');
+  }catch(e){ showErr('sshBridgeErr','测试失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+};
+$('btnStopSshBridge').onclick=async function(){
+  var btn=this; btn.disabled=true; showErr('sshBridgeErr',''); showOk('sshBridgeOk','');
+  try{
+    var j=await api('/api/bridge/ssh/stop',{method:'POST',body:JSON.stringify({stopExternal:true})});
+    await loadBridgeStatus();
+    showOk('sshBridgeOk',j.note||'已停止方案 B');
+  }catch(e){ showErr('sshBridgeErr','停止失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; }
+};
+$('btnCopySshCmd').onclick=async function(){
+  var btn=this;
+  try{ await navigator.clipboard.writeText($('sshBridgeCmdOut').textContent||''); btn.textContent='已复制'; setTimeout(function(){btn.textContent='复制示例命令';},1600); }
+  catch(_e){ btn.textContent='复制失败'; }
+};
+
+if(location.hash==='#scheme-b') openConfigDialog('B');
+Promise.allSettled([loadBridgeStatus(), loadAuthorizedDirs()]);
+</script>
+</body></html>

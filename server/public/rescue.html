@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>网络急救 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10; --card:#10141e; --fg:#eef2f7; --muted:#8c98ad; --hint:#5e697d; --line:rgba(255,255,255,.07);
+  --acc:#5b9dff; --ok:#6bcf8e; --ok-bg:#102418; --ok-line:#2a6b45;
+  --warn:#f0c14d; --warn-bg:#2a210f; --warn-line:#7a5a18;
+  --bad:#ff8e8e; --bad-bg:#2a1418; --bad-line:#7a3038;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a.on{background:rgba(224,112,112,.14);color:#ffb4b4;font-weight:650;box-shadow:inset 0 0 0 1px rgba(224,112,112,.32)}
+.appnav .spacer{flex:1}
+main{flex:1;min-height:0;padding:16px 20px;max-width:1180px;margin:0 auto;width:100%;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px;align-content:start}
+@media (max-width:860px){main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card.hero{grid-column:1 / -1;border-color:rgba(224,112,112,.35);background:linear-gradient(170deg,#25161e 0%,var(--card) 65%)}
+h1{margin:2px 0 4px;font-size:17px;font-weight:750}
+.lead{color:var(--muted);margin:0;font-size:12px;line-height:1.45}
+.sec-title{color:#8eb6ff;font-weight:700;font-size:13.5px;margin:0 0 8px}
+.chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid var(--line);margin-top:8px}
+.chip.ok{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
+.chip.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
+.chip.bad{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
+ul,ol{margin:6px 0 0;padding-left:1.2em;color:var(--muted);font-size:12px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;background:#0b0f17;border:1px solid var(--line);border-radius:7px;padding:10px;max-height:300px;overflow:auto;color:#c7d3e3}
+.actions{display:grid;gap:8px;margin-top:10px}
+button{appearance:none;border:1px solid var(--line);background:#171f2e;color:var(--fg);border-radius:7px;padding:8px 12px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;text-align:left}
+button.primary{background:#254680;border-color:#487ad0;color:#fff}
+button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
+button:disabled{opacity:.5;cursor:not-allowed}
+.err{color:var(--bad);margin-top:8px;white-space:pre-wrap;font-size:12px}
+.okmsg{color:var(--ok);margin-top:8px;font-size:12px}
+</style>
+<link rel="stylesheet" href="/takt-shell.css">
+<script src="/takt-shell.js"></script>
+<script src="/takt-i18n.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html">概览主页</a>
+  <a href="/settings.html">目录与设置</a>
+  <a href="/bridge.html">本机桥接</a>
+  <a href="/updates.html">组件更新</a>
+  <a href="/monitor.html">环境监测</a>
+  <a class="on" href="/rescue.html">网络急救</a>
+  <a href="/maintain.html">远程维护</a>
+  <a href="/more.html">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html">重新配置</a>
+  <span class="zone-pill">日常工具</span>
+</nav>
+<main>
+  <div class="card hero">
+    <h1>本机网络急救</h1>
+    <p class="lead">排查并清理损坏的系统代理 / PAC / WinHTTP 配置（不会关闭 Clash/VPN，也不修改 VPS 防火墙或 sshd）。</p>
+    <div id="levelChip" class="chip">状态：检查中…</div>
+    <p id="summary" class="lead" style="margin-top:6px"></p>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">三步急救操作</div>
+    <ul id="issues"></ul>
+    <div class="actions">
+      <button type="button" class="primary" id="btnSnapshot">① 仅保存当前代理快照</button>
+      <button type="button" class="danger" id="btnClearUser" disabled>② 清理用户系统代理与 PAC</button>
+      <button type="button" class="danger" id="btnResetWinHttp" disabled>③ 重置 WinHTTP 为直连</button>
+    </div>
+    <div class="err" id="err"></div>
+    <div class="okmsg" id="okmsg"></div>
+  </div>
+
+  <div class="card">
+    <div class="sec-title">实时代理与 WinHTTP 详情</div>
+    <div class="mono" id="detail">加载中…</div>
+  </div>
+</main>
+<script>
+async function api(url, opts){
+  const r=await fetch(url, Object.assign({headers:{'Content-Type':'application/json','Origin':location.origin}}, opts||{}));
+  const j=await r.json().catch(function(){return {};});
+  if(!r.ok || j.ok===false) throw new Error((j&&j.error)||('HTTP '+r.status));
+  return j;
+}
+function $(id){return document.getElementById(id);}
+function setErr(m){ $('err').textContent=m||''; }
+function setOk(m){ $('okmsg').textContent=m||''; }
+function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];}); }
+function render(rescue){
+  const a=rescue.assessment||{};
+  const chip=$('levelChip');
+  const lv=a.level||'ok';
+  chip.className='chip '+(lv==='warn'?'warn':(lv==='bad'?'bad':'ok'));
+  chip.textContent='状态：'+(lv==='warn'?'有风险':(lv==='bad'?'异常':'正常'));
+  $('summary').textContent=a.summary||'';
+  $('issues').innerHTML=(a.issues||[]).map(function(i){return '<li>'+ esc(i.text||i.id) +'</li>';}).join('')||'<li>未发现异常项</li>';
+  const conflicts=(rescue.conflicts||[]).map(function(c){return c.name;}).join(', ')||'（无）';
+  const up=rescue.userProxy||{};
+  const wh=rescue.winhttp||{};
+  $('detail').textContent=[
+    '平台：'+rescue.platform,
+    '时间：'+rescue.at,
+    '',
+    '用户系统代理：'+(up.proxyEnable?'开':'关'),
+    'ProxyServer：'+(up.proxyServer||'（空）'),
+    'PAC：'+(up.autoConfigUrl||'（空）'),
+    up.detail||'',
+    '',
+    'WinHTTP：'+(wh.direct?'直接访问':'可能有代理'),
+    wh.detail||'',
+    wh.raw?('原始：\n'+wh.raw):'',
+    '',
+    '相关进程（只读）：'+conflicts
+  ].join('\n');
+  $('btnClearUser').disabled=false;
+  $('btnResetWinHttp').disabled=false;
+}
+async function inspectNow(){
+  setErr(''); setOk('');
+  try{
+    const j=await api('/api/rescue/inspect');
+    render(j.rescue||{});
+  }catch(e){
+    setErr('检查失败：'+(e&&e.message||e));
+    $('detail').textContent='无法读取急救状态。';
+  }
+}
+$('btnSnapshot').onclick=async function(){
+  setErr(''); setOk('');
+  try{
+    const j=await api('/api/rescue/apply',{method:'POST',body:JSON.stringify({action:'snapshot',confirm:true})});
+    setOk('快照已保存'+(j.saved&&j.saved.file?('：'+j.saved.file):''));
+    if(j.state) render(j.state);
+  }catch(e){ setErr(e.message||String(e)); }
+};
+$('btnClearUser').onclick=async function(){
+  if(!confirm('确认清理当前用户的系统代理与 PAC？\n会先保存快照，不会结束 Clash/VPN。')) return;
+  setErr(''); setOk('');
+  try{
+    const j=await api('/api/rescue/apply',{method:'POST',body:JSON.stringify({action:'clearUserProxy',confirm:true})});
+    setOk(j.note||(j.ok?'已清理':'未完全成功'));
+    if(j.state) render(j.state);
+    if(!j.ok) setErr((j.steps||[]).map(function(s){return s.id+': '+(s.ok?'ok':'fail')+' '+(s.detail||'');}).join('\n'));
+  }catch(e){ setErr(e.message||String(e)); }
+};
+$('btnResetWinHttp').onclick=async function(){
+  if(!confirm('确认重置 WinHTTP 代理为直接访问？\n可能需要管理员权限。会先保存快照。')) return;
+  setErr(''); setOk('');
+  try{
+    const j=await api('/api/rescue/apply',{method:'POST',body:JSON.stringify({action:'resetWinHttp',confirm:true})});
+    setOk(j.note||(j.ok?'已重置':'未成功'));
+    if(j.state) render(j.state);
+    if(!j.ok) setErr((j.steps||[]).map(function(s){return s.id+': '+(s.detail||'');}).join('\n'));
+  }catch(e){ setErr(e.message||String(e)); }
+};
+inspectNow();
+</script>
+</body></html>

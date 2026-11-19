@@ -1,0 +1,49 @@
+{
+  "name": "claudebridge",
+  "version": "1.0.0",
+  "description": "ClaudeBridge / 云桥台: local-first workbench for VPS Claude Code and CloudCLI with privacy shield, live quota, cross-device LAN QR and fail-closed reset browser",
+  "license": "MIT",
+  "private": false,
+  "type": "commonjs",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "node server/server.js",
+    "start:mcp": "node mcp-server/server.js --http",
+    "start:all": "bash scripts/start.sh",
+    "stop": "bash scripts/stop.sh",
+    "doctor": "bash scripts/doctor.sh",
+    "lint": "eslint .",
+    "check": "node --check config.js && node --check server/server.js && node --check mcp-server/server.js && bash -n server/native-ssh-session.sh && bash -n scripts/*.sh",
+    "postinstall": "node scripts/postinstall.js",
+    "start:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1",
+    "stop:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop.ps1",
+    "doctor:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/doctor.ps1",
+    "test:win": "node tests/windows-smoke.js",
+    "test:wizard": "node tests/wizard-mock.js",
+    "test:wizard-neg": "node tests/wizard-negative.js",
+    "test:wizard-env": "node tests/wizard-env-liveness.js",
+    "test:wizard-desktop": "node tests/wizard-env-desktop.js",
+    "test:wizard-routes": "node tests/wizard-routes.js",
+    "test:wizard-rescue": "node tests/wizard-env-rescue.js",
+    "test:mcp-no-curl": "node tests/mcp-no-curl-flash.js",
+    "test:windows-hide": "node tests/windows-hide-spawn.js",
+    "test:claude-chats": "node tests/claude-chats-sftp.js",
+    "test:selfcheck": "node work/ui-dashboard-selfcheck.js",
+    "build:win": "winapp\\build.cmd",
+    "test:win-all": "node tests/wizard-mock.js && node tests/wizard-negative.js && node tests/wizard-env-liveness.js && node tests/wizard-env-desktop.js && node tests/wizard-routes.js && node tests/wizard-env-rescue.js && node tests/mcp-no-curl-flash.js && node tests/windows-hide-spawn.js && node tests/windows-smoke.js && node tests/claude-chats-sftp.js"
+  },
+  "dependencies": {
+    "node-pty": "^1.1.0",
+    "ssh2": "^1.16.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "globals": "^15.0.0"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}

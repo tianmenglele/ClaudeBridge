@@ -10,7 +10,8 @@ const fs = require('fs');
 const path = require('path');
 
 const WIDGET_FILE = path.join(__dirname, 'public', 'takt-cloudcli-quota.js');
-const INJECT_TAG = "<script defer src='/__takt/quota-widget.js'></script>";
+const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'takt-local-media.js');
+const localMedia = require('./local-media-serve');
 
 const SECRET_KEY_RE = /accessToken|refreshToken|idToken|clientSecret|password|authorization|apiKey|api_key|secretKey|privateKey/i;
 
@@ -85,14 +86,27 @@ function copyResponseHeaders(fromHeaders, toRes, { dropEncoding, dropLength, sof
   }
 }
 
+function buildInjectTag(htmlUtf8) {
+  const parts = [];
+  if (!htmlUtf8.includes('/__takt/quota-widget.js')) {
+    parts.push("<script defer src='/__takt/quota-widget.js'></script>");
+  }
+  if (!htmlUtf8.includes('/__takt/local-media.js')) {
+    parts.push("<script defer src='/__takt/local-media.js'></script>");
+  }
+  return parts.join('');
+}
+
 function injectBeforeBodyClose(htmlUtf8) {
+  const tag = buildInjectTag(htmlUtf8);
+  if (!tag) return htmlUtf8;
   const close = htmlUtf8.lastIndexOf('</body>');
   if (close === -1) {
     const close2 = htmlUtf8.lastIndexOf('</BODY>');
-    if (close2 === -1) return htmlUtf8 + INJECT_TAG;
-    return htmlUtf8.slice(0, close2) + INJECT_TAG + htmlUtf8.slice(close2);
+    if (close2 === -1) return htmlUtf8 + tag;
+    return htmlUtf8.slice(0, close2) + tag + htmlUtf8.slice(close2);
   }
-  return htmlUtf8.slice(0, close) + INJECT_TAG + htmlUtf8.slice(close);
+  return htmlUtf8.slice(0, close) + tag + htmlUtf8.slice(close);
 }
 
 const LOOPBACK_ADDRS = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -162,6 +176,34 @@ function readWidgetJs() {
   } catch (e) {
     return `/* takt-cloudcli-quota missing: ${e && e.message ? e.message : e} */`;
   }
+}
+
+function readLocalMediaUiJs() {
+  try {
+    return fs.readFileSync(LOCAL_MEDIA_UI_FILE, 'utf8');
+  } catch (e) {
+    return `/* takt-local-media missing: ${e && e.message ? e.message : e} */`;
+  }
+}
+
+function isLoopbackPeer(req) {
+  const addr = String((req && req.socket && req.socket.remoteAddress) || '');
+  return LOOPBACK_ADDRS.has(addr);
+}
+
+/**
+ * Local media gate: loopback TCP peer + loopback Host (blocks DNS rebinding) +
+ * not a cross-site embed (blocks other sites probing files via <img>/<video>).
+ */
+function canServeLocalMedia(req) {
+  if (!isLoopbackPeer(req) || !canLaunchOnHost(req)) return false;
+  const site = String((req.headers && req.headers['sec-fetch-site']) || '').toLowerCase();
+  return site !== 'cross-site';
+}
+
+function isLocalMediaUiPath(urlPath) {
+  return ['/__takt/local-media.js', '/__takt_local_media_ui.js']
+    .some((p) => urlPath === p || urlPath.startsWith(p + '?'));
 }
 
 /**
@@ -303,6 +345,45 @@ function createCloudCliQuotaProxy(opts) {
       return;
     }
 
+    if (method === 'GET' && isLocalMediaUiPath(urlPath)) {
+      const body = Buffer.from(readLocalMediaUiJs(), 'utf8');
+      clientRes.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-cache',
+      });
+      clientRes.end(body);
+      return;
+    }
+
+    // 100% local media for CloudCLI chat — loopback peers only (remote access must not fetch host files).
+    if (method === 'GET' && (urlPath === '/__takt_local_media__' || urlPath.startsWith('/__takt_local_media__?'))) {
+      if (!canServeLocalMedia(clientReq)) {
+        sendJson(clientRes, 403, { ok: false, exists: false, error: 'local media is loopback-only' });
+        return;
+      }
+      let mediaPath = '';
+      let mode = 'meta';
+      try {
+        const u = new URL(urlPath, 'http://127.0.0.1');
+        mediaPath = u.searchParams.get('path') || '';
+        mode = String(u.searchParams.get('mode') || 'meta').toLowerCase();
+      } catch {
+        sendJson(clientRes, 400, { ok: false, exists: false, error: 'bad url' });
+        return;
+      }
+      if (mode === 'raw') {
+        localMedia.sendMediaRaw(clientReq, clientRes, mediaPath).catch((e) => {
+          if (!clientRes.headersSent) {
+            sendJson(clientRes, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+          }
+        });
+      } else {
+        localMedia.sendMediaMeta(clientRes, mediaPath);
+      }
+      return;
+    }
+
     const headers = { ...clientReq.headers };
     headers.host = `${upstreamHost}:${upstreamPort}`;
     // Always identity for GET so HTML can be inspected/injected without gzip.
@@ -346,9 +427,7 @@ function createCloudCliQuotaProxy(opts) {
           let raw = Buffer.concat(chunks);
           // Upstream should be identity; if somehow gzip slipped through, still try utf8.
           let text = raw.toString('utf8');
-          if (!text.includes('/__takt/quota-widget.js')) {
-            text = injectBeforeBodyClose(text);
-          }
+          text = injectBeforeBodyClose(text);
           const out = Buffer.from(text, 'utf8');
           copyResponseHeaders(upRes.headers, clientRes, {
             dropEncoding: true,
@@ -440,8 +519,10 @@ function createCloudCliQuotaProxy(opts) {
 
 module.exports = {
   createCloudCliQuotaProxy,
-  INJECT_TAG,
+  buildInjectTag,
+  injectBeforeBodyClose,
   scrubSecrets,
   canLaunchOnHost,
+  canServeLocalMedia,
   REMOTE_BLOCKED_ERROR,
 };

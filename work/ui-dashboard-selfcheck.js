@@ -38,6 +38,60 @@ check(
     /createCloudCliQuotaProxy/.test(bridge) &&
     /startQuotaProxy|quotaProxyHandle/.test(bridge)
 );
+const localMediaUi = fs.readFileSync(path.join(root, 'server/public/takt-local-media.js'), 'utf8');
+const localMediaServe = fs.readFileSync(path.join(root, 'server/local-media-serve.js'), 'utf8');
+check(
+  'cloudcliLocalMediaProxy',
+  /__takt_local_media__/.test(quotaProxyJs) &&
+    /__takt\/local-media\.js/.test(quotaProxyJs) &&
+    /isLoopbackPeer|LOOPBACK_ADDRS/.test(quotaProxyJs) &&
+    /local-media-serve/.test(quotaProxyJs) &&
+    /takt-local-media\.js/.test(quotaProxyJs)
+);
+check(
+  'cloudcliLocalMediaServeSecurity',
+  /resolveLocalMediaPath/.test(localMediaServe) &&
+    /buildAuthorizedRoots|parseVirtualInput/.test(localMediaServe) &&
+    /\.ssh/.test(localMediaServe) &&
+    /206/.test(localMediaServe) &&
+    /Partial Content|Content-Range|bytes=/.test(localMediaServe) &&
+    /Cache-Control:\s*['"]no-store['"]|no-store/.test(localMediaServe) &&
+    /X-Content-Type-Options/.test(localMediaServe) &&
+    /Content-Security-Policy/.test(localMediaServe) &&
+    !/allow-same-origin/.test(localMediaUi) &&
+    (/sandbox=['"]allow-scripts['"]/.test(localMediaUi) ||
+      /setAttribute\(\s*['"]sandbox['"]\s*,\s*['"]allow-scripts['"]\s*\)/.test(localMediaUi)) &&
+    /MutationObserver/.test(localMediaUi) &&
+    /__takt_local_media__/.test(localMediaUi)
+);
+check(
+  'mcpGuideLocalMediaPreview',
+  /CloudCLI 网页内联预览|loopback 代理自动渲染|绝不上传 VPS/.test(
+    fs.readFileSync(path.join(root, 'server/server.js'), 'utf8')
+  )
+);
+(function checkLocalMediaResolveRuntime() {
+  const os = require('os');
+  const media = require(path.join(root, 'server/local-media-serve.js'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-media-sc-'));
+  try {
+    const img = path.join(tmp, 'frame.png');
+    // minimal 1x1 PNG
+    fs.writeFileSync(img, Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+      'base64'
+    ));
+    const ssh = path.join(tmp, '.ssh', 'id');
+    fs.mkdirSync(path.dirname(ssh), { recursive: true });
+    fs.writeFileSync(ssh, 'secret');
+    check('localMediaForbidSsh', media.hasForbiddenSegment(ssh) === true);
+    check('localMediaForbidDotDot', media.hasForbiddenSegment('../etc/passwd') === true);
+    const range = media.parseRange('bytes=0-3', 10);
+    check('localMediaRangeParse', !!(range && range.start === 0 && range.end === 3));
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+  }
+})();
 check(
   'cloudcliRemoteAccessBind',
   /function setRemoteAccessBind/.test(bridge) &&
@@ -775,6 +829,74 @@ async function runP0SecurityChecks() {
 }
 const p0SecurityChecks = runP0SecurityChecks().catch(e => check('p0SecurityChecks', false, e.stack || e.message));
 
+async function runLocalMediaHttpChecks() {
+  const http = require('http');
+  const net = require('net');
+  const media = require(path.join(root, 'server/local-media-serve.js'));
+  const quotaProxy = require(path.join(root, 'server/cloudcli-quota-proxy.js'));
+  const mediaRoot = fs.mkdtempSync(path.join(selfcheckHome, 'media-root-'));
+  const outsideDir = fs.mkdtempSync(path.join(selfcheckHome, 'media-outside-'));
+  const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  fs.mkdirSync(path.join(mediaRoot, 'Proj', 'tests'), { recursive: true });
+  fs.writeFileSync(path.join(mediaRoot, 'Proj', 'tests', 'frame.png'), png);
+  fs.writeFileSync(path.join(mediaRoot, 'clip.mp4'), Buffer.alloc(100, 7));
+  fs.writeFileSync(path.join(mediaRoot, 'page.html'), '<p>hi</p>');
+  fs.mkdirSync(path.join(mediaRoot, '.ssh'), { recursive: true });
+  fs.writeFileSync(path.join(mediaRoot, '.ssh', 'id.png'), png);
+  fs.writeFileSync(path.join(outsideDir, 'outside.png'), png);
+  media.setRootsProvider(() => [{ rawPath: mediaRoot, realPath: fs.realpathSync(mediaRoot), role: 'workspace', alias: 'workspace', virtual: '/workspace' }]);
+
+  const upstream = http.createServer((_q, s) => { s.writeHead(200, { 'Content-Type': 'text/html' }); s.end('<html><body>cloudcli</body></html>'); });
+  await new Promise((r) => upstream.listen(0, '127.0.0.1', r));
+  const freePort = await new Promise((r) => { const t = net.createServer(); t.listen(0, '127.0.0.1', () => { const pp = t.address().port; t.close(() => r(pp)); }); });
+  const proxy = quotaProxy.createCloudCliQuotaProxy({ upstreamPort: upstream.address().port, listenPort: freePort, getClaudeUsage: async () => ({}) });
+  await proxy.ready;
+  const req = (urlPath, headers = {}) => new Promise((resolve, reject) => {
+    const r = http.request({ host: '127.0.0.1', port: freePort, path: urlPath, headers: { host: `127.0.0.1:${freePort}`, ...headers } }, (res) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    r.on('error', reject);
+    r.end();
+  });
+  const q = (p, mode = 'meta') => `/__takt_local_media__?mode=${mode}&path=${encodeURIComponent(p)}`;
+  try {
+    const metaVirt = await req(q('/workspace/Proj/tests/frame.png'));
+    const mv = JSON.parse(metaVirt.body.toString('utf8'));
+    check('localMediaMetaVirtual', metaVirt.status === 200 && mv.exists === true && mv.kind === 'image' &&
+      mv.virtualPath === '/workspace/Proj/tests/frame.png' && !metaVirt.body.toString('utf8').includes(path.basename(mediaRoot)));
+    const metaRel = JSON.parse((await req(q('tests/frame.png'))).body.toString('utf8'));
+    check('localMediaMetaRelativeSubproject', metaRel.exists === true && metaRel.virtualPath === '/workspace/Proj/tests/frame.png');
+    const ranged = await req(q('/workspace/clip.mp4', 'raw'), { range: 'bytes=0-9' });
+    check('localMediaRange206', ranged.status === 206 && ranged.headers['content-range'] === 'bytes 0-9/100' &&
+      ranged.body.length === 10 && ranged.headers['content-type'] === 'video/mp4' && ranged.headers['accept-ranges'] === 'bytes');
+    check('localMediaRange416', (await req(q('/workspace/clip.mp4', 'raw'), { range: 'bytes=500-600' })).status === 416);
+    const full = await req(q('/workspace/Proj/tests/frame.png', 'raw'));
+    check('localMediaRawHeaders', full.status === 200 && full.body.equals(png) && full.headers['cache-control'] === 'no-store' &&
+      full.headers['x-content-type-options'] === 'nosniff');
+    const html = await req(q('/workspace/page.html', 'raw'));
+    const csp = String(html.headers['content-security-policy'] || '');
+    check('localMediaHtmlCsp', html.status === 200 && /connect-src 'none'/.test(csp) && /sandbox allow-scripts/.test(csp) && !/allow-same-origin/.test(csp));
+    check('localMediaBlockSsh', (await req(q('/workspace/.ssh/id.png', 'raw'))).status === 403 && (await req(q('.ssh/id.png'))).status === 403);
+    check('localMediaBlockTraversal', (await req(q('/workspace/../' + path.basename(outsideDir) + '/outside.png', 'raw'))).status === 403);
+    check('localMediaBlockOutsideAbs', (await req(q(path.join(outsideDir, 'outside.png'), 'raw'))).status === 403);
+    check('localMediaBlockAds', (await req(q('/workspace/clip.mp4:hidden', 'raw'))).status === 403);
+    check('localMediaBlockRebindHost', (await req(q('/workspace/clip.mp4', 'raw'), { host: 'evil.example:80' })).status === 403);
+    check('localMediaBlockCrossSite', (await req(q('/workspace/clip.mp4', 'raw'), { 'sec-fetch-site': 'cross-site' })).status === 403);
+    check('localMediaBlockRemotePeer', quotaProxy.canServeLocalMedia({ socket: { remoteAddress: '192.168.1.20' }, headers: { host: '127.0.0.1:3001' } }) === false);
+    const page = (await req('/')).body.toString('utf8');
+    check('localMediaInjected', /\/__takt\/quota-widget\.js/.test(page) && /\/__takt\/local-media\.js/.test(page));
+    const ui = await req('/__takt_local_media_ui.js');
+    check('localMediaUiRoute', ui.status === 200 && /MutationObserver/.test(ui.body.toString('utf8')) && /javascript/.test(ui.headers['content-type']));
+  } finally {
+    media.setRootsProvider(null);
+    await proxy.close();
+    await new Promise((r) => upstream.close(r));
+  }
+}
+const localMediaHttpChecks = runLocalMediaHttpChecks().catch(e => check('localMediaHttpChecks', false, e.stack || e.message));
+
 const env = { ...process.env, PORT: port, TAKT_PORT: port, TAKT_HOME: selfcheckHome, TAKT_NO_OPEN: '1' };
 const p = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
@@ -793,6 +915,7 @@ async function doneBoot() {
   clearTimeout(timer);
   try {
     await p0SecurityChecks;
+    await localMediaHttpChecks;
     const base = `http://127.0.0.1:${port}`;
     const plat = await (await fetch(`${base}/api/platform`)).json();
     check('platformOk', !!plat.ok, plat.uiAssetsVersion);

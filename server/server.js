@@ -4256,6 +4256,7 @@ function buildLocalMcpGuideMarkdown(localSummary) {
     '  - 引擎：`local_tools_list` / `godot_*`（含 `godot_capture_frames` 仅采集游戏 GPU 渲染帧） / `blender_*` / 自定义白名单 CLI',
     '  - 视觉验证：`local_view_image` / `local_extract_video_frames`（只读授权目录媒体；自动剥离元数据；**禁止**桌面/系统 UI 截图）',
     '  - 本机开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
+    '- **CloudCLI 网页内联预览（100% 留本地）**：当用户想直接在聊天里看到图片/音频/视频/HTML/Markdown/PDF 时，只需把保存在本机授权目录的路径用反引号写出（例如 `` `/workspace/XX/tests/frame.png` `` 或相对路径 `` `tests/.../frame.png` ``）。云桥台本机浏览器会经 loopback 代理自动渲染预览卡片；**媒体字节绝不上传 VPS**，也绝不开放未授权目录或 `.ssh`。',
     '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙；图片会剥离 PNG/JPEG 元数据。',
     '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
     '',

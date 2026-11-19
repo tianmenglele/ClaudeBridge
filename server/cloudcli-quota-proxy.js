@@ -313,6 +313,9 @@ function createCloudCliQuotaProxy(opts) {
     // Avoid absolute hop leftovers
     delete headers['proxy-connection'];
 
+    headers.connection = 'close';
+    delete headers.Connection;
+
     const upReq = http.request(
       {
         host: upstreamHost,
@@ -320,6 +323,7 @@ function createCloudCliQuotaProxy(opts) {
         path: urlPath,
         method,
         headers,
+        agent: false,
       },
       (upRes) => {
         const ct = String(upRes.headers['content-type'] || '').toLowerCase();

@@ -1,6 +1,6 @@
-﻿# TAKT Windows 桌面壳（真正的 PE GUI .exe）
+﻿# ClaudeBridge Windows 桌面壳（真正的 PE GUI .exe）
 
-本目录用本机已有 `dotnet` SDK 编译生成 **WinExe / x64** 程序 `TAKT-Windows.exe`，
+本目录用本机已有 `dotnet` SDK 编译生成 **WinExe / x64** 程序 `ClaudeBridge.exe`，
 通过 **Microsoft Edge WebView2** 嵌入现有 Web UI（不是 IE WebBrowser，不是把 .cmd/.ps1 改后缀）。
 
 ## 诚实边界
@@ -27,13 +27,13 @@ winapp\build.cmd
 
 产物：
 
-- 项目根目录 `TAKT-Windows.exe`（以及 publish 目录下的依赖/runtime）
+- 项目根目录 `ClaudeBridge.exe`（以及 publish 目录下的依赖/runtime）
 - `WebView2Runtime\`（Fixed Version，若构建脚本已展开）
 
 ## 自检（无 GUI）
 
 ```bat
-TAKT-Windows.exe --self-check --out %TEMP%\takt-exe-selfcheck.json
+ClaudeBridge.exe --self-check --out %TEMP%\takt-exe-selfcheck.json
 ```
 
 ## 许可证

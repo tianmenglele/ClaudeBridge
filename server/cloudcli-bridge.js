@@ -223,7 +223,7 @@ function wantsVpsConnection(connection, route) {
 }
 
 function isTunnelChildAlive() {
-  return !!(tunnelChild && tunnelChild.pid && !tunnelChild.killed);
+  return isChildProcessAlive(tunnelChild);
 }
 
 function modeLabelOf(mode) {
@@ -348,6 +348,27 @@ async function killLocalReverseTunnelSshAsync(remotePort, localPort) {
     return killed;
   }
   await execFileAsync('pkill', ['-f', `-R.*${rp}:127\\.0\\.0\\.1:${lp}`], 3000);
+  await sleep(400);
+  return [];
+}
+
+/** Kill orphan ssh -L 127.0.0.1:*:127.0.0.1:<remotePort> forwards (CloudCLI tunnel leftovers). */
+async function killLocalForwardTunnelSshAsync(remotePort) {
+  const rp = Number(remotePort);
+  if (!Number.isInteger(rp) || rp <= 0) return [];
+  if (process.platform === 'win32') {
+    const ps = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      `$pat = '-L\\s+["'']?127\\.0\\.0\\.1:\\d+:127\\.0\\.0\\.1:${rp}\\b'`,
+      "$ids = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and $_.Name -match '^ssh(\\.exe)?$' -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match $pat) } | ForEach-Object { [int]$_.ProcessId })",
+      "if ($ids.Count -gt 0) { Stop-Process -Id $ids -Force -ErrorAction SilentlyContinue; Write-Output ($ids -join ',') }",
+    ].join('; ');
+    const r = await execFileAsync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps], 7000);
+    const killed = String(r.stdout || '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
+    if (killed.length) await sleep(600);
+    return killed;
+  }
+  await execFileAsync('pkill', ['-f', `-L.*127\\.0\\.0\\.1:[0-9]+:127\\.0\\.0\\.1:${rp}`], 3000);
   await sleep(400);
   return [];
 }
@@ -985,6 +1006,7 @@ async function startTunnel({ connection, sshExec, remoteStartCmd, remoteAlready 
   killChild(tunnelChild);
   tunnelChild = null;
   rawTunnelPort = null;
+  await killLocalForwardTunnelSshAsync(targetRemotePort);
 
   let env = { ...process.env };
   try {
@@ -1025,7 +1047,9 @@ async function startTunnel({ connection, sshExec, remoteStartCmd, remoteAlready 
       '-N',
       '-L', forward,
       '-o', 'ExitOnForwardFailure=yes',
-      '-o', 'ServerAliveInterval=30',
+      '-o', 'TCPKeepAlive=yes',
+      '-o', 'ServerAliveInterval=15',
+      '-o', 'ServerAliveCountMax=4',
       '-p', String(port),
       `${user}@${host}`,
     ];

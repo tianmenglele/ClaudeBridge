@@ -13,8 +13,8 @@ dotnet publish "%PROJ%" -c Release -r win-x64 --self-contained true -p:PublishSi
 if errorlevel 1 exit /b 1
 
 copy /Y "%OUT%\ClaudeBridge.exe" "%ROOT%\ClaudeBridge.exe" >nul
-rem Keep copying legacy name during transition; step 2 will clean old TAKT-Windows.exe after validation.
-if exist "%OUT%\ClaudeBridge.exe" copy /Y "%OUT%\ClaudeBridge.exe" "%ROOT%\TAKT-Windows.exe" >nul 2>nul
+rem Remove legacy root exe name if present (do not keep copying it).
+if exist "%ROOT%\TAKT-Windows.exe" del /F /Q "%ROOT%\TAKT-Windows.exe" >nul 2>nul
 
 if defined RT_INNER if exist "%RT_INNER%\msedgewebview2.exe" (
   echo == sync WebView2Runtime from %RT_INNER% ==

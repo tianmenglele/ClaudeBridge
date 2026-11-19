@@ -115,7 +115,37 @@ function Stop-RepoOrphans {
   if ($killed -eq 0) { Ok 'no repo orphans' }
 }
 
+function Stop-OrphanSshTunnels {
+  $killed = 0
+  # Only TAKT CloudCLI / MCP loopback forwards: -N -L|-R 127.0.0.1:local:127.0.0.1:(310x|311x|18765)
+  $pat = '-N\s+-(?:L|R)\s+127\.0\.0\.1:\d+:127\.0\.0\.1:(?:310\d|311\d|18765)\b'
+  try {
+    $list = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
+      $_.Name -match '^ssh(\.exe)?$' -and
+      $_.CommandLine -and
+      ($_.CommandLine -notmatch 'Get-CimInstance') -and
+      ($_.CommandLine -match $pat)
+    }
+  } catch {
+    Warn "ssh orphan scan skipped: $($_.Exception.Message)"
+    return
+  }
+  foreach ($p in @($list)) {
+    $procId = [int]$p.ProcessId
+    if ($procId -le 0) { continue }
+    try {
+      Stop-Process -Id $procId -Force -ErrorAction Stop
+      Ok "stopped orphan ssh tunnel pid=$procId"
+      $killed++
+    } catch {
+      Warn ("ssh orphan pid ${procId}: " + $_.Exception.Message)
+    }
+  }
+  if ($killed -eq 0) { Ok 'no orphan ssh tunnels' }
+}
+
 Stop-One 'workbench'
 Stop-One 'mcp-server'
 Stop-RepoOrphans
+Stop-OrphanSshTunnels
 Write-Host 'Done. Remote tmux left running. No global node kill.'

@@ -115,6 +115,117 @@ check(
     /Cross-device notice|Refresh quota/.test(taktCloudcliQuota)
 );
 
+check(
+  'tunnelLivenessAndProxyNoKeepAlive',
+  /function isTunnelChildAlive\s*\(\s*\)\s*\{[\s\S]*?return isChildProcessAlive\(\s*tunnelChild\s*\)/.test(bridge) &&
+    /killLocalForwardTunnelSshAsync\s*\(/.test(bridge) &&
+    /await\s+killLocalForwardTunnelSshAsync\s*\(/.test(bridge) &&
+    /TCPKeepAlive=yes/.test(bridge) &&
+    /ServerAliveInterval=15/.test(bridge) &&
+    /agent:\s*false/.test(quotaProxyJs)
+);
+
+const wizardHtml = fs.readFileSync(path.join(root, 'server/public/wizard.html'), 'utf8');
+const wizardAppJs = fs.readFileSync(path.join(root, 'server/public/wizard-app.js'), 'utf8');
+const winBuildCmd = fs.readFileSync(path.join(root, 'winapp/build.cmd'), 'utf8');
+const winReadme = fs.readFileSync(path.join(root, 'winapp/README.md'), 'utf8');
+check(
+  'noStaleExeNamesInWizardAndBuild',
+  !/TAKT-Windows-layout\.exe/.test(wizardHtml) &&
+    !/TAKT-Windows-layout\.exe/.test(wizardAppJs) &&
+    !/TAKT-Windows-layout\.exe/.test(winBuildCmd) &&
+    !/TAKT-Windows-layout\.exe/.test(winReadme) &&
+    !/copy\s+\/Y\s+.*TAKT-Windows\.exe/i.test(winBuildCmd) &&
+    !/copy\b[\s\S]{0,120}TAKT-Windows\.exe/i.test(winBuildCmd)
+);
+
+(function checkI18nAllPagesStaticZeroMiss() {
+  const vm = require('vm');
+  const pages = [
+    'home.html', 'settings.html', 'bridge.html', 'updates.html', 'monitor.html',
+    'rescue.html', 'maintain.html', 'tools.html', 'more.html', 'welcome.html', 'wizard.html',
+  ];
+  const HAS_CJK = /[\u4e00-\u9fff]/;
+  function strip(html) {
+    return html
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<!--[\s\S]*?-->/g, ' ');
+  }
+  function collectStatic(html) {
+    const s = strip(html);
+    const out = [];
+    const re = />([^<]+)</g;
+    let m;
+    while ((m = re.exec(s))) {
+      const t = m[1].replace(/\s+/g, ' ').trim();
+      if (t && HAS_CJK.test(t)) out.push(t);
+    }
+    for (const attr of ['placeholder', 'title', 'aria-label', 'alt', 'data-tip', 'data-title']) {
+      const ar = new RegExp(attr + '=(["\'])([^"\']*)\\1', 'gi');
+      while ((m = ar.exec(s))) {
+        const t = m[2].trim();
+        if (t && HAS_CJK.test(t)) out.push(t);
+      }
+    }
+    return out;
+  }
+  const sandbox = {
+    window: {},
+    document: {
+      documentElement: { lang: '', setAttribute() {} },
+      querySelectorAll() { return []; },
+      createTreeWalker() { return { nextNode() { return null; } }; },
+      addEventListener() {},
+      readyState: 'complete',
+    },
+    localStorage: { getItem() { return null; }, setItem() {} },
+    sessionStorage: { getItem() { return null; }, setItem() {} },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
+    navigator: { language: 'en' },
+    MutationObserver: function () { this.observe = () => {}; },
+    NodeFilter: { SHOW_TEXT: 4, SHOW_ELEMENT: 1 },
+    console,
+    location: { origin: 'http://127.0.0.1' },
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() { return true; },
+    setTimeout() {},
+    clearTimeout() {},
+    CustomEvent: function CustomEvent(type, init) {
+      this.type = type;
+      this.detail = init && init.detail;
+    },
+  };
+  sandbox.window = sandbox;
+  sandbox.global = sandbox;
+  let miss = 0;
+  let sample = '';
+  try {
+    vm.runInNewContext(i18nJs, sandbox, { filename: 'takt-i18n.js' });
+    const TI = sandbox.TaktI18n || sandbox.window.TaktI18n;
+    if (!TI || typeof TI.setLocale !== 'function' || typeof TI.t !== 'function') {
+      check('i18nAllPagesStaticZeroMiss', false, 'TaktI18n missing');
+      return;
+    }
+    TI.setLocale('en', { skipPost: true, force: true });
+    for (const p of pages) {
+      const html = fs.readFileSync(path.join(root, 'server/public', p), 'utf8');
+      for (const zh of collectStatic(html)) {
+        const en = TI.t(zh);
+        if (HAS_CJK.test(en)) {
+          miss++;
+          if (!sample) sample = p + ': ' + zh + ' => ' + en;
+        }
+      }
+    }
+  } catch (e) {
+    check('i18nAllPagesStaticZeroMiss', false, e && e.message ? e.message : String(e));
+    return;
+  }
+  check('i18nAllPagesStaticZeroMiss', miss === 0, miss ? ('miss=' + miss + ' · ' + sample) : '');
+})();
+
 const idxSrc = fs.readFileSync(path.join(root, 'server/public/index.html'), 'utf8');
 check('xtermSafeFit', /function safeFitTerminal/.test(idxSrc) && !/\.fitAddon\.fit\(\)/.test(idxSrc.replace(/function safeFitTerminal[\s\S]*?^      \}/m, '')));
 check('prefsExtraLinks', /syncExtraDirLinks/.test(prefsJs) && /_extra_dirs/.test(prefsJs) && /describeExtraDirs/.test(prefsJs));

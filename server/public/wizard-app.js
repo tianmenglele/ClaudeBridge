@@ -1652,7 +1652,7 @@ async function refresh(opts){
     if(wizardBusy.isOn()) applyBusyChrome();
   }catch(e){
     if (typeof taktShowBoot === 'function') {
-      taktShowBoot('无法读取向导状态：'+(e&&e.message||e)+'。第 1 步表单仍可见。可刷新本页，或关闭窗口后打开 TAKT-Windows-layout.exe。');
+      taktShowBoot('无法读取向导状态：'+(e&&e.message||e)+'。第 1 步表单仍可见。可刷新本页，或关闭窗口后打开 ClaudeBridge.exe。');
     }
     showStep('route', lastWizard||{});
   }

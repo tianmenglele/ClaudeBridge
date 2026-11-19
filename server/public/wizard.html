@@ -905,7 +905,7 @@ function taktShowBoot(msg){
 document.getElementById('btnBootReload').onclick = function(){ location.reload(); };
 window.addEventListener('error', function(ev){
   if (ev && ev.filename && String(ev.filename).indexOf('wizard-app') >= 0) {
-    taktShowBoot('向导脚本运行出错：' + (ev.message || '语法/运行时错误') + '。第 1 步表单仍可见；请刷新，或关闭窗口后打开 TAKT-Windows-layout.exe。');
+    taktShowBoot('向导脚本运行出错：' + (ev.message || '语法/运行时错误') + '。第 1 步表单仍可见；请刷新，或关闭窗口后打开 ClaudeBridge.exe。');
   }
 }, true);
 </script>
@@ -923,14 +923,14 @@ window.addEventListener('error', function(ev){
     <div id="busyDialogActions"></div>
   </div>
 </div>
-<script src="/wizard-auth-status.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-auth-status.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
-<script src="/wizard-cue.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-cue.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
-<script src="/wizard-busy.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-busy.js。请关闭窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
-<script src="/wizard-app.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-app.js（常见原因：本机服务仍是旧进程，未包含该路由）。第 1 步表单已静态显示。请关闭本窗口后启动 TAKT-Windows-layout.exe 以刷新本机服务。')"></script>
+<script src="/wizard-auth-status.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-auth-status.js。请关闭窗口后启动 ClaudeBridge.exe 以刷新本机服务。')"></script>
+<script src="/wizard-cue.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-cue.js。请关闭窗口后启动 ClaudeBridge.exe 以刷新本机服务。')"></script>
+<script src="/wizard-busy.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-busy.js。请关闭窗口后启动 ClaudeBridge.exe 以刷新本机服务。')"></script>
+<script src="/wizard-app.js?v=LAYOUT-20261117-finish" onerror="taktShowBoot('无法加载 /wizard-app.js（常见原因：本机服务仍是旧进程，未包含该路由）。第 1 步表单已静态显示。请关闭本窗口后启动 ClaudeBridge.exe 以刷新本机服务。')"></script>
 <script>
 setTimeout(function(){
   if (!window.__TAKT_WIZARD_APP__) {
-    taktShowBoot('配置脚本未就绪。请关闭窗口后打开 TAKT-Windows-layout.exe 刷新本机服务。第 1 步表单可先阅读字段说明。');
+    taktShowBoot('配置脚本未就绪。请关闭窗口后打开 ClaudeBridge.exe 刷新本机服务。第 1 步表单可先阅读字段说明。');
   }
 }, 2500);
 </script>

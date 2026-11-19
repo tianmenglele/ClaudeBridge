@@ -14,6 +14,16 @@
   var SCAN_SELECTOR = 'code, pre, p, li, td, th, blockquote, h1, h2, h3, h4';
   var debounceTimer = null;
 
+  /** Inline media size bounds — always keep aspect ratio (never stretch). */
+  var MEDIA_LIMITS = {
+    image: { maxW: 480, maxH: 320, minLongSide: 140, maxUpscale: 4 },
+    video: { maxW: 520, maxH: 320, minW: 240, minH: 150 },
+    audio: { width: 340, minW: 240, height: 38 },
+    html: { maxW: 640, minW: 280, height: 340 },
+    pdf: { maxW: 640, minW: 280, height: 380 },
+    md: { maxW: 640, minW: 260, minH: 72, maxH: 340 },
+  };
+
   function normalizeLocale(raw) {
     var x = String(raw == null ? '' : raw).trim();
     if (x === 'en' || /^en([-_]|$)/i.test(x)) return 'en';
@@ -33,16 +43,20 @@
     var css = document.createElement('style');
     css.id = 'takt-local-media-css';
     css.textContent = [
-      '.takt-media-strip{display:flex;flex-direction:column;align-items:flex-start;gap:10px;margin-top:8px;padding:0;border:none;background:transparent;max-width:100%}',
-      '.takt-media-card{display:flex;flex-direction:column;align-items:flex-start;width:100%;max-width:100%;margin:0;padding:0;border:none;background:transparent;font:12.5px/1.45 ui-sans-serif,system-ui,sans-serif;color:inherit}',
-      '.takt-media-card img.takt-img{display:block;max-width:100%;width:auto;height:auto;max-height:520px;border-radius:10px;cursor:zoom-in;object-fit:contain;background:transparent}',
-      '.takt-media-card video.takt-vid{display:block;max-width:100%;max-height:520px;border-radius:10px;background:#000}',
-      '.takt-media-card audio.takt-aud{display:block;width:100%;max-width:420px;height:40px}',
-      '.takt-media-wrap{position:relative;display:block;width:100%;max-width:100%}',
+      '.takt-media-strip{display:flex;flex-wrap:wrap;align-items:flex-start;gap:10px;margin-top:8px;padding:0;border:none;background:transparent;max-width:100%}',
+      '.takt-media-card{display:flex;flex-direction:column;align-items:flex-start;margin:0;padding:0;border:none;background:transparent;font:12.5px/1.45 ui-sans-serif,system-ui,sans-serif;color:inherit;max-width:100%}',
+      '.takt-media-card[data-kind="image"]{flex:0 0 auto;width:auto}',
+      '.takt-media-card:not([data-kind="image"]){flex:1 1 100%;width:100%}',
+      '.takt-media-card img.takt-img{display:block;width:auto;height:auto;max-width:100%;max-height:' + MEDIA_LIMITS.image.maxH + 'px;border-radius:10px;cursor:zoom-in;object-fit:contain;background:transparent}',
+      '.takt-media-card img.takt-img.takt-pixel{image-rendering:pixelated;image-rendering:crisp-edges}',
+      '.takt-media-card video.takt-vid{display:block;max-width:min(100%,520px);max-height:320px;min-width:240px;width:auto;height:auto;border-radius:10px;background:#000}',
+      '.takt-media-card audio.takt-aud{display:block;min-width:240px;width:340px;max-width:100%;height:38px}',
+      '.takt-media-wrap{position:relative;display:block;width:min(100%,640px);min-width:280px;max-width:100%;box-sizing:border-box}',
       '.takt-media-wrap iframe.takt-frame{display:block;width:100%;border:none;border-radius:10px}',
-      '.takt-media-wrap iframe.takt-html{height:420px;background:#fff}',
-      '.takt-media-wrap iframe.takt-pdf{height:460px;background:#111}',
-      '.takt-media-card .takt-md{padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);max-height:460px;overflow:auto;color:inherit}',
+      '.takt-media-wrap iframe.takt-html{height:340px;background:#fff}',
+      '.takt-media-wrap iframe.takt-pdf{height:380px;background:#111}',
+      '.takt-md-wrap{position:relative;display:block;width:min(100%,640px);min-width:260px;max-width:100%;box-sizing:border-box}',
+      '.takt-media-card .takt-md{padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.03);min-height:72px;max-height:340px;overflow:auto;color:inherit;box-sizing:border-box}',
       '.takt-media-card .takt-md h1,.takt-media-card .takt-md h2,.takt-media-card .takt-md h3{margin:8px 0 4px;font-size:14px;color:inherit}',
       '.takt-media-card .takt-md p{margin:4px 0}',
       '.takt-media-card .takt-md ul,.takt-media-card .takt-md ol{margin:4px 0;padding-left:20px}',
@@ -54,12 +68,10 @@
       '.takt-media-wrap:hover > .takt-hover-btn,.takt-md-wrap:hover > .takt-hover-btn{opacity:1;pointer-events:auto}',
       '.takt-hover-btn:hover{background:rgba(0,0,0,.65)}',
       '.takt-hover-btn svg{width:14px;height:14px;display:block}',
-      '.takt-md-wrap{position:relative;display:block;width:100%}',
       '.takt-media-lightbox{position:fixed;inset:0;z-index:2147483647;background:rgba(0,0,0,.88);display:flex;overflow:auto;box-sizing:border-box;padding:16px;cursor:zoom-out}',
       '.takt-media-lightbox img{margin:auto;display:block;max-width:min(96vw,1400px);max-height:92vh;border-radius:8px;cursor:zoom-in;object-fit:contain}',
-      '.takt-media-lightbox .takt-lb-md{margin:auto}',
       '.takt-media-lightbox img.takt-lb-native{max-width:none;max-height:none;cursor:zoom-out}',
-      '.takt-media-lightbox .takt-lb-md{max-width:min(860px,94vw);max-height:90vh;overflow:auto;padding:20px 24px;border-radius:12px;background:#12151c;color:#d7deea;cursor:default;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}',
+      '.takt-media-lightbox .takt-lb-md{margin:auto;max-width:min(860px,94vw);max-height:90vh;overflow:auto;padding:20px 24px;border-radius:12px;background:#12151c;color:#d7deea;cursor:default;font:14px/1.55 ui-sans-serif,system-ui,sans-serif}',
       '.takt-media-lightbox .takt-lb-md h1,.takt-media-lightbox .takt-lb-md h2,.takt-media-lightbox .takt-lb-md h3{margin:12px 0 6px;color:#e8eef8}',
       '.takt-media-lightbox .takt-lb-md pre{background:#0a0c12;padding:10px;border-radius:6px;overflow:auto}',
       '.takt-media-lightbox .takt-lb-md code{font-family:ui-monospace,Consolas,monospace}',
@@ -261,6 +273,48 @@
     document.body.appendChild(box);
   }
 
+  function fitImageEl(img) {
+    var lim = MEDIA_LIMITS.image;
+    var nw = img.naturalWidth || 0;
+    var nh = img.naturalHeight || 0;
+    if (!nw || !nh) return;
+    var scale = 1;
+    if (nw > lim.maxW || nh > lim.maxH) {
+      scale = Math.min(lim.maxW / nw, lim.maxH / nh);
+    } else if (Math.max(nw, nh) < lim.minLongSide) {
+      scale = Math.min(
+        lim.minLongSide / Math.max(nw, nh),
+        lim.maxUpscale,
+        lim.maxW / nw,
+        lim.maxH / nh
+      );
+    }
+    img.style.width = Math.round(nw * scale) + 'px';
+    img.style.height = 'auto';
+    img.style.maxWidth = '100%';
+    if (Math.max(nw, nh) <= 96 && scale >= 2) img.classList.add('takt-pixel');
+    else img.classList.remove('takt-pixel');
+  }
+
+  function fitVideoEl(video) {
+    var lim = MEDIA_LIMITS.video;
+    var vw = video.videoWidth || 0;
+    var vh = video.videoHeight || 0;
+    if (!vw || !vh) return;
+    var scale = 1;
+    if (vw > lim.maxW || vh > lim.maxH) {
+      scale = Math.min(lim.maxW / vw, lim.maxH / vh);
+    } else if (vw < lim.minW || vh < lim.minH) {
+      scale = Math.max(lim.minW / vw, lim.minH / vh);
+      scale = Math.min(scale, lim.maxW / vw, lim.maxH / vh);
+    }
+    var w = Math.round(vw * scale);
+    video.style.width = w + 'px';
+    video.style.height = 'auto';
+    video.style.maxWidth = '100%';
+    video.style.minWidth = Math.min(lim.minW, w) + 'px';
+  }
+
   function attachCard(host, pathStr, meta) {
     ensureStyles();
     var dedupeKey = meta.virtualPath || pathStr;
@@ -276,6 +330,7 @@
     var raw = mediaUrl(pathStr, 'raw');
     var fileName = meta.name || pathStr.split(/[/\\]/).pop() || pathStr;
     var kind = meta.kind;
+    card.setAttribute('data-kind', kind);
 
     if (kind === 'image') {
       var img = document.createElement('img');
@@ -284,6 +339,9 @@
       img.src = raw;
       img.alt = fileName;
       img.title = fileName;
+      function onImgReady() { fitImageEl(img); }
+      img.addEventListener('load', onImgReady);
+      if (img.complete && img.naturalWidth) onImgReady();
       img.addEventListener('click', function () { openImageLightbox(raw, fileName); });
       card.appendChild(img);
     } else if (kind === 'audio') {
@@ -292,6 +350,10 @@
       audio.controls = true;
       audio.setAttribute('preload', 'metadata');
       audio.title = fileName;
+      audio.style.minWidth = MEDIA_LIMITS.audio.minW + 'px';
+      audio.style.width = MEDIA_LIMITS.audio.width + 'px';
+      audio.style.maxWidth = '100%';
+      audio.style.height = MEDIA_LIMITS.audio.height + 'px';
       audio.src = raw;
       card.appendChild(audio);
     } else if (kind === 'video') {
@@ -300,16 +362,21 @@
       video.controls = true;
       video.setAttribute('preload', 'metadata');
       video.title = fileName;
+      video.addEventListener('loadedmetadata', function () { fitVideoEl(video); });
+      if (video.readyState >= 1 && video.videoWidth) fitVideoEl(video);
       video.src = raw;
       card.appendChild(video);
     } else if (kind === 'html') {
       var wrapH = document.createElement('div');
       wrapH.className = 'takt-media-wrap';
+      wrapH.style.width = 'min(100%, ' + MEDIA_LIMITS.html.maxW + 'px)';
+      wrapH.style.minWidth = MEDIA_LIMITS.html.minW + 'px';
       var iframe = document.createElement('iframe');
       iframe.className = 'takt-frame takt-html';
       iframe.setAttribute('sandbox', 'allow-scripts');
       iframe.setAttribute('referrerpolicy', 'no-referrer');
       iframe.title = fileName;
+      iframe.style.height = MEDIA_LIMITS.html.height + 'px';
       iframe.src = raw;
       wrapH.appendChild(iframe);
       wrapH.appendChild(makeHoverOpen(raw, tt('新标签打开', 'Open in tab')));
@@ -317,9 +384,14 @@
     } else if (kind === 'markdown') {
       var wrapMd = document.createElement('div');
       wrapMd.className = 'takt-md-wrap';
+      wrapMd.style.width = 'min(100%, ' + MEDIA_LIMITS.md.maxW + 'px)';
+      wrapMd.style.minWidth = MEDIA_LIMITS.md.minW + 'px';
       var mdBox = document.createElement('div');
       mdBox.className = 'takt-md';
       mdBox.title = fileName;
+      mdBox.style.minHeight = MEDIA_LIMITS.md.minH + 'px';
+      mdBox.style.maxHeight = MEDIA_LIMITS.md.maxH + 'px';
+      mdBox.style.overflow = 'auto';
       mdBox.textContent = tt('加载中…', 'Loading…');
       wrapMd.appendChild(mdBox);
       var hoverMd = document.createElement('button');
@@ -348,9 +420,12 @@
     } else if (kind === 'pdf') {
       var wrapP = document.createElement('div');
       wrapP.className = 'takt-media-wrap';
+      wrapP.style.width = 'min(100%, ' + MEDIA_LIMITS.pdf.maxW + 'px)';
+      wrapP.style.minWidth = MEDIA_LIMITS.pdf.minW + 'px';
       var iframePdf = document.createElement('iframe');
       iframePdf.className = 'takt-frame takt-pdf';
       iframePdf.title = fileName;
+      iframePdf.style.height = MEDIA_LIMITS.pdf.height + 'px';
       iframePdf.src = raw;
       wrapP.appendChild(iframePdf);
       wrapP.appendChild(makeHoverOpen(raw, tt('新标签打开', 'Open in tab')));

@@ -342,6 +342,20 @@ check(
     /notices/.test(serverJs) &&
     /TAKT CloudCLI 3001/.test(serverJs)
 );
+check(
+  'serverAutoSchemeABridge',
+  /ensureSavedSchemeAAutoAsync/.test(serverJs) &&
+    /syncLocalMcpGuideOnlyOnVpsAsync/.test(serverJs) &&
+    /'boot'/.test(serverJs) &&
+    /'cloudcli-ensure'/.test(serverJs) &&
+    /'cloudcli-open'/.test(serverJs) &&
+    /syncLocalMcpGuideOnlyOnVpsAsync\s*\(/.test(serverJs) &&
+    !/\bisSavedSchemeA\b/.test(serverJs) &&
+    !/\bsyncRemoteClaudeMdGuideAsync\b/.test(serverJs) &&
+    !/\bensureSchemeAOnWorkbenchAsync\b/.test(serverJs) &&
+    !/\bscheduleSchemeAClaudeMdSync\b/.test(serverJs) &&
+    !/\bschemeAEnsure\b/.test(serverJs)
+);
 const claudeUsageJs = fs.readFileSync(path.join(root, 'server/claude-usage.js'), 'utf8');
 check(
   'claudeUsageModuleCache',

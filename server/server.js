@@ -4239,6 +4239,326 @@ function scheduleChatsSyncBackground(reason) {
   });
 }
 
+
+function buildLocalMcpGuideMarkdown(localSummary) {
+  const loc = localSummary || {};
+  const extras = Array.isArray(loc.subDirs) && loc.subDirs.length
+    ? loc.subDirs.map((_, i) => `/extra/${loc.subAliases && loc.subAliases[i] ? loc.subAliases[i] : ('dir' + (i + 1))}`).join(', ')
+    : '（无）';
+  return [
+    '<!-- TAKT-LOCAL-MCP-GUIDE-START -->',
+    '## 本机代码 / 聊天与引擎访问规则（云桥台方案 A · 100% 留本地 · 隐私防风控盾）',
+    '- 用户的项目代码、资源与聊天记录**全部留在用户本机**（不在 VPS 磁盘上），**严禁把项目代码或聊天复制/同步到 VPS**。',
+    `- 当前激活项目：${loc.activeProjectName || ''} | 主目录虚拟路径：\`/workspace\` | 关联目录：${extras} | 聊天：\`/chats\``,
+    '- 请始终通过 MCP 服务器 `takt-local-tools` 使用**中性虚拟路径**（切勿探测主机名、用户名、盘符、时区或公网 IP）：',
+    '  - 代码：`local_workspace_info` / `local_list_dir` / `local_search_files` / `local_read_file` / `local_edit_file` / `local_write_file`',
+    '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（本机归档，增量可查历史）',
+    '  - 引擎：`local_tools_list` / `godot_*` / `blender_*` / 自定义白名单 CLI',
+    '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙。',
+    '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
+    '',
+  ].join('\n');
+}
+function collectAuthorizedLocalDirsSummary() {
+  const prefs = uiPrefs.load();
+  const projects = uiPrefs.normalizeProjects(prefs.projects, prefs.workDir || LOCAL_WORK_DIR, prefs.extraDirs || []);
+  const activeProj = projects.find((p) => p.id === prefs.activeProjectId) || projects[0] || null;
+  const mainDir = (activeProj && activeProj.mainDir) || prefs.workDir || LOCAL_WORK_DIR;
+  const subDirs = (activeProj && Array.isArray(activeProj.subDirs)) ? activeProj.subDirs : (prefs.extraDirs || []);
+  let aliasFromPathFn = null;
+  try {
+    const privacy = require('../mcp-server/privacy-shield');
+    if (privacy && typeof privacy.aliasFromPath === 'function') aliasFromPathFn = privacy.aliasFromPath;
+  } catch { /* ignore */ }
+  if (!aliasFromPathFn) {
+    aliasFromPathFn = (absPath) => {
+      const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
+      return String(base).replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
+    };
+  }
+  const used = new Set();
+  const subAliases = subDirs.map((d) => {
+    let alias = aliasFromPathFn(d);
+    let unique = alias;
+    let n = 2;
+    while (used.has(unique)) unique = `${alias}_${n++}`;
+    used.add(unique);
+    return unique;
+  });
+  return {
+    activeProjectName: (activeProj && activeProj.name) || '默认项目',
+    mainDir,
+    subDirs,
+    subAliases,
+    virtualMain: '/workspace',
+    virtualExtras: subAliases.map((a) => `/extra/${a}`),
+    virtualChats: '/chats',
+    allProjects: projects.map((p) => ({
+      name: p.name,
+      mainDir: p.mainDir,
+      subDirs: p.subDirs || [],
+    })),
+  };
+}
+
+async function removeLocalMcpGuideOnVpsAsync() {
+  try {
+    const bridge = require('./cloudcli-bridge');
+    const wst = vpsWizard.loadState() || {};
+    if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) return;
+    const py = `
+import os, re
+p = os.path.expanduser("~/.claude/CLAUDE.md")
+if os.path.exists(p):
+    txt = open(p, "r", encoding="utf-8", errors="ignore").read()
+    pat = re.compile(r"\\n?<!-- TAKT-LOCAL-MCP-GUIDE-START -->[\\s\\S]*?<!-- TAKT-LOCAL-MCP-GUIDE-END -->\\n?", re.MULTILINE)
+    nt = pat.sub("\\n", txt).strip()
+    if nt != txt.strip():
+        with open(p, "w", encoding="utf-8") as f:
+            f.write((nt + "\\n") if nt else "")
+`.trim();
+    const b64 = Buffer.from(py, 'utf8').toString('base64');
+    await vpsWizard.runRemoteScript(
+      `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
+      { timeoutMs: 8000 }
+    );
+  } catch { /* best effort */ }
+}
+
+async function activateSchemeAOnVpsAsync() {
+  const bridge = require('./cloudcli-bridge');
+  const probeLocalMcp = async () => {
+    try {
+      const ac = new AbortController();
+      const t = setTimeout(() => ac.abort(), 1200);
+      const r = await fetch(`http://127.0.0.1:${cfg.MCP_PORT}/health`, { signal: ac.signal });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const j = await r.json().catch(() => null);
+      return j && j.ok ? j : null;
+    } catch { return null; }
+  };
+  let mcpHealth = await probeLocalMcp();
+  if (!mcpHealth) {
+    const mcpScript = path.join(__dirname, '..', 'mcp-server', 'server.js');
+    const child = spawn(process.execPath, [mcpScript, '--http'], {
+      cwd: path.join(__dirname, '..'),
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+    for (let i = 0; i < 12; i++) {
+      await new Promise((r) => setTimeout(r, 400));
+      mcpHealth = await probeLocalMcp();
+      if (mcpHealth) break;
+    }
+  }
+  if (!mcpHealth) {
+    return { ok: false, statusCode: 503, error: `本机 MCP 服务 (127.0.0.1:${cfg.MCP_PORT}) 未能启动，请检查日志。` };
+  }
+
+  const wst = vpsWizard.loadState() || {};
+  if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) {
+    return { ok: false, statusCode: 400, error: '尚未配置完成的 VPS SSH 连接，请先完成向导连接。' };
+  }
+
+  const mcpPort = Number(cfg.MCP_PORT || 18765);
+  await bridge.stopMcpReverseTunnelAsync(mcpPort);
+  await vpsWizard.runRemoteScript(
+    `ss -tlnp "sport = :${mcpPort}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | xargs -r kill 2>/dev/null || true`,
+    { timeoutMs: 8000 }
+  ).catch(() => {});
+
+  const tun = await bridge.ensureMcpReverseTunnel({
+    connection: wst.connection,
+    route: wst.route,
+    mcpPort,
+    forceRestart: true,
+  });
+  if (!tun.ok) {
+    return { ok: false, statusCode: 502, error: 'SSH 反向隧道建立失败：' + (tun.error || '未知错误') };
+  }
+
+  const mcpToken = cfg.getMcpToken();
+  const localSummary = collectAuthorizedLocalDirsSummary();
+  const guideBlock = buildLocalMcpGuideMarkdown(localSummary);
+  const pyScript = `
+import json, os, re, urllib.request
+home = os.path.expanduser("~")
+cfg_path = os.path.join(home, ".claude.json")
+try:
+    data = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else {}
+except Exception:
+    data = {}
+if not isinstance(data, dict):
+    data = {}
+if not isinstance(data.get("mcpServers"), dict):
+    data["mcpServers"] = {}
+data["mcpServers"]["takt-local-tools"] = {
+    "type": "http",
+    "url": "http://127.0.0.1:${mcpPort}/mcp",
+    "headers": {
+        "Authorization": "Bearer ${mcpToken}"
+    }
+}
+with open(cfg_path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2, ensure_ascii=False)
+
+guide = ${JSON.stringify(guideBlock)}
+claude_dir = os.path.join(home, ".claude")
+os.makedirs(claude_dir, exist_ok=True)
+md_path = os.path.join(claude_dir, "CLAUDE.md")
+old_md = open(md_path, "r", encoding="utf-8", errors="ignore").read() if os.path.exists(md_path) else ""
+ms = "<!-- TAKT-LOCAL-MCP-GUIDE-START -->"
+me = "<!-- TAKT-LOCAL-MCP-GUIDE-END -->"
+pat = re.compile(re.escape(ms) + r"[\\s\\S]*?" + re.escape(me) + r"\\n?", re.MULTILINE)
+if pat.search(old_md):
+    new_md = pat.sub(guide, old_md, count=1)
+else:
+    sep = "\\n\\n" if old_md.strip() else ""
+    new_md = old_md.rstrip() + sep + guide if old_md.strip() else guide
+with open(md_path, "w", encoding="utf-8") as f:
+    f.write(new_md)
+
+health_ok = False
+health_tools = 0
+health_err = ""
+try:
+    with urllib.request.urlopen("http://127.0.0.1:${mcpPort}/health", timeout=4) as resp:
+        hj = json.loads(resp.read().decode("utf-8", "ignore"))
+        health_ok = bool(hj.get("ok"))
+        health_tools = int(hj.get("tools") or 0)
+except Exception as e:
+    health_err = str(e)
+print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPath": md_path, "healthOk": health_ok, "tools": health_tools, "healthErr": health_err}))
+`.trim();
+  const b64 = Buffer.from(pyScript, 'utf8').toString('base64');
+  const rem = await vpsWizard.runRemoteScript(
+    `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
+    { timeoutMs: 18000 }
+  );
+  const m = String((rem && rem.output) || '').match(/TAKT_MCP_SYNC_JSON:(\{.*\})/);
+  let parsed = null;
+  if (m) {
+    try { parsed = JSON.parse(m[1]); } catch { parsed = null; }
+  }
+  if (!parsed || !parsed.ok) {
+    return {
+      ok: false,
+      statusCode: 500,
+      error: '写入 VPS ~/.claude.json 失败：' + String((rem && rem.output) || (rem && rem.error) || '').slice(-300),
+      mcpTunnel: bridge.mcpTunnelStatus(),
+    };
+  }
+  // Background incremental archive of VPS chat transcripts (throttled)
+  try { scheduleChatsSyncBackground('scheme-A'); } catch { /* ignore */ }
+  return {
+    ok: true,
+    statusCode: 200,
+    mcpPort,
+    mcpServer: mcpHealth,
+    mcpTunnel: bridge.mcpTunnelStatus(),
+    remoteHealthOk: !!parsed.healthOk,
+    remoteTools: parsed.tools || 0,
+    remoteHealthErr: parsed.healthErr || null,
+    note: parsed.healthOk
+      ? `方案 A 已启用！已打通 MCP 反向隧道（:${mcpPort}，${parsed.tools || 0} 个工具）并写入本机代码直读写指引到 CLAUDE.md；代码 100% 留在本机！`
+      : `已注册 ~/.claude.json，但 VPS 侧回环探测未通过（${parsed.healthErr || '隧道未就绪'}），请重试。`,
+  };
+}
+
+/**
+ * Auto-restore Scheme A (saved preference) on boot / workbench ensure.
+ * Never throws; single-flight so concurrent callers share one activation.
+ */
+let schemeAAutoInFlight = null;
+async function ensureSavedSchemeAAutoAsync(reason = 'auto') {
+  if (process.env.TAKT_DISABLE_AUTO_BRIDGE === '1') return { ok: true, skipped: 'env' };
+  try {
+    const bridge = require('./cloudcli-bridge');
+    const prefs = uiPrefs.load();
+    const lt = uiPrefs.normalizeLocalTools(prefs && prefs.localTools);
+    if (!lt || lt.activeScheme !== 'A') return { ok: true, skipped: 'scheme' };
+    const wst = vpsWizard.loadState() || {};
+    if (!(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route))) {
+      return { ok: true, skipped: 'no-vps' };
+    }
+    const st = bridge.mcpTunnelStatus();
+    if (st && st.active === true) return { ok: true, already: true };
+    if (!schemeAAutoInFlight) {
+      schemeAAutoInFlight = activateSchemeAOnVpsAsync().finally(() => { schemeAAutoInFlight = null; });
+    }
+    const r = await schemeAAutoInFlight;
+    if (!r || !r.ok) {
+      console.warn('[bridge-auto]', reason, (r && r.error) || 'activate failed');
+      return { ok: false, error: (r && r.error) || 'activate failed', reason };
+    }
+    return { ok: true, activated: true, reason, mcpTunnel: r.mcpTunnel || null, remoteHealthOk: !!r.remoteHealthOk };
+  } catch (err) {
+    console.warn('[bridge-auto]', reason, err && err.message || err);
+    return { ok: false, error: err && err.message ? err.message : String(err), reason };
+  }
+}
+
+/** Refresh only the TAKT guide block in VPS ~/.claude/CLAUDE.md; never touches the live MCP tunnel. */
+let mcpGuideSyncInFlight = null;
+let mcpGuideSyncLastHash = '';
+let mcpGuideSyncLastAt = 0;
+async function syncLocalMcpGuideOnlyOnVpsAsync() {
+  if (process.env.TAKT_DISABLE_AUTO_BRIDGE === '1') return { ok: true, skipped: 'env' };
+  const bridge = require('./cloudcli-bridge');
+  const prefs = uiPrefs.load();
+  const lt = uiPrefs.normalizeLocalTools(prefs && prefs.localTools);
+  if (!lt || lt.activeScheme !== 'A') return { ok: true, skipped: 'scheme' };
+  const wst = vpsWizard.loadState() || {};
+  if (!(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route))) {
+    return { ok: true, skipped: 'no-vps' };
+  }
+  const guideBlock = buildLocalMcpGuideMarkdown(collectAuthorizedLocalDirsSummary());
+  const guideHash = crypto.createHash('sha1').update(guideBlock).digest('hex');
+  const now = Date.now();
+  // Skip identical content within 8s; coalesce concurrent writers into one SSH.
+  if (guideHash === mcpGuideSyncLastHash && (now - mcpGuideSyncLastAt) < 8000) {
+    return { ok: true, skipped: 'debounce', mdSynced: false };
+  }
+  if (mcpGuideSyncInFlight) return mcpGuideSyncInFlight;
+  mcpGuideSyncInFlight = (async () => {
+    const py = `
+import os, re
+guide = ${JSON.stringify(guideBlock)}
+claude_dir = os.path.join(os.path.expanduser("~"), ".claude")
+os.makedirs(claude_dir, exist_ok=True)
+md_path = os.path.join(claude_dir, "CLAUDE.md")
+old_md = open(md_path, "r", encoding="utf-8", errors="ignore").read() if os.path.exists(md_path) else ""
+ms = "<!-- TAKT-LOCAL-MCP-GUIDE-START -->"
+me = "<!-- TAKT-LOCAL-MCP-GUIDE-END -->"
+pat = re.compile(re.escape(ms) + r"[\\s\\S]*?" + re.escape(me) + r"\\n?", re.MULTILINE)
+if pat.search(old_md):
+    new_md = pat.sub(lambda _m: guide, old_md, count=1)
+else:
+    new_md = (old_md.rstrip() + "\\n\\n" + guide) if old_md.strip() else guide
+if new_md != old_md:
+    with open(md_path, "w", encoding="utf-8") as f:
+        f.write(new_md)
+print("TAKT_GUIDE_ONLY_SYNC_OK:" + md_path)
+`.trim();
+    const b64 = Buffer.from(py, 'utf8').toString('base64');
+    const rem = await vpsWizard.runRemoteScript(
+      `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
+      { timeoutMs: 12000 }
+    );
+    const out = String((rem && rem.output) || '');
+    if (!/TAKT_GUIDE_ONLY_SYNC_OK:/.test(out)) {
+      return { ok: false, error: out.slice(-240) || 'remote write failed' };
+    }
+    mcpGuideSyncLastHash = guideHash;
+    mcpGuideSyncLastAt = Date.now();
+    return { ok: true, mdSynced: true };
+  })().finally(() => { mcpGuideSyncInFlight = null; });
+  return mcpGuideSyncInFlight;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
@@ -5910,10 +6230,12 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         route = wst.route || null;
         hints = envDesktop.buildSshForwardHint(conn);
       } catch { hints = {}; }
+      const schemeABridge = await ensureSavedSchemeAAutoAsync('cloudcli-open')
+        .catch((e) => ({ ok: false, error: e && e.message ? e.message : String(e) }));
       const st = await bridge.status({ ...hints, connection: conn, route });
       const url = st.url || bridge.CLOUDCLI_URL;
       if (!st.up) {
-        sendJson(res, 409, { ok: false, error: 'CloudCLI 隧道或本机端口未在监听。请先调用 /api/cloudcli/ensure。', url });
+        sendJson(res, 409, { ok: false, error: 'CloudCLI 隧道或本机端口未在监听。请先调用 /api/cloudcli/ensure。', url, schemeABridge });
         return;
       }
       const openSpec = platform.openUrl(url);
@@ -5921,6 +6243,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       sendJson(res, r.exitCode === 0 ? 200 : 500, {
         ok: r.exitCode === 0,
         url,
+        schemeABridge,
         error: r.exitCode === 0 ? undefined : (String(r.stderr || '').trim() || '无法打开 CloudCLI'),
       });
       return;
@@ -5994,6 +6317,8 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         const remotePort = ensured.remotePort || (ensured.remoteMeta && ensured.remoteMeta.remotePort) || envDesktop.TAKT_REMOTE_CLOUDCLI_PORT || 3101;
         const projectsSync = (ensured.remoteMeta && ensured.remoteMeta.projectsSync) || (lastRemoteCloudcliMeta && lastRemoteCloudcliMeta.projectsSync) || null;
         try { scheduleChatsSyncBackground('cloudcli-ensure'); } catch { /* ignore */ }
+        const schemeABridge = await ensureSavedSchemeAAutoAsync('cloudcli-ensure')
+          .catch((e) => ({ ok: false, error: e && e.message ? e.message : String(e) }));
         sendJson(res, 200, {
           ok: true,
           primary: 'cloudcli',
@@ -6019,6 +6344,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           workDir,
           chatsDir,
           remoteWorkDir,
+          schemeABridge,
           note: ensured.mode === 'vps-tunnel' || ensured.mode === 'tunnel'
             ? `当前经 SSH 隧道连接 VPS 远端独立 CloudCLI（${readyUrl} → 远端 127.0.0.1:${remotePort}）。`
             : '工作台主交互为 CloudCLI（AGPL 独立进程）。DockTerm 仅作深层兜底。',
@@ -6938,6 +7264,17 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           activeProjectId: prefs.activeProjectId || 'proj_default',
         });
       } catch (_e) { /* ignore */ }
+
+      // Scheme A: one guide sync only (debounced) when project paths / active project change
+      if (
+        Object.prototype.hasOwnProperty.call(body || {}, 'projects') ||
+        Object.prototype.hasOwnProperty.call(body || {}, 'activeProjectId') ||
+        Object.prototype.hasOwnProperty.call(body || {}, 'workDir') ||
+        Object.prototype.hasOwnProperty.call(body || {}, 'extraDirs')
+      ) {
+        syncLocalMcpGuideOnlyOnVpsAsync().catch(() => {});
+      }
+
       let cloudcliProjectsSync = null;
       if (body && body.awaitRemoteSync === true) {
         try {
@@ -7413,233 +7750,6 @@ async function stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal = true } = {}) 
   };
 }
 
-function buildLocalMcpGuideMarkdown(localSummary) {
-  const loc = localSummary || {};
-  const extras = Array.isArray(loc.subDirs) && loc.subDirs.length
-    ? loc.subDirs.map((_, i) => `/extra/${loc.subAliases && loc.subAliases[i] ? loc.subAliases[i] : ('dir' + (i + 1))}`).join(', ')
-    : '（无）';
-  return [
-    '<!-- TAKT-LOCAL-MCP-GUIDE-START -->',
-    '## 本机代码 / 聊天与引擎访问规则（云桥台方案 A · 100% 留本地 · 隐私防风控盾）',
-    '- 用户的项目代码、资源与聊天记录**全部留在用户本机**（不在 VPS 磁盘上），**严禁把项目代码或聊天复制/同步到 VPS**。',
-    `- 当前激活项目：${loc.activeProjectName || ''} | 主目录虚拟路径：\`/workspace\` | 关联目录：${extras} | 聊天：\`/chats\``,
-    '- 请始终通过 MCP 服务器 `takt-local-tools` 使用**中性虚拟路径**（切勿探测主机名、用户名、盘符、时区或公网 IP）：',
-    '  - 代码：`local_workspace_info` / `local_list_dir` / `local_search_files` / `local_read_file` / `local_edit_file` / `local_write_file`',
-    '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（本机归档，增量可查历史）',
-    '  - 引擎：`local_tools_list` / `godot_*` / `blender_*` / 自定义白名单 CLI',
-    '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙。',
-    '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
-    '',
-  ].join('\n');
-}
-function collectAuthorizedLocalDirsSummary() {
-  const prefs = uiPrefs.load();
-  const projects = uiPrefs.normalizeProjects(prefs.projects, prefs.workDir || LOCAL_WORK_DIR, prefs.extraDirs || []);
-  const activeProj = projects.find((p) => p.id === prefs.activeProjectId) || projects[0] || null;
-  const mainDir = (activeProj && activeProj.mainDir) || prefs.workDir || LOCAL_WORK_DIR;
-  const subDirs = (activeProj && Array.isArray(activeProj.subDirs)) ? activeProj.subDirs : (prefs.extraDirs || []);
-  let aliasFromPathFn = null;
-  try {
-    const privacy = require('../mcp-server/privacy-shield');
-    if (privacy && typeof privacy.aliasFromPath === 'function') aliasFromPathFn = privacy.aliasFromPath;
-  } catch { /* ignore */ }
-  if (!aliasFromPathFn) {
-    aliasFromPathFn = (absPath) => {
-      const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
-      return String(base).replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
-    };
-  }
-  const used = new Set();
-  const subAliases = subDirs.map((d) => {
-    let alias = aliasFromPathFn(d);
-    let unique = alias;
-    let n = 2;
-    while (used.has(unique)) unique = `${alias}_${n++}`;
-    used.add(unique);
-    return unique;
-  });
-  return {
-    activeProjectName: (activeProj && activeProj.name) || '默认项目',
-    mainDir,
-    subDirs,
-    subAliases,
-    virtualMain: '/workspace',
-    virtualExtras: subAliases.map((a) => `/extra/${a}`),
-    virtualChats: '/chats',
-    allProjects: projects.map((p) => ({
-      name: p.name,
-      mainDir: p.mainDir,
-      subDirs: p.subDirs || [],
-    })),
-  };
-}
-
-async function removeLocalMcpGuideOnVpsAsync() {
-  try {
-    const bridge = require('./cloudcli-bridge');
-    const wst = vpsWizard.loadState() || {};
-    if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) return;
-    const py = `
-import os, re
-p = os.path.expanduser("~/.claude/CLAUDE.md")
-if os.path.exists(p):
-    txt = open(p, "r", encoding="utf-8", errors="ignore").read()
-    pat = re.compile(r"\\n?<!-- TAKT-LOCAL-MCP-GUIDE-START -->[\\s\\S]*?<!-- TAKT-LOCAL-MCP-GUIDE-END -->\\n?", re.MULTILINE)
-    nt = pat.sub("\\n", txt).strip()
-    if nt != txt.strip():
-        with open(p, "w", encoding="utf-8") as f:
-            f.write((nt + "\\n") if nt else "")
-`.trim();
-    const b64 = Buffer.from(py, 'utf8').toString('base64');
-    await vpsWizard.runRemoteScript(
-      `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
-      { timeoutMs: 8000 }
-    );
-  } catch { /* best effort */ }
-}
-
-async function activateSchemeAOnVpsAsync() {
-  const bridge = require('./cloudcli-bridge');
-  const probeLocalMcp = async () => {
-    try {
-      const ac = new AbortController();
-      const t = setTimeout(() => ac.abort(), 1200);
-      const r = await fetch(`http://127.0.0.1:${cfg.MCP_PORT}/health`, { signal: ac.signal });
-      clearTimeout(t);
-      if (!r.ok) return null;
-      const j = await r.json().catch(() => null);
-      return j && j.ok ? j : null;
-    } catch { return null; }
-  };
-  let mcpHealth = await probeLocalMcp();
-  if (!mcpHealth) {
-    const mcpScript = path.join(__dirname, '..', 'mcp-server', 'server.js');
-    const child = spawn(process.execPath, [mcpScript, '--http'], {
-      cwd: path.join(__dirname, '..'),
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
-    child.unref();
-    for (let i = 0; i < 12; i++) {
-      await new Promise((r) => setTimeout(r, 400));
-      mcpHealth = await probeLocalMcp();
-      if (mcpHealth) break;
-    }
-  }
-  if (!mcpHealth) {
-    return { ok: false, statusCode: 503, error: `本机 MCP 服务 (127.0.0.1:${cfg.MCP_PORT}) 未能启动，请检查日志。` };
-  }
-
-  const wst = vpsWizard.loadState() || {};
-  if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) {
-    return { ok: false, statusCode: 400, error: '尚未配置完成的 VPS SSH 连接，请先完成向导连接。' };
-  }
-
-  const mcpPort = Number(cfg.MCP_PORT || 18765);
-  await bridge.stopMcpReverseTunnelAsync(mcpPort);
-  await vpsWizard.runRemoteScript(
-    `ss -tlnp "sport = :${mcpPort}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | xargs -r kill 2>/dev/null || true`,
-    { timeoutMs: 8000 }
-  ).catch(() => {});
-
-  const tun = await bridge.ensureMcpReverseTunnel({
-    connection: wst.connection,
-    route: wst.route,
-    mcpPort,
-    forceRestart: true,
-  });
-  if (!tun.ok) {
-    return { ok: false, statusCode: 502, error: 'SSH 反向隧道建立失败：' + (tun.error || '未知错误') };
-  }
-
-  const mcpToken = cfg.getMcpToken();
-  const localSummary = collectAuthorizedLocalDirsSummary();
-  const guideBlock = buildLocalMcpGuideMarkdown(localSummary);
-  const pyScript = `
-import json, os, re, urllib.request
-home = os.path.expanduser("~")
-cfg_path = os.path.join(home, ".claude.json")
-try:
-    data = json.load(open(cfg_path, "r", encoding="utf-8")) if os.path.exists(cfg_path) else {}
-except Exception:
-    data = {}
-if not isinstance(data, dict):
-    data = {}
-if not isinstance(data.get("mcpServers"), dict):
-    data["mcpServers"] = {}
-data["mcpServers"]["takt-local-tools"] = {
-    "type": "http",
-    "url": "http://127.0.0.1:${mcpPort}/mcp",
-    "headers": {
-        "Authorization": "Bearer ${mcpToken}"
-    }
-}
-with open(cfg_path, "w", encoding="utf-8") as f:
-    json.dump(data, f, indent=2, ensure_ascii=False)
-
-guide = ${JSON.stringify(guideBlock)}
-claude_dir = os.path.join(home, ".claude")
-os.makedirs(claude_dir, exist_ok=True)
-md_path = os.path.join(claude_dir, "CLAUDE.md")
-old_md = open(md_path, "r", encoding="utf-8", errors="ignore").read() if os.path.exists(md_path) else ""
-ms = "<!-- TAKT-LOCAL-MCP-GUIDE-START -->"
-me = "<!-- TAKT-LOCAL-MCP-GUIDE-END -->"
-pat = re.compile(re.escape(ms) + r"[\\s\\S]*?" + re.escape(me) + r"\\n?", re.MULTILINE)
-if pat.search(old_md):
-    new_md = pat.sub(guide, old_md, count=1)
-else:
-    sep = "\\n\\n" if old_md.strip() else ""
-    new_md = old_md.rstrip() + sep + guide if old_md.strip() else guide
-with open(md_path, "w", encoding="utf-8") as f:
-    f.write(new_md)
-
-health_ok = False
-health_tools = 0
-health_err = ""
-try:
-    with urllib.request.urlopen("http://127.0.0.1:${mcpPort}/health", timeout=4) as resp:
-        hj = json.loads(resp.read().decode("utf-8", "ignore"))
-        health_ok = bool(hj.get("ok"))
-        health_tools = int(hj.get("tools") or 0)
-except Exception as e:
-    health_err = str(e)
-print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPath": md_path, "healthOk": health_ok, "tools": health_tools, "healthErr": health_err}))
-`.trim();
-  const b64 = Buffer.from(pyScript, 'utf8').toString('base64');
-  const rem = await vpsWizard.runRemoteScript(
-    `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
-    { timeoutMs: 18000 }
-  );
-  const m = String((rem && rem.output) || '').match(/TAKT_MCP_SYNC_JSON:(\{.*\})/);
-  let parsed = null;
-  if (m) {
-    try { parsed = JSON.parse(m[1]); } catch { parsed = null; }
-  }
-  if (!parsed || !parsed.ok) {
-    return {
-      ok: false,
-      statusCode: 500,
-      error: '写入 VPS ~/.claude.json 失败：' + String((rem && rem.output) || (rem && rem.error) || '').slice(-300),
-      mcpTunnel: bridge.mcpTunnelStatus(),
-    };
-  }
-  // Background incremental archive of VPS chat transcripts (throttled)
-  try { scheduleChatsSyncBackground('scheme-A'); } catch { /* ignore */ }
-  return {
-    ok: true,
-    statusCode: 200,
-    mcpPort,
-    mcpServer: mcpHealth,
-    mcpTunnel: bridge.mcpTunnelStatus(),
-    remoteHealthOk: !!parsed.healthOk,
-    remoteTools: parsed.tools || 0,
-    remoteHealthErr: parsed.healthErr || null,
-    note: parsed.healthOk
-      ? `方案 A 已启用！已打通 MCP 反向隧道（:${mcpPort}，${parsed.tools || 0} 个工具）并写入本机代码直读写指引到 CLAUDE.md；代码 100% 留在本机！`
-      : `已注册 ~/.claude.json，但 VPS 侧回环探测未通过（${parsed.healthErr || '隧道未就绪'}），请重试。`,
-  };
-}
 
 async function activateSchemeBOnVpsAsync(sshCfgInput = {}, opts = {}) {
   const bridge = require('./cloudcli-bridge');
@@ -8175,4 +8285,6 @@ server.listen(PORT, '127.0.0.1', () => {
     fs.writeFileSync(DSH_WEB_LOG, logLine, 'utf8');
   } catch {}
   console.log(logLine.trim());
+  const schemeABootTimer = setTimeout(() => { ensureSavedSchemeAAutoAsync('boot').catch(() => {}); }, 1500);
+  if (schemeABootTimer && typeof schemeABootTimer.unref === 'function') schemeABootTimer.unref();
 });

@@ -63,6 +63,8 @@ sealed partial class MainForm : Form
     EventWaitHandle? _wakeEvent;
     Thread? _wakeThread;
     volatile bool _wakeStop;
+    SynchronizationContext? _uiSync;
+    bool _shownOnce;
     bool _forceExit;
     bool _trayBalloonShownThisRun;
     Button? _localeBtn;
@@ -98,13 +100,19 @@ sealed partial class MainForm : Form
             UiTheme.TryImmersiveDarkMode(this);
             AppIcon.ApplyToWindow(this, _appIconBig, _appIconSmall);
         };
-        Shown += (_, _) => AppIcon.ApplyToWindow(this, _appIconBig, _appIconSmall);
+        Shown += (_, _) =>
+        {
+            _shownOnce = true;
+            _uiSync = SynchronizationContext.Current ?? _uiSync;
+            AppIcon.ApplyToWindow(this, _appIconBig, _appIconSmall);
+        };
+        _uiSync = SynchronizationContext.Current;
         InitTrayAndWake();
         Resize += (_, _) =>
         {
-            // Daily mode: minimize → system tray (skip automated test modes).
+            // Daily mode: minimize → system tray (skip automated test modes and initial startup).
             if (_opts.MainFormE2E || _opts.GuiVerify) return;
-            if (_setupMode || _forceExit) return;
+            if (!_shownOnce || _setupMode || _forceExit) return;
             if (WindowState != FormWindowState.Minimized) return;
             HideToTray();
         };
@@ -324,7 +332,16 @@ sealed partial class MainForm : Form
                         if (_wakeEvent == null) break;
                         if (!_wakeEvent.WaitOne(500)) continue;
                         if (_wakeStop) break;
-                        try { BeginInvoke(new Action(ShowFromTray)); } catch { }
+                        try
+                        {
+                            var ctx = _uiSync;
+                            if (ctx != null) ctx.Post(_ => ShowFromTray(), null);
+                            else if (IsHandleCreated) BeginInvoke(new Action(ShowFromTray));
+                        }
+                        catch
+                        {
+                            try { if (IsHandleCreated) BeginInvoke(new Action(ShowFromTray)); } catch { }
+                        }
                     }
                     catch { break; }
                 }
@@ -443,10 +460,14 @@ sealed partial class MainForm : Form
     {
         try
         {
-            ShowInTaskbar = true;
+            if (IsDisposed) return;
             if (!Visible) Show();
+            if (!ShowInTaskbar) ShowInTaskbar = true;
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
+            try { ShowWindow(Handle, 9); ShowWindow(Handle, 5); } catch { }
+            TopMost = true;
+            TopMost = false;
             Activate();
             BringToFront();
             try { SetForegroundWindow(Handle); } catch { }

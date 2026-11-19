@@ -106,8 +106,8 @@ static class Program
         {
             using var wake = EventWaitHandle.OpenExisting(WakeEventName);
             wake.Set();
-            // Give the primary instance a moment to ShowFromTray before we also EnumWindows.
-            Thread.Sleep(120);
+            // Give the primary instance enough time to run ShowFromTray before EnumWindows.
+            Thread.Sleep(250);
             return true;
         }
         catch
@@ -155,7 +155,7 @@ static class Program
             // Skip owned/tool windows; keep the first top-level form for this process.
             if (GetWindow(hWnd, 4) != IntPtr.Zero) return true; // GW_OWNER
             var len = GetWindowTextLength(hWnd);
-            if (len <= 0) return true;
+            if (len <= 0 && !IsWindowVisible(hWnd)) return true;
             found = hWnd;
             return false;
         }, IntPtr.Zero);
@@ -189,6 +189,9 @@ static class Program
 
     [DllImport("user32.dll")]
     static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(IntPtr hWnd);
 
     [DllImport("user32.dll")]
     static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);

@@ -62,7 +62,9 @@ static class Program
 
         try
         {
+            LogSingleInstance("primary: starting MainForm pid=" + Environment.ProcessId);
             Application.Run(new MainForm(paths, opts));
+            LogSingleInstance("primary: Application.Run returned pid=" + Environment.ProcessId);
             if (opts.MainFormE2E)
                 return MainForm.LastE2EExitCode;
             return 0;
@@ -162,7 +164,7 @@ static class Program
         return found;
     }
 
-    static void LogSingleInstance(string detail)
+    internal static void LogSingleInstance(string detail)
     {
         try
         {

@@ -67,6 +67,7 @@ sealed partial class MainForm : Form
     System.Windows.Forms.Timer? _wakePollTimer;
     SynchronizationContext? _uiSync;
     bool _shownOnce;
+    bool _restoringFromTray;
     bool _forceExit;
     bool _trayBalloonShownThisRun;
     Button? _localeBtn;
@@ -107,17 +108,15 @@ sealed partial class MainForm : Form
             _shownOnce = true;
             _uiSync = SynchronizationContext.Current ?? _uiSync;
             AppIcon.ApplyToWindow(this, _appIconBig, _appIconSmall);
+            Program.LogSingleInstance($"mainform: Shown hwnd=0x{Handle.ToInt64():X} vis={Visible} state={WindowState} bounds={Bounds}");
+        };
+        VisibleChanged += (_, _) =>
+        {
+            Program.LogSingleInstance($"mainform: VisibleChanged vis={Visible} state={WindowState} bounds={Bounds}");
         };
         _uiSync = SynchronizationContext.Current;
         InitTrayAndWake();
-        Resize += (_, _) =>
-        {
-            // Daily mode: minimize → system tray (skip automated test modes and initial startup).
-            if (_opts.MainFormE2E || _opts.GuiVerify) return;
-            if (!_shownOnce || _setupMode || _forceExit) return;
-            if (WindowState != FormWindowState.Minimized) return;
-            HideToTray();
-        };
+        // Minimize stays on the Windows taskbar (never silently vanishes into tray where users lose the window).
         _status.Name = "taktStatusBar";
         _status.AutoSize = false;
         _status.Dock = DockStyle.Fill;
@@ -443,7 +442,7 @@ sealed partial class MainForm : Form
 
     void HideToTray()
     {
-        if (_opts.MainFormE2E || _opts.GuiVerify) return;
+        if (_opts.MainFormE2E || _opts.GuiVerify || _restoringFromTray) return;
         try
         {
             // Never toggle ShowInTaskbar on a WebView2 host Form: toggling ShowInTaskbar calls
@@ -477,20 +476,40 @@ sealed partial class MainForm : Form
 
     void ShowFromTray()
     {
+        if (_restoringFromTray) return;
+        _restoringFromTray = true;
         try
         {
             if (IsDisposed) return;
+            Program.LogSingleInstance($"mainform: ShowFromTray start vis={Visible} state={WindowState} bounds={Bounds}");
+            if (WindowState == FormWindowState.Minimized)
+                WindowState = FormWindowState.Normal;
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
+            // Guard against Windows saving (-32000, -32000) coordinates when previously minimized.
+            if (Left < -10000 || Top < -10000 || Width < 400 || Height < 300)
+            {
+                var wa = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
+                Width = Math.Max(Width, 1080);
+                Height = Math.Max(Height, 720);
+                Location = new Point(
+                    wa.Left + Math.Max(0, (wa.Width - Width) / 2),
+                    wa.Top + Math.Max(0, (wa.Height - Height) / 2));
+            }
             try { ShowWindow(Handle, 9); ShowWindow(Handle, 5); } catch { }
             TopMost = true;
             TopMost = false;
             Activate();
             BringToFront();
             try { SetForegroundWindow(Handle); } catch { }
+            Program.LogSingleInstance($"mainform: ShowFromTray done hwnd=0x{Handle.ToInt64():X} vis={Visible} state={WindowState} bounds={Bounds}");
         }
         catch { }
+        finally
+        {
+            _restoringFromTray = false;
+        }
     }
     bool WizardBusyBlocks(string action)
     {

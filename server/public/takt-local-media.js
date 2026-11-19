@@ -315,14 +315,93 @@
     video.style.minWidth = Math.min(lim.minW, w) + 'px';
   }
 
-  function attachCard(host, pathStr, meta) {
-    ensureStyles();
-    var dedupeKey = meta.virtualPath || pathStr;
-    var existing = host.querySelectorAll('.takt-media-card');
-    for (var ci = 0; ci < existing.length; ci++) {
-      if (existing[ci].getAttribute('data-takt-media-path') === dedupeKey) return;
+  function findMessageScope(node) {
+    var el = node && node.nodeType === 3 ? node.parentElement : node;
+    var start = el;
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el.classList && el.classList.contains('takt-media-strip')) {
+        el = el.parentElement;
+        continue;
+      }
+      var cls = typeof el.className === 'string' ? el.className : '';
+      if (/message|bubble|prose|markdown|assistant|user-content/i.test(cls) ||
+          (el.getAttribute && /message/i.test(el.getAttribute('data-testid') || ''))) {
+        return el;
+      }
+      el = el.parentElement;
     }
+    var block = start && start.closest ? start.closest('article, section, main, div') : null;
+    return block && block !== document.documentElement ? block : (start && start.parentElement) || null;
+  }
 
+  /** Resolve where to mount preview for a path hit — never mutate React text/code nodes. */
+  function resolveInsertPlan(pathEl, scope) {
+    if (!pathEl || !pathEl.closest) return null;
+    // Never insert inside <pre>; park strip right after the code block.
+    var pre = pathEl.closest('pre');
+    if (pre) return { type: 'after', anchor: pre };
+
+    var item = pathEl.closest('li, td, th');
+    if (item) return { type: 'append', anchor: item };
+
+    var block = pathEl.closest('p, blockquote, h1, h2, h3, h4');
+    if (block) return { type: 'after', anchor: block };
+
+    var tag = String(pathEl.tagName || '').toUpperCase();
+    if (tag === 'LI' || tag === 'TD' || tag === 'TH') return { type: 'append', anchor: pathEl };
+    if (tag === 'P' || tag === 'BLOCKQUOTE' || /^H[1-4]$/.test(tag)) return { type: 'after', anchor: pathEl };
+
+    // Inline <code> / text leaf: insert after nearest safe parent block, else after the node itself.
+    var parentBlock = pathEl.parentElement && pathEl.parentElement.closest
+      ? pathEl.parentElement.closest('p, blockquote, div, li, td, th')
+      : null;
+    if (parentBlock && scope && (parentBlock === scope || parentBlock.contains(scope))) {
+      var child = pathEl;
+      while (child.parentElement && child.parentElement !== scope) child = child.parentElement;
+      return { type: 'after', anchor: child.parentElement === scope ? child : pathEl };
+    }
+    if (parentBlock) {
+      var pTag = String(parentBlock.tagName || '').toUpperCase();
+      if (pTag === 'LI' || pTag === 'TD' || pTag === 'TH') return { type: 'append', anchor: parentBlock };
+      return { type: 'after', anchor: parentBlock };
+    }
+    return { type: 'after', anchor: pathEl };
+  }
+
+  function getOrCreateStrip(plan) {
+    if (!plan || !plan.anchor) return null;
+    if (plan.type === 'after' && !plan.anchor.parentNode) return null;
+    if (plan.type === 'append') {
+      var kids = plan.anchor.children;
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i].classList && kids[i].classList.contains('takt-media-strip')) return kids[i];
+      }
+      var stripIn = document.createElement('div');
+      stripIn.className = 'takt-media-strip';
+      stripIn.setAttribute('data-takt-media-host', '1');
+      plan.anchor.appendChild(stripIn);
+      return stripIn;
+    }
+    var next = plan.anchor.nextElementSibling;
+    if (next && next.classList && next.classList.contains('takt-media-strip')) return next;
+    var stripAfter = document.createElement('div');
+    stripAfter.className = 'takt-media-strip';
+    stripAfter.setAttribute('data-takt-media-host', '1');
+    plan.anchor.insertAdjacentElement('afterend', stripAfter);
+    return stripAfter;
+  }
+
+  function messageHasCard(scope, dedupeKey) {
+    if (!scope || !scope.querySelectorAll) return false;
+    var cards = scope.querySelectorAll('.takt-media-card');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-takt-media-path') === dedupeKey) return true;
+    }
+    return false;
+  }
+
+  function buildCard(pathStr, meta) {
+    var dedupeKey = meta.virtualPath || pathStr;
     var card = document.createElement('div');
     card.className = 'takt-media-card';
     card.setAttribute('data-takt-media-path', dedupeKey);
@@ -431,34 +510,43 @@
       wrapP.appendChild(makeHoverOpen(raw, tt('新标签打开', 'Open in tab')));
       card.appendChild(wrapP);
     } else {
-      return;
+      return null;
     }
+    return card;
+  }
 
-    var strip = null;
-    for (var si = 0; si < host.children.length; si++) {
-      if (host.children[si].classList.contains('takt-media-strip')) { strip = host.children[si]; break; }
-    }
-    if (!strip) {
-      strip = document.createElement('div');
-      strip.className = 'takt-media-strip';
-      host.appendChild(strip);
-    }
+  function attachCardAt(pathEl, pathStr, meta, messageScope) {
+    ensureStyles();
+    var dedupeKey = meta.virtualPath || pathStr;
+    var scope = messageScope || findMessageScope(pathEl) || document.body;
+    if (messageHasCard(scope, dedupeKey)) return;
+
+    var plan = resolveInsertPlan(pathEl, scope);
+    if (!plan || !plan.anchor) return;
+    // Anchor may have been detached by React; bail idempotently.
+    if (!plan.anchor.isConnected) return;
+
+    var strip = getOrCreateStrip(plan);
+    if (!strip) return;
+    if (messageHasCard(scope, dedupeKey)) return;
+
+    var card = buildCard(pathStr, meta);
+    if (!card) return;
     strip.appendChild(card);
   }
 
-  function findMessageHost(node) {
-    var el = node && node.nodeType === 3 ? node.parentElement : node;
-    var start = el;
-    while (el && el !== document.body && el !== document.documentElement) {
-      if (el.getAttribute && el.getAttribute('data-takt-media-host') === '1') return el;
-      var cls = typeof el.className === 'string' ? el.className : '';
-      if (/message|bubble|prose|markdown|assistant|user-content/i.test(cls) || (el.getAttribute && /message/i.test(el.getAttribute('data-testid') || ''))) {
-        return el;
-      }
-      el = el.parentElement;
-    }
-    var block = start && start.closest ? start.closest('pre, p, li, blockquote, td, div') : null;
-    return block && block.parentElement && block.parentElement !== document.documentElement ? block.parentElement : null;
+  /** Text of el excluding our own preview hosts (markdown previews must not be rescanned as paths). */
+  function ownText(el) {
+    if (!el.querySelector || !el.querySelector('[data-takt-media-host]')) return el.textContent || '';
+    var out = '';
+    var walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentElement;
+        return p && p.closest('[data-takt-media-host]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    while (walker.nextNode()) out += walker.currentNode.nodeValue;
+    return out;
   }
 
   function processRoot(root) {
@@ -467,8 +555,8 @@
     var codes = root.querySelectorAll(SCAN_SELECTOR);
     for (var i = 0; i < codes.length; i++) {
       var el = codes[i];
-      if (el.closest && el.closest('.takt-media-strip, .takt-media-card, textarea, input, [contenteditable=""], [contenteditable="true"]')) continue;
-      var txt = el.textContent || '';
+      if (el.closest && el.closest('[data-takt-media-host], .takt-media-card, textarea, input, [contenteditable=""], [contenteditable="true"]')) continue;
+      var txt = ownText(el);
       if (scannedText.get(el) === txt) continue;
       scannedText.set(el, txt);
       if (!EXT_RE.test(txt)) continue;
@@ -476,14 +564,39 @@
       if (!paths.length) continue;
       texts.push({ el: el, paths: paths });
     }
+
+    // querySelectorAll is document order (ancestors before descendants): the first hit per path
+    // wins, but a later descendant of that hit refines it to the smallest containing block.
+    var byScope = new Map();
     texts.forEach(function (item) {
-      var host = findMessageHost(item.el);
-      if (!host || !host.setAttribute) return;
-      host.setAttribute('data-takt-media-host', '1');
+      var scope = findMessageScope(item.el);
+      if (!scope) return;
+      var entry = byScope.get(scope);
+      if (!entry) {
+        entry = { order: [], hit: Object.create(null) };
+        byScope.set(scope, entry);
+      }
       item.paths.forEach(function (p) {
-        fetchMeta(p).then(function (meta) {
-          if (!meta || !meta.exists) return;
-          attachCard(host, p, meta);
+        var prev = entry.hit[p];
+        if (!prev) {
+          entry.hit[p] = item.el;
+          entry.order.push(p);
+        } else if (prev !== item.el && prev.contains(item.el)) {
+          entry.hit[p] = item.el;
+        }
+      });
+    });
+
+    // Attach in document order once all metas resolve, so virtualPath dedupe keeps the first occurrence.
+    byScope.forEach(function (entry, scope) {
+      Promise.all(entry.order.map(function (p) { return fetchMeta(p); })).then(function (metas) {
+        metas.forEach(function (meta, idx) {
+          var p = entry.order[idx];
+          var el = entry.hit[p];
+          if (!meta || !meta.exists || !el.isConnected) return;
+          var liveScope = findMessageScope(el) || scope;
+          if (messageHasCard(liveScope, meta.virtualPath || p)) return;
+          attachCardAt(el, p, meta, liveScope);
         });
       });
     });

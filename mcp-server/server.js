@@ -227,7 +227,7 @@ function resolveBlenderBin() {
     const det = uiPrefs.detectLocalTools();
     if (det && det.blenderBin && fs.existsSync(det.blenderBin)) return det.blenderBin;
   }
-  throw new Error('未配置有效的本机 Blender 路径。请在云桥台「目录与设置 → 本机引擎与 MCP 桥接」中配置 blender.exe 路径。');
+  throw new Error('未配置有效的本机 Blender 路径。请在云桥台「本机桥接 → 方案 A → 配置详情」中配置 blender.exe 路径。');
 }
 
 function resolveGodotBin() {
@@ -237,7 +237,7 @@ function resolveGodotBin() {
     const det = uiPrefs.detectLocalTools();
     if (det && det.godotBin && fs.existsSync(det.godotBin)) return det.godotBin;
   }
-  throw new Error('未配置有效的本机 Godot 路径。请在云桥台「目录与设置 → 本机引擎与 MCP 桥接」中配置 Godot 可执行文件（推荐 *_console.exe）。');
+  throw new Error('未配置有效的本机 Godot 路径。请在云桥台「本机桥接 → 方案 A → 配置详情」中配置 Godot 可执行文件（推荐 *_console.exe）。');
 }
 
 function resolveCustomTool(toolId) {
@@ -245,7 +245,7 @@ function resolveCustomTool(toolId) {
   const lt = getLocalToolsConfig();
   const found = (lt.customTools || []).find((t) => String(t.id || '').toLowerCase() === id);
   if (!found) {
-    throw new Error(`未在白名单中找到工具 "${toolId}"。请在云桥台「目录与设置 → 本机引擎与 MCP 桥接」中添加后重试。`);
+    throw new Error(`未在白名单中找到工具 "${toolId}"。请在云桥台「本机桥接 → 方案 A → 配置详情」中添加后重试。`);
   }
   if (!found.exe || !fs.existsSync(found.exe)) {
     throw new Error(`工具 "${found.name}" 的路径不存在：${found.exe || '(空)'}`);

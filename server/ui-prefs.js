@@ -777,6 +777,8 @@ function detectLocalTools() {
       process.env.ProgramFiles || 'C:\\Program Files',
       process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)',
       process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs') : '',
+      process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Desktop') : '',
+      process.env.USERPROFILE ? path.join(process.env.USERPROFILE, 'Downloads') : '',
       'C:\\Tools',
       'D:\\Tools',
       'C:\\Godot',

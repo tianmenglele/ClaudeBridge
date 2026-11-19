@@ -8103,9 +8103,9 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
       const body = await readJsonBody(req);
       const saved = uiPrefs.save({
         localTools: {
-          godotBin: typeof body.godotBin === 'string' ? body.godotBin : undefined,
-          blenderBin: typeof body.blenderBin === 'string' ? body.blenderBin : undefined,
-          customTools: Array.isArray(body.customTools) ? body.customTools : undefined,
+          godotBin: typeof body.godotBin === 'string' ? body.godotBin : ((uiPrefs.load() || {}).localTools || {}).godotBin,
+          blenderBin: typeof body.blenderBin === 'string' ? body.blenderBin : ((uiPrefs.load() || {}).localTools || {}).blenderBin,
+          customTools: Array.isArray(body.customTools) ? body.customTools : ((uiPrefs.load() || {}).localTools || {}).customTools,
         },
       });
       const tools = uiPrefs.describeLocalTools(saved.localTools);

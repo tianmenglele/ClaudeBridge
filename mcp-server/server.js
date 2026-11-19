@@ -780,7 +780,7 @@ const TOOLS = [
         frames: { type: 'number', description: '可选：采集帧数（默认 4，最大 12）。' },
         fps: { type: 'number', description: '可选：固定帧率（默认 6）。' },
         max_dim: { type: 'number', description: '可选：返回前最大边长像素（默认 1280）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 300）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，最大 300；宜低于 Claude Code MCP 约 60s 客户端超时）。' },
         scene: { type: 'string', description: '可选：启动场景 res:// 路径。' },
       },
       required: ['project_dir'],
@@ -1783,7 +1783,7 @@ async function executeTool(name, args = {}) {
       if (engineExtra.some((a) => /^(?:--(?:path|write-movie|fixed-fps|quit-after|quit|headless|editor|project-manager|render-loop|disable-render-loop)|-e|-p)(?:=|$)/i.test(a))) throw new Error('extra_args cannot override capture controls');
       const fps = Math.min(30, Math.max(1, Number(args.fps) || 6));
       const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
-      const timeoutMs = Math.min(300, Math.max(20, Number(args.timeout_sec) || 120)) * 1000;
+      const timeoutMs = Math.min(300, Math.max(20, Number(args.timeout_sec) || 45)) * 1000;
       const explicitOutput = typeof args.output_dir === 'string' && args.output_dir.trim() !== '';
       const outDir = explicitOutput
         ? resolveAuthorizedLocalPath(args.output_dir, { mustExist: false })
@@ -1805,21 +1805,44 @@ async function executeTool(name, args = {}) {
         if (args.scene) cliArgs.push(...privacy.mapVirtualArgs([args.scene], mapCliPathArg));
         if (userExtra.length) cliArgs.push(...userExtra);
         const res = await runCommand(godotBin, cliArgs, { cwd: projDir, timeoutMs, showWindow: true });
-        if ((res.exitCode !== 0 && !args.allow_exit_crash) || res.timedOut) {
+        // Crash without allow_exit_crash still fails (selfcheck asserts reject); timedOut may still return frames.
+        if (res.exitCode !== 0 && !args.allow_exit_crash) {
           throw new Error('Godot capture failed: ' + res.stderr.slice(-2000));
         }
         const names = (await fsp.readdir(captureDir).catch(() => []))
           .filter((n) => /^frame\d*\.png$/i.test(n))
           .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-        const candidates = names.slice(Math.min(names.length, Math.max(1, skipFrames)));
+        if (res.timedOut && !names.length) {
+          throw new Error('Godot capture failed: TIMED_OUT with no frames — ' + res.stderr.slice(-2000));
+        }
+        if (!names.length) {
+          throw new Error(`Godot capture failed (exitCode=${res.exitCode}, frames=0): ${res.stderr.slice(-2000)}`);
+        }
+        let earlyExitSampleFallback = false;
+        let candidates = names.slice(Math.min(names.length, Math.max(1, skipFrames)));
+        if (!candidates.length) {
+          // e.g. frames=16 but skip_frames=20 and project quit early — keep last frames instead of discarding.
+          earlyExitSampleFallback = true;
+          const avail = names.length > 1 ? names.slice(1) : names;
+          candidates = avail.slice(-Math.min(frames, avail.length));
+        }
         if (!candidates.length) {
           throw new Error(`Godot capture failed (exitCode=${res.exitCode}, frames=${names.length}): ${res.stderr.slice(-2000)}`);
         }
         const pickCount = Math.min(frames, candidates.length);
         const picked = Array.from({ length: pickCount }, (_, i) => candidates[pickCount === 1 ? Math.floor((candidates.length - 1) / 2) : Math.round(i * (candidates.length - 1) / (pickCount - 1))]);
         const summaryLines = [
-          `Godot GPU 渲染帧采集完成（仅游戏视口，非桌面截图） frames=${picked.length}/${names.length} exitCode=${res.exitCode}`,
+          `Godot GPU 渲染帧采集完成（仅游戏视口，非桌面截图） frames=${picked.length}/${names.length} exitCode=${res.exitCode}` +
+            (res.timedOut ? ' TIMED_OUT' : ''),
         ];
+        if (earlyExitSampleFallback) {
+          summaryLines.push(
+            `提前退出：skip_frames=${skipFrames} 大于已写帧数 ${names.length}，已自动回退采样最后 ${picked.length} 帧（已跳过第 0 帧）。`
+          );
+        }
+        if (res.timedOut) {
+          summaryLines.push('TIMED_OUT：客户端超时前已写出渲染帧，返回已采集帧。');
+        }
         if (res.exitCode !== 0 && res.stderr) {
           summaryLines.push('STDERR (non-zero exit after frame capture):', res.stderr.slice(-1500));
         }

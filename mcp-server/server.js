@@ -253,6 +253,173 @@ function resolveCustomTool(toolId) {
   return found;
 }
 
+function mapCliPathArg(raw) {
+  return resolveAuthorizedLocalPath(String(raw || ''), { mustExist: false });
+}
+
+function resolveAuthorizedCwd(rawCwd) {
+  if (!rawCwd) {
+    return resolveAuthorizedLocalPath('', { mustExist: true });
+  }
+  return resolveAuthorizedLocalPath(String(rawCwd), { mustExist: true });
+}
+
+function whichOnPath(names) {
+  const list = Array.isArray(names) ? names : [names];
+  const pathEnv = String(process.env.PATH || '');
+  const seps = process.platform === 'win32' ? ';' : ':';
+  const exts = process.platform === 'win32' ? ['.exe', '.cmd', '.bat', ''] : [''];
+  const dirs = pathEnv.split(seps).filter(Boolean);
+  for (const name of list) {
+    if (!name) continue;
+    if (path.isAbsolute(name) && fs.existsSync(name)) return name;
+    for (const dir of dirs) {
+      for (const ext of exts) {
+        const cand = path.join(dir, name + (name.endsWith(ext) ? '' : ext));
+        try {
+          if (fs.existsSync(cand)) return cand;
+        } catch { /* */ }
+      }
+    }
+  }
+  return null;
+}
+
+function resolveDevBin(kind) {
+  const k = String(kind || '').toLowerCase();
+  const map = {
+    python: process.platform === 'win32' ? ['python.exe', 'python', 'py.exe', 'py'] : ['python3', 'python'],
+    node: process.platform === 'win32' ? ['node.exe', 'node'] : ['node'],
+    git: process.platform === 'win32' ? ['git.exe', 'git'] : ['git'],
+    ffmpeg: process.platform === 'win32' ? ['ffmpeg.exe', 'ffmpeg'] : ['ffmpeg'],
+    dotnet: process.platform === 'win32' ? ['dotnet.exe', 'dotnet'] : ['dotnet'],
+  };
+  const names = map[k];
+  if (!names) throw new Error(`不支持的开发工具种类：${kind}（仅 python/git/node/ffmpeg/dotnet）`);
+  const hit = whichOnPath(names);
+  if (!hit) throw new Error(`本机未找到 ${k} 可执行文件（请安装并确保在 PATH 中）`);
+  return hit;
+}
+
+const GIT_ALLOWED_SUBCOMMANDS = new Set([
+  'status', 'log', 'diff', 'show', 'ls-files', 'rev-parse', 'branch', 'blame', 'describe',
+  'shortlog', 'ls-tree', 'cat-file', 'name-rev', 'symbolic-ref', 'rev-list', 'reflog',
+  'add', 'commit', 'stash', 'restore', 'rm', 'mv', 'reset', 'clean', 'checkout', 'switch',
+  'tag', 'init', 'write-tree', 'read-tree', 'update-index', 'hash-object', 'diff-index',
+  'diff-files', 'diff-tree',
+]);
+const GIT_DENIED_SUBCOMMANDS = new Set([
+  'push', 'fetch', 'pull', 'clone', 'remote', 'config', 'credential', 'credential-manager',
+  'submodule', 'request-pull', 'send-email', 'svn', 'archive', 'bundle', 'daemon',
+]);
+
+function assertSafeGitArgs(cliArgs) {
+  const args = Array.isArray(cliArgs) ? cliArgs.map((x) => String(x)) : [];
+  let i = 0;
+  while (i < args.length && args[i].startsWith('-')) {
+    const a = args[i];
+    if (a === '-c' || a === '--config') {
+      throw new Error('git -c/--config 已禁用（防凭证与远程配置泄露）');
+    }
+    if (a.startsWith('--upload-pack') || a.startsWith('--receive-pack') || a.startsWith('--exec=')) {
+      throw new Error(`禁止的 git 选项：${a}`);
+    }
+    i += 1;
+  }
+  const sub = String(args[i] || '').toLowerCase();
+  if (!sub) throw new Error('请提供 git 子命令');
+  if (GIT_DENIED_SUBCOMMANDS.has(sub)) {
+    throw new Error(`禁止的 git 子命令：${sub}（仅允许本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）`);
+  }
+  if (!GIT_ALLOWED_SUBCOMMANDS.has(sub)) {
+    throw new Error(`未放行的 git 子命令：${sub}`);
+  }
+  // stash push/pop/apply/drop are local; only block remote verbs as the primary subcommand (already denied)
+  if (sub !== 'stash') {
+    for (const a of args.slice(i + 1)) {
+      const t = String(a).toLowerCase();
+      if (t === 'push' || t === 'fetch' || t === 'pull' || t === 'clone') {
+        throw new Error(`禁止的 git 参数：${a}`);
+      }
+      if (GIT_DENIED_SUBCOMMANDS.has(t)) throw new Error(`禁止的 git 参数：${a}`);
+    }
+  }
+  return args;
+}
+
+function assertSafeFfmpegArgs(cliArgs) {
+  const args = cliArgs.map(String);
+  const blocked = new Set(['gdigrab', 'dshow', 'x11grab', 'avfoundation', 'kmsgrab', 'v4l2', 'alsa', 'pulse', 'lavfi']);
+  for (let i = 0; i < args.length; i++) {
+    const flag = args[i].toLowerCase();
+    if (/^-f(?::[^=]+)?(?:=|$)/.test(flag)) {
+      const format = flag.includes('=') ? flag.slice(flag.indexOf('=') + 1) : String(args[i + 1] || '').toLowerCase();
+      if (format.split(',').some((f) => blocked.has(f.trim()))) throw new Error('Forbidden ffmpeg capture input: ' + format);
+    }
+  }
+  if (!args.some((a) => /^-map_metadata(?::|=|$)/i.test(a)) && args.length && (args[args.length - 1] === '-' || !args[args.length - 1].startsWith('-'))) {
+    args.splice(args.length - 1, 0, '-map_metadata', '-1');
+  }
+  return args;
+}
+
+function assertSafeDotnetArgs(cliArgs) {
+  const args = cliArgs.map(String);
+  if (!new Set(['build', 'test', 'format', 'clean', 'list', '--version']).has(args[0])) {
+    throw new Error('Forbidden dotnet subcommand (build/test/format/clean/list/--version only)');
+  }
+  return args;
+}
+
+function readPngSize(buf) {
+  if (!buf || buf.length < 24) return null;
+  if (buf[0] !== 0x89 || buf[1] !== 0x50) return null;
+  return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
+}
+
+async function scaleImageFileIfNeeded(absPath, maxDim) {
+  const original = { path: absPath, isTemp: false };
+  const dim = Math.max(0, Math.floor(Number(maxDim) || 0));
+  if (!dim) return original;
+  const raw = await fsp.readFile(absPath);
+  const size = readPngSize(raw);
+  if (size && size.w <= dim && size.h <= dim) return original;
+  let ffmpegBin = null;
+  try { ffmpegBin = resolveDevBin('ffmpeg'); } catch { return original; }
+  const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'takt-image-'));
+  const ext = path.extname(absPath).toLowerCase();
+  const outPath = path.join(tempDir, ext === '.jpg' || ext === '.jpeg' ? 'scaled.jpg' : 'scaled.png');
+  let keepTemp = false;
+  try {
+    const res = await runCommand(ffmpegBin, [
+      '-y', '-i', absPath,
+      '-vf', "scale='min(" + dim + ",iw)':'min(" + dim + ",ih)':force_original_aspect_ratio=decrease",
+      '-map_metadata', '-1', outPath,
+    ], { timeoutMs: 60000 });
+    if (res.exitCode !== 0 || !fs.existsSync(outPath)) return original;
+    keepTemp = true;
+    return { path: outPath, isTemp: true };
+  } finally {
+    if (!keepTemp) await fsp.rm(tempDir, { recursive: true, force: true });
+  }
+}
+
+async function loadStrippedImageContent(absPath, mimeHint) {
+  const ext = path.extname(absPath).toLowerCase();
+  const mime = mimeHint || (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png');
+  const buf = privacy.stripImageMetadata(await fsp.readFile(absPath));
+  return { type: 'image', data: buf.toString('base64'), mimeType: mime };
+}
+
+async function loadScaledImageContent(absPath, maxDim, mimeHint) {
+  const scaled = await scaleImageFileIfNeeded(absPath, maxDim);
+  try {
+    return await loadStrippedImageContent(scaled.path, mimeHint);
+  } finally {
+    if (scaled.isTemp) await fsp.rm(path.dirname(scaled.path), { recursive: true, force: true });
+  }
+}
+
 let activeMcpNodeId = null;
 
 function loadConfiguredNodes() {
@@ -417,22 +584,36 @@ function httpRequest(url, options = {}) {
 }
 
 function runCommand(cmd, args, options = {}) {
+  const executable = path.basename(String(cmd).replace(/\\/g, '/')).toLowerCase().replace(/\.exe$/, '');
+  if (executable === 'ffmpeg') args = assertSafeFfmpegArgs(args);
+  if (executable === 'dotnet') args = assertSafeDotnetArgs(args);
   const timeoutMs = options.timeoutMs || 180000;
   const cwd = options.cwd || MAC_WORK_DIR;
   const isBgSsh = cmd === 'ssh' && Array.isArray(args) && args.includes('-Nf');
+  const env = privacy.buildSanitizedToolEnv({
+    PATH: process.platform === 'win32'
+      ? (process.env.PATH || '')
+      : `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`,
+    ...(options.env || {}),
+    ...(options.extraEnv || {}),
+  });
+  const stdio = isBgSsh ? 'ignore' : ['ignore', 'pipe', 'pipe'];
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, {
-      cwd,
-      windowsHide: true,
-      shell: false,
-      env: privacy.buildSanitizedToolEnv({
-        PATH: process.platform === 'win32'
-          ? (process.env.PATH || '')
-          : `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`,
-        ...(options.env || {}),
-      }),
-      stdio: isBgSsh ? 'ignore' : ['ignore', 'pipe', 'pipe'],
-    });
+    const child = options.showWindow
+      ? spawn(cmd, args, { /* intentional-gui */
+        cwd,
+        windowsHide: false,
+        shell: false,
+        env,
+        stdio,
+      })
+      : spawn(cmd, args, {
+        cwd,
+        windowsHide: true,
+        shell: false,
+        env,
+        stdio,
+      });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -571,15 +752,38 @@ const TOOLS = [
   {
     name: 'godot_run_cli',
     description:
-      '以白名单安全参数数组调用用户本机 Godot 可执行文件（不经过系统 Shell，杜绝命令注入）。可用于无头测试、资源导入、导出构建（--export-release / --export-debug）等。',
+      '以白名单安全参数数组调用用户本机 Godot 可执行文件（不经过系统 Shell，杜绝命令注入）。自动映射 /workspace 与 /extra/<alias> 虚拟路径；可用于无头测试、资源导入、导出构建等。',
     inputSchema: {
       type: 'object',
       properties: {
-        args: { type: 'array', items: { type: 'string' }, description: '传给 Godot 可执行文件的参数数组，例如 ["--headless", "--path", "D:\\\\Project\\\\MyGame", "--quit"]。' },
-        cwd: { type: 'string', description: '可选：工作目录路径。' },
+        args: { type: 'array', items: { type: 'string' }, description: '传给 Godot 可执行文件的参数数组（可用虚拟路径）。' },
+        cwd: { type: 'string', description: '可选：工作目录（虚拟路径或已授权本地路径，必须存在）。' },
         timeout_sec: { type: 'number', description: '可选：超时秒数（默认 180，最大 600）。' },
+        show_window: { type: 'boolean', description: '可选：true 时显示 Godot 窗口（默认 false=隐藏控制台窗）。' },
       },
       required: ['args'],
+    },
+  },
+  {
+    name: 'godot_capture_frames',
+    description:
+      '用本机 Godot GPU 以 --write-movie 仅采集游戏视口渲染帧（绝不截 Windows 桌面/任务栏）。输出写入授权目录，自动剥离图片元数据并以 MCP image 块返回。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        project_dir: { type: 'string', description: 'Godot 项目目录（含 project.godot；支持 /workspace 虚拟路径）。' },
+        output_dir: { type: 'string', description: '可选：授权的帧输出目录（默认使用自动清理的系统临时目录）。' },
+        skip_frames: { type: 'integer', minimum: 0, maximum: 600, default: 2, description: '跳过启动帧数；始终排除首帧。' },
+        extra_args: { type: 'array', items: { type: 'string' }, description: '附加 Godot 参数，路径经授权映射；不可覆盖采集参数。' },
+        save_video: { type: 'boolean', description: '仅指定 output_dir 且为 true 时合成无元数据 preview.mp4。' },
+        allow_exit_crash: { type: 'boolean', description: '可选：项目在退出阶段崩溃但已写出渲染帧时，设为 true 仍返回已采到的帧与退出报错。' },
+        frames: { type: 'number', description: '可选：采集帧数（默认 4，最大 12）。' },
+        fps: { type: 'number', description: '可选：固定帧率（默认 6）。' },
+        max_dim: { type: 'number', description: '可选：返回前最大边长像素（默认 1280）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 300）。' },
+        scene: { type: 'string', description: '可选：启动场景 res:// 路径。' },
+      },
+      required: ['project_dir'],
     },
   },
   {
@@ -596,16 +800,61 @@ const TOOLS = [
   {
     name: 'local_custom_tool_run',
     description:
-      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。先调用 local_tools_list 查看可用 tool_id。',
+      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。自动映射虚拟路径参数并校验 cwd 落在授权沙箱内。',
     inputSchema: {
       type: 'object',
       properties: {
         tool_id: { type: 'string', description: '白名单工具 ID（从 local_tools_list 获取）。' },
-        args: { type: 'array', items: { type: 'string' }, description: '传给工具的参数数组。' },
-        cwd: { type: 'string', description: '可选：工作目录路径。' },
+        args: { type: 'array', items: { type: 'string' }, description: '传给工具的参数数组（可用虚拟路径）。' },
+        cwd: { type: 'string', description: '可选：工作目录（虚拟路径或已授权本地路径，必须存在）。' },
         timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 600）。' },
+        show_window: { type: 'boolean', description: '可选：true 时显示工具窗口（默认隐藏）。' },
       },
       required: ['tool_id'],
+    },
+  },
+  {
+    name: 'local_view_image',
+    description:
+      '只读查看授权目录内的图片（png/jpg/jpeg/webp），自动缩放到 max_dim、剥离 EXIF/文本元数据，并以 MCP image 块返回。禁止用于桌面截图或系统 UI。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '图片虚拟路径（/workspace/... 或 /extra/<alias>/...）。' },
+        max_dim: { type: 'number', description: '可选：最大边长像素（默认 1600）。' },
+      },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'local_extract_video_frames',
+    description:
+      '用本机 ffmpeg 从授权目录内视频抽关键帧（-map_metadata -1），可选拼接触片，剥离元数据后以 MCP image 块返回。不截取桌面。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        path: { type: 'string', description: '视频虚拟路径。' },
+        frames: { type: 'number', description: '可选：抽取帧数（默认 4，最大 12）。' },
+        contact_sheet: { type: 'boolean', description: '可选：true 时拼成一张触片（默认 false）。' },
+        max_dim: { type: 'number', description: '可选：最大边长（默认 1280）。' },
+        output_dir: { type: 'string', description: '可选：输出目录（默认视频旁 .takt_frames）。' },
+      },
+      required: ['path'],
+    },
+  },
+  {
+    name: 'local_dev_run',
+    description:
+      '在授权沙箱内白名单运行本机开发工具：python / git / node / ffmpeg / dotnet。git 仅允许本地只读与暂存子命令，严禁 push/fetch/pull/clone/remote/config/credential。统一脱敏环境与严格输出脱敏。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        tool: { type: 'string', enum: ['python', 'git', 'node', 'ffmpeg', 'dotnet'], description: '工具种类。' },
+        args: { type: 'array', items: { type: 'string' }, description: '参数数组（自动映射虚拟路径）。' },
+        cwd: { type: 'string', description: '可选：工作目录（必须在授权沙箱内）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 600）。' },
+      },
+      required: ['tool'],
     },
   },
 
@@ -626,11 +875,11 @@ const TOOLS = [
   {
     name: 'blender_render_image',
     description:
-      '调用用户本机 Blender（自动尝试硬件 GPU，失败回退 CPU）对指定的 .blend 工程进行渲染，并将 PNG 图片保存到工作目录。',
+      '调用用户本机 Blender（自动尝试硬件 GPU，失败回退 CPU）对指定 .blend 工程渲染 PNG；自动剥离元数据并以 MCP image 块返回预览（不截桌面）。',
     inputSchema: {
       type: 'object',
       properties: {
-        blend_file: { type: 'string', description: '要渲染的 .blend 文件路径。' },
+        blend_file: { type: 'string', description: '要渲染的 .blend 文件路径（支持虚拟路径）。' },
         output_image: { type: 'string', description: '输出的 PNG 文件路径（默认 render_preview.png）。' },
         engine: {
           type: 'string',
@@ -638,6 +887,8 @@ const TOOLS = [
           description: '渲染引擎，快速预览推荐 BLENDER_EEVEE_NEXT，真实光追推荐 CYCLES。',
         },
         samples: { type: 'number', description: '渲染采样数（默认 32）。' },
+        max_dim: { type: 'number', description: '可选：返回预览前最大边长（默认 1600）。' },
+        return_inline_image: { type: 'boolean', description: '可选：是否内联返回 MCP image（默认 true）。' },
       },
       required: ['blend_file'],
     },
@@ -1483,36 +1734,127 @@ async function executeTool(name, args = {}) {
 
     case 'godot_check_project': {
       const godotBin = resolveGodotBin();
-      const projDir = resolveWorkPath(args.project_dir || '');
-      if (!projDir || !fs.existsSync(projDir)) {
-        throw new Error(`Godot 项目目录不存在：${projDir}`);
-      }
+      const projDir = resolveAuthorizedLocalPath(args.project_dir || '', { mustExist: true });
       const cliArgs = ['--headless', '--path', projDir];
-      if (args.script) cliArgs.push('--script', String(args.script));
+      if (args.script) {
+        const mapped = privacy.mapVirtualArgs([String(args.script)], mapCliPathArg);
+        cliArgs.push('--script', mapped[0] || String(args.script));
+      }
       if (Array.isArray(args.extra_args)) {
-        for (const a of args.extra_args) cliArgs.push(String(a));
+        for (const a of privacy.mapVirtualArgs(args.extra_args, mapCliPathArg)) cliArgs.push(String(a));
       }
       if (!cliArgs.includes('--quit') && !cliArgs.includes('--quit-after')) {
         cliArgs.push('--quit');
       }
       const timeoutMs = Math.min(300, Math.max(10, Number(args.timeout_sec) || 120)) * 1000;
       const res = await runCommand(godotBin, cliArgs, { cwd: projDir, timeoutMs });
-      return `Godot 无头检查完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\n目录: ${projDir}\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+      return `Godot 无头检查完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\n目录: ${privacy.toVirtualPath(projDir, getAuthorizedLocalRoots())}\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
     }
 
     case 'godot_run_cli': {
       const godotBin = resolveGodotBin();
-      const cliArgs = Array.isArray(args.args) ? args.args.map((x) => String(x)) : [];
-      if (!cliArgs.length) throw new Error('请提供非空的 args 参数数组');
-      const cwd = args.cwd ? resolveWorkPath(args.cwd) : getActiveWorkDir();
+      const rawArgs = Array.isArray(args.args) ? args.args.map((x) => String(x)) : [];
+      if (!rawArgs.length) throw new Error('请提供非空的 args 参数数组');
+      const cliArgs = privacy.mapVirtualArgs(rawArgs, mapCliPathArg);
+      const cwd = resolveAuthorizedCwd(args.cwd || '');
       const timeoutMs = Math.min(600, Math.max(10, Number(args.timeout_sec) || 180)) * 1000;
-      const res = await runCommand(godotBin, cliArgs, { cwd, timeoutMs });
+      const res = await runCommand(godotBin, cliArgs, {
+        cwd,
+        timeoutMs,
+        showWindow: Boolean(args.show_window),
+      });
       return `Godot CLI 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+    }
+
+    case 'godot_capture_frames': {
+      const godotBin = resolveGodotBin();
+      const projDir = resolveAuthorizedLocalPath(args.project_dir || '', { mustExist: true });
+      const frames = Math.min(12, Math.max(1, Math.floor(Number(args.frames) || 4)));
+      const skipFrames = args.skip_frames == null ? 2 : Number(args.skip_frames);
+      if (!Number.isInteger(skipFrames) || skipFrames < 0 || skipFrames > 600) throw new Error('skip_frames must be an integer from 0 to 600');
+      if (args.extra_args != null && (!Array.isArray(args.extra_args) || !args.extra_args.every((a) => typeof a === 'string'))) throw new Error('extra_args must be an array of strings');
+      if (args.save_video != null && typeof args.save_video !== 'boolean') throw new Error('save_video must be boolean');
+      if (args.scene != null && (typeof args.scene !== 'string' || args.scene.startsWith('-'))) throw new Error('scene must be a scene path');
+      const extraArgs = privacy.mapVirtualArgs(args.extra_args || [], mapCliPathArg);
+      const sepIdx = extraArgs.indexOf('--');
+      const engineExtra = sepIdx >= 0 ? extraArgs.slice(0, sepIdx) : extraArgs;
+      const userExtra = sepIdx >= 0 ? extraArgs.slice(sepIdx) : [];
+      // Do not allow engine extras to redirect output or change the bounded capture lifecycle.
+      if (engineExtra.some((a) => /^(?:--(?:path|write-movie|fixed-fps|quit-after|quit|headless|editor|project-manager|render-loop|disable-render-loop)|-e|-p)(?:=|$)/i.test(a))) throw new Error('extra_args cannot override capture controls');
+      const fps = Math.min(30, Math.max(1, Number(args.fps) || 6));
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
+      const timeoutMs = Math.min(300, Math.max(20, Number(args.timeout_sec) || 120)) * 1000;
+      const explicitOutput = typeof args.output_dir === 'string' && args.output_dir.trim() !== '';
+      const outDir = explicitOutput
+        ? resolveAuthorizedLocalPath(args.output_dir, { mustExist: false })
+        : fs.mkdtempSync(path.join(os.tmpdir(), 'takt-gcap-'));
+      let captureDir = outDir;
+      let completed = false;
+      try {
+        if (explicitOutput) {
+          await fsp.mkdir(outDir, { recursive: true });
+          captureDir = await fsp.mkdtemp(path.join(outDir, 'takt-frames-'));
+        }
+        const moviePath = path.join(captureDir, 'frame.png');
+        const quitAfter = skipFrames + frames + 2;
+        const cliArgs = [
+          ...engineExtra,
+          '--path', projDir, '--write-movie', moviePath,
+          '--fixed-fps', String(fps), '--quit-after', String(quitAfter),
+        ];
+        if (args.scene) cliArgs.push(...privacy.mapVirtualArgs([args.scene], mapCliPathArg));
+        if (userExtra.length) cliArgs.push(...userExtra);
+        const res = await runCommand(godotBin, cliArgs, { cwd: projDir, timeoutMs, showWindow: true });
+        if ((res.exitCode !== 0 && !args.allow_exit_crash) || res.timedOut) {
+          throw new Error('Godot capture failed: ' + res.stderr.slice(-2000));
+        }
+        const names = (await fsp.readdir(captureDir).catch(() => []))
+          .filter((n) => /^frame\d*\.png$/i.test(n))
+          .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+        const candidates = names.slice(Math.min(names.length, Math.max(1, skipFrames)));
+        if (!candidates.length) {
+          throw new Error(`Godot capture failed (exitCode=${res.exitCode}, frames=${names.length}): ${res.stderr.slice(-2000)}`);
+        }
+        const pickCount = Math.min(frames, candidates.length);
+        const picked = Array.from({ length: pickCount }, (_, i) => candidates[pickCount === 1 ? Math.floor((candidates.length - 1) / 2) : Math.round(i * (candidates.length - 1) / (pickCount - 1))]);
+        const summaryLines = [
+          `Godot GPU 渲染帧采集完成（仅游戏视口，非桌面截图） frames=${picked.length}/${names.length} exitCode=${res.exitCode}`,
+        ];
+        if (res.exitCode !== 0 && res.stderr) {
+          summaryLines.push('STDERR (non-zero exit after frame capture):', res.stderr.slice(-1500));
+        }
+        const content = [{ type: 'text', text: summaryLines.join('\n') }];
+        for (const name of picked) content.push(await loadScaledImageContent(path.join(captureDir, name), maxDim));
+        if (explicitOutput && args.save_video === true) {
+          const ffmpegBin = resolveDevBin('ffmpeg');
+          // A private staging sequence avoids stale frames and supports Godot's zero-padded names.
+          const videoDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'takt-gvideo-'));
+          try {
+            for (let i = 0; i < candidates.length; i++) await fsp.copyFile(path.join(captureDir, candidates[i]), path.join(videoDir, 'frame_' + String(i).padStart(6, '0') + '.png'));
+            const preview = path.join(outDir, 'preview.mp4');
+            const videoRes = await runCommand(ffmpegBin, [
+              '-n', '-fflags', '+bitexact', '-framerate', String(fps), '-i', path.join(videoDir, 'frame_%06d.png'),
+              '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact',
+              '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-pix_fmt', 'yuv420p', path.join(videoDir, 'preview.mp4'),
+            ], { cwd: videoDir, timeoutMs });
+            if (videoRes.exitCode !== 0 || videoRes.timedOut) throw new Error('ffmpeg preview failed: ' + videoRes.stderr.slice(-2000));
+            // Exclusive copy never overwrites a user's existing preview.
+            await fsp.copyFile(path.join(videoDir, 'preview.mp4'), preview, fs.constants.COPYFILE_EXCL);
+            content.push({ type: 'text', text: 'Video: ' + privacy.toVirtualPath(preview, getAuthorizedLocalRoots()) });
+          } finally {
+            await fsp.rm(videoDir, { recursive: true, force: true });
+          }
+        }
+        completed = true;
+        return { __mcp_content: content };
+      } finally {
+        if (!explicitOutput || (!completed && captureDir !== outDir)) await fsp.rm(captureDir, { recursive: true, force: true });
+      }
     }
 
     case 'godot_open_editor': {
       const godotBin = resolveGodotBin();
-      const projDir = resolveWorkPath(args.project_dir || '');
+      const projDir = resolveAuthorizedLocalPath(args.project_dir || '', { mustExist: true });
       if (!projDir || !fs.existsSync(projDir)) {
         throw new Error(`Godot 项目目录不存在：${projDir}`);
       }
@@ -1530,11 +1872,105 @@ async function executeTool(name, args = {}) {
 
     case 'local_custom_tool_run': {
       const tool = resolveCustomTool(args.tool_id);
-      const cliArgs = Array.isArray(args.args) ? args.args.map((x) => String(x)) : [];
-      const cwd = args.cwd ? resolveWorkPath(args.cwd) : getActiveWorkDir();
+      const cliArgs = privacy.mapVirtualArgs(
+        Array.isArray(args.args) ? args.args.map((x) => String(x)) : [],
+        mapCliPathArg
+      );
+      const cwd = resolveAuthorizedCwd(args.cwd || '');
       const timeoutMs = Math.min(600, Math.max(10, Number(args.timeout_sec) || 120)) * 1000;
-      const res = await runCommand(tool.exe, cliArgs, { cwd, timeoutMs });
+      const res = await runCommand(tool.exe, cliArgs, {
+        cwd,
+        timeoutMs,
+        showWindow: Boolean(args.show_window),
+      });
       return `白名单工具 [${tool.name}] 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+    }
+
+    case 'local_view_image': {
+      const imgPath = resolveAuthorizedLocalPath(args.path || '', { mustExist: true });
+      const ext = path.extname(imgPath).toLowerCase();
+      if (!/\.(png|jpe?g|webp)$/i.test(ext)) {
+        throw new Error('仅支持 png / jpg / jpeg / webp 图片');
+      }
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1600));
+      const mime = ext === '.webp' ? 'image/webp' : (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png');
+      const img = await loadScaledImageContent(imgPath, ext === '.webp' ? 0 : maxDim, mime);
+      const virt = privacy.toVirtualPath(imgPath, getAuthorizedLocalRoots());
+      return {
+        __mcp_content: [
+          { type: 'text', text: `本地图片预览（已剥离元数据）：${virt}` },
+          img,
+        ],
+      };
+    }
+
+    case 'local_extract_video_frames': {
+      const videoPath = resolveAuthorizedLocalPath(args.path || '', { mustExist: true });
+      const frames = Math.min(12, Math.max(1, Number(args.frames) || 4));
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
+      const contact = Boolean(args.contact_sheet);
+      const ffmpegBin = resolveDevBin('ffmpeg');
+      const explicitOutput = typeof args.output_dir === 'string' && args.output_dir.trim() !== '';
+      const outDir = explicitOutput
+        ? resolveAuthorizedLocalPath(args.output_dir, { mustExist: false })
+        : fs.mkdtempSync(path.join(os.tmpdir(), 'takt-vframes-'));
+      try {
+        await fsp.mkdir(outDir, { recursive: true });
+        const pattern = path.join(outDir, 'frame_%03d.png');
+        const vf = contact
+          ? `fps=${Math.max(1, Math.min(frames, 8))},scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease,tile=${frames}x1`
+          : `fps=${Math.max(1, Math.min(frames, 8))},scale='min(${maxDim},iw)':'min(${maxDim},ih)':force_original_aspect_ratio=decrease`;
+        const ffArgs = [
+          '-y', '-i', videoPath,
+          '-vf', vf,
+          '-frames:v', contact ? '1' : String(frames),
+          '-map_metadata', '-1',
+          '-q:v', '2',
+          contact ? path.join(outDir, 'contact.png') : pattern,
+        ];
+        const res = await runCommand(ffmpegBin, ffArgs, { cwd: outDir, timeoutMs: 120000 });
+        if (res.exitCode !== 0) {
+          throw new Error(`ffmpeg 抽帧失败 (exitCode=${res.exitCode})\n${res.stderr.slice(-2000)}`);
+        }
+        const names = contact
+          ? ['contact.png'].filter((n) => fs.existsSync(path.join(outDir, n)))
+          : (await fsp.readdir(outDir)).filter((n) => /^frame_\d+\.png$/i.test(n)).sort().slice(0, frames);
+        if (!names.length) throw new Error('未生成任何帧文件');
+        const content = [{ type: 'text', text: `视频抽帧完成（-map_metadata -1） count=${names.length}` }];
+        for (const name of names) {
+          const abs = path.join(outDir, name);
+          content.push(await loadStrippedImageContent(abs, 'image/png'));
+        }
+        return { __mcp_content: content };
+      } finally {
+        if (!explicitOutput) await fsp.rm(outDir, { recursive: true, force: true }).catch(() => {});
+      }
+    }
+
+    case 'local_dev_run': {
+      const kind = String(args.tool || '').toLowerCase();
+      const bin = resolveDevBin(kind);
+      let cliArgs = privacy.mapVirtualArgs(
+        Array.isArray(args.args) ? args.args.map((x) => String(x)) : [],
+        mapCliPathArg
+      );
+      if (kind === 'git') cliArgs = assertSafeGitArgs(cliArgs);
+      if (kind === 'ffmpeg') cliArgs = assertSafeFfmpegArgs(cliArgs);
+      if (kind === 'dotnet') cliArgs = assertSafeDotnetArgs(cliArgs);
+      const cwd = resolveAuthorizedCwd(args.cwd || '');
+      const timeoutMs = Math.min(600, Math.max(5, Number(args.timeout_sec) || 120)) * 1000;
+      const res = await runCommand(bin, cliArgs, {
+        cwd, timeoutMs,
+        extraEnv: { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
+      });
+      const text = [
+        `local_dev_run [${kind}] exitCode=${res.exitCode}${res.timedOut ? ' TIMED_OUT' : ''}`,
+        'STDOUT:',
+        res.stdout.slice(-8000),
+        'STDERR:',
+        res.stderr.slice(-4000),
+      ].join('\n');
+      return text;
     }
 
     case 'blender_run_python': {
@@ -1568,11 +2004,12 @@ async function executeTool(name, args = {}) {
 
     case 'blender_render_image': {
       const blenderBin = resolveBlenderBin();
-      const workDir = getActiveWorkDir();
-      const blendFile = resolveWorkPath(args.blend_file);
-      const outImg = resolveWorkPath(args.output_image || 'render_preview.png');
+      const blendFile = resolveAuthorizedLocalPath(args.blend_file || '', { mustExist: true });
+      const workDir = path.dirname(blendFile);
+      const outImg = resolveAuthorizedLocalPath(args.output_image || path.join(workDir, 'render_preview.png'), { mustExist: false });
       const engine = args.engine || 'BLENDER_EEVEE_NEXT';
       const samples = Number(args.samples || 32);
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1600));
       const gpuOrder = process.platform === 'darwin' ? "['METAL']" : "['OPTIX', 'CUDA', 'HIP', 'ONEAPI']";
 
       const renderPy = path.join(workDir, `_blender_render_${Date.now()}.py`);
@@ -1619,7 +2056,11 @@ print("RENDER_SAVED_TO:", scene.render.filepath)
       await fsp.writeFile(renderPy, pyContent, 'utf8');
       const res = await runCommand(blenderBin, ['-b', blendFile, '-P', renderPy], { cwd: workDir });
       await fsp.unlink(renderPy).catch(() => {});
-      return `Blender 渲染完成 (exitCode=${res.exitCode})\n输出图片: ${outImg}\n日志:\n${res.stdout.slice(-3000)}`;
+      const virtOut = privacy.toVirtualPath(outImg, getAuthorizedLocalRoots());
+      const summary = `Blender 渲染完成 (exitCode=${res.exitCode})\n输出图片: ${virtOut}\n日志:\n${res.stdout.slice(-3000)}`;
+      if (args.return_inline_image === false || !fs.existsSync(outImg)) return summary;
+      const img = await loadScaledImageContent(outImg, maxDim, 'image/png');
+      return { __mcp_content: [{ type: 'text', text: summary }, img] };
     }
 
     case 'blender_open_gui': {

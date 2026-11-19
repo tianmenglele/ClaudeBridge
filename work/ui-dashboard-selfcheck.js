@@ -339,6 +339,16 @@ check(
     /runRgSearch/.test(privacyShield)
 );
 check(
+  'mcpPrivacyVisualDevTools',
+  /stripImageMetadata/.test(privacyShield) &&
+    /mapVirtualArgs/.test(privacyShield) &&
+    /local_view_image/.test(privacyShield) &&
+    /local_extract_video_frames/.test(privacyShield) &&
+    /local_dev_run/.test(privacyShield) &&
+    /mac_screen_capture/.test(privacyShield) &&
+    /capture_screen/.test(privacyShield)
+);
+check(
   'mcpLocalChatsToolsWired',
   /local_chats_list/.test(mcpSrv) &&
     /LOCAL_CHATS_TOOL_DEFS/.test(mcpSrv) &&
@@ -346,6 +356,38 @@ check(
     /privacyHealthPayload/.test(mcpSrv)
 );
 check('mcpVirtualPaths', /\/workspace/.test(mcpSrv) && /parseVirtualInput/.test(mcpSrv));
+check(
+  'mcpGodotCaptureAndDevRun',
+  /godot_capture_frames/.test(mcpSrv) &&
+    /--write-movie/.test(mcpSrv) &&
+    /local_view_image/.test(mcpSrv) &&
+    /local_extract_video_frames/.test(mcpSrv) &&
+    /local_dev_run/.test(mcpSrv) &&
+    /mapVirtualArgs/.test(mcpSrv) &&
+    /assertSafeGitArgs/.test(mcpSrv) &&
+    /show_window|showWindow/.test(mcpSrv) &&
+    /stripImageMetadata/.test(mcpSrv)
+);
+check(
+  'mcpPrivacyNegativesNoDesktopCapture',
+  /BLOCKED_TOOL_NAMES/.test(privacyShield) &&
+    /mac_screen_capture/.test(privacyShield) &&
+    !/SAFE_META_TOOLS[\s\S]{0,200}mac_screen_capture/.test(privacyShield) &&
+    /严禁 push\/fetch\/pull\/clone\/remote\/config\/credential|禁止的 git 子命令/.test(mcpSrv) &&
+    /绝不截|非桌面截图|禁止用于桌面/.test(mcpSrv)
+);
+check(
+  'mcpGuideMentionsVisualDev',
+  (() => {
+    const sj = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8');
+    return (
+      /local_view_image/.test(sj) &&
+      /godot_capture_frames/.test(sj) &&
+      /local_dev_run/.test(sj) &&
+      /buildLocalMcpGuideMarkdown/.test(sj)
+    );
+  })()
+);
 
 const updates = fs.readFileSync(path.join(root, 'server/public/updates.html'), 'utf8');
 check('updatesPageCore', /\/api\/updates\/overview/.test(updates) && /\/api\/updates\/check/.test(updates) && /\/api\/updates\/upgrade/.test(updates));
@@ -536,6 +578,203 @@ check(
     /@media \(max-width: 640px\)/.test(taktCloudcliQuota)
 );
 
+
+// Execute isolated production helpers without importing/starting the MCP server.
+async function runP0SecurityChecks() {
+  const assert = require('node:assert/strict');
+  const vm = require('node:vm');
+  const { EventEmitter } = require('node:events');
+  const privacy = require('../mcp-server/privacy-shield');
+  const source = fs.readFileSync(path.join(root, 'mcp-server/server.js'), 'utf8');
+  const fixtureDir = fs.mkdtempSync(path.join(selfcheckHome, 'p0-'));
+  const fixtureRoots = [{ rawPath: fixtureDir, realPath: fixtureDir, role: 'workspace', virtual: '/workspace' }];
+  const context = {
+    fs, fsp: fs.promises, path, os, Buffer, privacy, process, setTimeout, clearTimeout,
+    MAC_WORK_DIR: fixtureDir,
+    getAuthorizedLocalRoots: () => fixtureRoots,
+    getActiveWorkDir: () => fixtureDir,
+    mapRemotePrefixToRelative: () => null,
+    isPathWithinRoot: privacy.isPathWithinRoot,
+  };
+  function helper(name) {
+    const match = source.match(new RegExp('^(?:async )?function ' + name + '\\([^]*?^}', 'm'));
+    assert.ok(match, 'Missing production helper: ' + name);
+    return match[0];
+  }
+  vm.createContext(context);
+  vm.runInContext([
+    'assertSafeFfmpegArgs', 'assertSafeDotnetArgs', 'readPngSize', 'scaleImageFileIfNeeded',
+    'loadStrippedImageContent', 'loadScaledImageContent', 'runCommand',
+    'resolveAuthorizedLocalPath', 'mapCliPathArg',
+  ].map(helper).join('\n'), context);
+  try {
+    for (const format of ['gdigrab', 'dshow', 'x11grab', 'avfoundation', 'kmsgrab', 'v4l2', 'alsa', 'pulse', 'lavfi']) {
+      assert.throws(() => context.assertSafeFfmpegArgs(['-f', format, '-i', 'fixture', 'out.mp4']), /Forbidden/);
+      assert.throws(() => context.assertSafeFfmpegArgs(['-f', format.toUpperCase(), 'out.mp4']), /Forbidden/);
+    }
+    assert.throws(() => context.assertSafeFfmpegArgs(['-f=gdigrab', 'out.mp4']), /Forbidden/);
+    const ffArgs = ['-i', 'in.mp4', '-vf', 'scale=iw/2:ih/2', 'out.mp4'];
+    assert.deepEqual(Array.from(context.assertSafeFfmpegArgs(ffArgs)), ['-i', 'in.mp4', '-vf', 'scale=iw/2:ih/2', '-map_metadata', '-1', 'out.mp4']);
+    assert.equal(ffArgs.length, 5, 'guard must not mutate input');
+    assert.deepEqual(Array.from(context.assertSafeFfmpegArgs(['-i', 'in.mp4', '-'])), ['-i', 'in.mp4', '-map_metadata', '-1', '-']);
+    assert.equal(context.assertSafeFfmpegArgs(['-i', 'in.mp4', '-map_metadata', '-1', 'out.mp4']).filter(x => x === '-map_metadata').length, 1);
+    check('p0FfmpegCaptureBlockedAndMetadataInjected', true);
+
+    for (const cmd of ['build', 'test', 'format', 'clean', 'list', '--version']) assert.equal(context.assertSafeDotnetArgs([cmd])[0], cmd);
+    for (const cmd of ['', 'run', 'exec', 'new', 'tool', 'fsi', '--info', '--list-sdks']) assert.throws(() => context.assertSafeDotnetArgs(cmd ? [cmd] : []), /Forbidden/);
+    assert.throws(() => context.assertSafeDotnetArgs(['--info', 'build']), /Forbidden/);
+    check('p0DotnetSubcommandWhitelist', true);
+
+    const plain = ['res://scenes/main.tscn', '-c', 'print(1/2)', 'scale=iw/2:ih/2', 'relative/path', 'a\\b', '--flag'];
+    assert.deepEqual(privacy.mapVirtualArgs(plain, () => { throw new Error('non-path mapped'); }), plain);
+    const rejected = new Error('synthetic authorization rejection');
+    for (const token of ['/workspace/a', '/chats/x', '/extra/test/a', 'Q:\\outside', '\\\\host\\share', '~/secret', '/home/u/a', '/Users/u/a', '/etc/a', '/root/a', '/proc/a', 'prefix.SsH.suffix']) {
+      assert.throws(() => privacy.mapVirtualArgs([token], () => { throw rejected; }), e => e === rejected);
+    }
+    for (const token of ['/workspace/.ssh/fake-key', '/workspace/.SSH/fake-key', 'Q:\\outside\\fake-file']) {
+      assert.throws(() => privacy.mapVirtualArgs([token], context.mapCliPathArg), /拒绝访问/);
+    }
+    assert.throws(() => privacy.mapVirtualArgs(['/workspace/a'], () => ''), /rejected/);
+    assert.equal(privacy.mapVirtualArgs(['/workspace/a'], context.mapCliPathArg)[0], path.join(fixtureDir, 'a'));
+    const cleanEnv = privacy.buildSanitizedToolEnv({ USER: 'fixture-user', USERNAME: 'fixture-user', PYTHONNOUSERSITE: '1' });
+    assert.ok(!('USER' in cleanEnv) && !('USERNAME' in cleanEnv));
+    assert.equal(cleanEnv.PYTHONNOUSERSITE, '1');
+    check('p0ArgMappingFailsClosedWithoutSlashCorruption', true);
+
+    let spawned;
+    context.spawn = (cmd, args, options) => {
+      spawned = { cmd, args, options };
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter(); child.stderr = new EventEmitter(); child.kill = () => {};
+      process.nextTick(() => child.emit('close', 0));
+      return child;
+    };
+    await context.runCommand('fixture', [], { extraEnv: { USER: 'leak', USERNAME: 'leak', PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' } });
+    assert.equal(spawned.options.env.PYTHONNOUSERSITE, '1');
+    assert.equal(spawned.options.env.PYTHONDONTWRITEBYTECODE, '1');
+    assert.equal(spawned.options.env.PYTHONIOENCODING, 'utf-8');
+    assert.ok(!('USER' in spawned.options.env) && !('USERNAME' in spawned.options.env));
+    assert.throws(() => context.runCommand('C:\\fixture\\ffmpeg.exe', ['-f', 'gdigrab', 'out.mp4']), /Forbidden/);
+    assert.throws(() => context.runCommand('dotnet', ['run']), /Forbidden/);
+    await context.runCommand('ffmpeg', ['-i', 'in.mp4', 'out.mp4']);
+    assert.ok(spawned.args.includes('-map_metadata'));
+    const devBlock = source.slice(source.indexOf("    case 'local_dev_run':"), source.indexOf("    case 'blender_run_python':"));
+    assert.match(devBlock, /assertSafeFfmpegArgs/);
+    assert.match(devBlock, /assertSafeDotnetArgs/);
+    assert.match(devBlock, /extraEnv:\s*\{\s*PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8'/);
+    vm.runInContext("async function devFixture(args) { switch ('local_dev_run') {\n" + devBlock + '\n} }', context);
+    context.resolveDevBin = (kind) => kind;
+    context.resolveAuthorizedCwd = () => fixtureDir;
+    await context.devFixture({ tool: 'python', args: ['-c', 'print(1/2)'] });
+    assert.deepEqual(Array.from(spawned.args), ['-c', 'print(1/2)']);
+    assert.equal(spawned.options.env.PYTHONNOUSERSITE, '1');
+    assert.equal(spawned.options.env.PYTHONDONTWRITEBYTECODE, '1');
+    assert.equal(spawned.options.env.PYTHONIOENCODING, 'utf-8');
+    await assert.rejects(context.devFixture({ tool: 'ffmpeg', args: ['-f', 'gdigrab', 'out.mp4'] }), /Forbidden/);
+    await assert.rejects(context.devFixture({ tool: 'dotnet', args: ['run'] }), /Forbidden/);
+    check('p0RunCommandExtraEnvAndGuardsWired', true);
+
+    function chunk(type, data) {
+      const out = Buffer.alloc(12 + data.length);
+      out.writeUInt32BE(data.length); out.write(type, 4, 'ascii'); data.copy(out, 8);
+      return out;
+    }
+    const header = Buffer.alloc(13); header.writeUInt32BE(2, 0); header.writeUInt32BE(2, 4);
+    const image = Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', header), chunk('tEXt', Buffer.from('Author\0fixture-private-marker')), chunk('IEND', Buffer.alloc(0))]);
+    const imagePath = path.join(fixtureDir, 'original.png');
+    fs.writeFileSync(imagePath, image);
+    const stat = fs.statSync(imagePath);
+    const result = await context.loadStrippedImageContent(imagePath);
+    assert.deepEqual(fs.readFileSync(imagePath), image);
+    assert.equal(fs.statSync(imagePath).mtimeMs, stat.mtimeMs);
+    assert.ok(!Buffer.from(result.data, 'base64').includes(Buffer.from('fixture-private-marker')));
+    assert.notEqual(result.data, image.toString('base64'));
+    check('p0LoadStrippedImageNeverOverwritesOriginal', true);
+
+    let scaledPath;
+    context.resolveDevBin = () => 'fixture-ffmpeg';
+    context.runCommand = async (_cmd, args) => {
+      scaledPath = args[args.length - 1];
+      fs.writeFileSync(scaledPath, image);
+      return { exitCode: 0, stderr: '', stdout: '' };
+    };
+    await context.loadScaledImageContent(imagePath, 1);
+    assert.ok(privacy.isPathWithinRoot(scaledPath, os.tmpdir()));
+    assert.notEqual(path.dirname(scaledPath), fixtureDir);
+    assert.ok(!fs.existsSync(scaledPath) && !fs.existsSync(path.dirname(scaledPath)));
+    assert.deepEqual(fs.readFileSync(imagePath), image);
+    const originalLoader = context.loadStrippedImageContent;
+    context.loadStrippedImageContent = async () => { throw new Error('fixture read failure'); };
+    await assert.rejects(context.loadScaledImageContent(imagePath, 1), /fixture read failure/);
+    assert.ok(!fs.existsSync(path.dirname(scaledPath)));
+    context.loadStrippedImageContent = originalLoader;
+    context.runCommand = async (_cmd, args) => { scaledPath = args[args.length - 1]; fs.writeFileSync(scaledPath, image); return { exitCode: 1 }; };
+    const fallback = await context.scaleImageFileIfNeeded(imagePath, 1);
+    assert.equal(fallback.path, imagePath); assert.equal(fallback.isTemp, false);
+    assert.ok(!fs.existsSync(path.dirname(scaledPath)));
+    check('p0ScaledImagesTempOnlyAndFinallyCleaned', true);
+
+    const start = source.indexOf("    case 'godot_capture_frames': {");
+    const end = source.indexOf("    case 'godot_open_editor': {", start);
+    vm.runInContext("async function captureFixture(args) { switch ('godot_capture_frames') {\n" + source.slice(start, end) + '\n} }', context);
+    context.resolveGodotBin = () => 'fixture-godot';
+    context.resolveDevBin = () => 'fixture-ffmpeg';
+    let captureDir;
+    let godotArgs;
+    let videoCalls = 0;
+    context.runCommand = async (cmd, args) => {
+      if (cmd === 'fixture-godot') {
+        godotArgs = args;
+        captureDir = path.dirname(args[args.indexOf('--write-movie') + 1]);
+        const count = Number(args[args.indexOf('--quit-after') + 1]);
+        for (let i = 0; i < count; i++) fs.writeFileSync(path.join(captureDir, 'frame' + String(i).padStart(8, '0') + '.png'), image);
+      } else {
+        videoCalls++;
+        assert.equal(args[args.indexOf('-map_metadata') + 1], '-1');
+        assert.ok(args.includes('+bitexact'));
+        fs.writeFileSync(args[args.length - 1], Buffer.from('fixture-video'));
+      }
+      return { exitCode: 0, timedOut: false, stderr: '', stdout: '' };
+    };
+    const seen = [];
+    context.loadScaledImageContent = async (p) => { seen.push(path.basename(p)); return { type: 'image', data: '', mimeType: 'image/png' }; };
+    await context.captureFixture({ project_dir: '/workspace', frames: 3, extra_args: ['--verbose', '/workspace/asset', 'res://scenes/main.tscn'], save_video: true });
+    assert.equal(godotArgs[godotArgs.indexOf('--quit-after') + 1], '7');
+    assert.ok(godotArgs.includes(path.join(fixtureDir, 'asset')) && godotArgs.includes('res://scenes/main.tscn'));
+    assert.deepEqual(seen, ['frame00000002.png', 'frame00000004.png', 'frame00000006.png']);
+    assert.ok(!fs.existsSync(captureDir)); assert.equal(videoCalls, 0);
+    assert.ok(!fs.existsSync(path.join(fixtureDir, '.takt_capture')));
+    context.loadScaledImageContent = async () => { throw new Error('fixture image failure'); };
+    await assert.rejects(context.captureFixture({ project_dir: '/workspace', frames: 1 }), /fixture image failure/);
+    assert.ok(!fs.existsSync(captureDir));
+    seen.length = 0;
+    context.loadScaledImageContent = async (p) => { seen.push(path.basename(p)); return { type: 'image', data: '', mimeType: 'image/png' }; };
+    await assert.rejects(context.captureFixture({ project_dir: '/workspace', extra_args: ['/workspace/.ssh/fake'] }), /拒绝访问/);
+    await assert.rejects(context.captureFixture({ project_dir: '/workspace', extra_args: ['--write-movie=bad.png'] }), /override/);
+    const output = path.join(fixtureDir, 'capture-output');
+    await context.captureFixture({ project_dir: '/workspace', output_dir: output, frames: 2, skip_frames: 0, save_video: true });
+    assert.equal(videoCalls, 1);
+    assert.ok(fs.existsSync(path.join(output, 'preview.mp4')) && fs.existsSync(captureDir));
+    assert.equal(godotArgs[godotArgs.indexOf('--quit-after') + 1], '4');
+    assert.deepEqual(seen, ['frame00000001.png', 'frame00000003.png']);
+    const existingPreview = fs.readFileSync(path.join(output, 'preview.mp4'));
+    await assert.rejects(context.captureFixture({ project_dir: '/workspace', output_dir: output, frames: 1, save_video: true }), /exist|EEXIST/i);
+    assert.deepEqual(fs.readFileSync(path.join(output, 'preview.mp4')), existingPreview);
+    assert.ok(!fs.existsSync(captureDir), 'failed explicit capture artifacts cleaned');
+    const originalRunner = context.runCommand;
+    context.runCommand = async (cmd, args) => {
+      const result = await originalRunner(cmd, args);
+      return { ...result, exitCode: 1, stderr: 'fixture Godot failure' };
+    };
+    await assert.rejects(context.captureFixture({ project_dir: '/workspace', frames: 1 }), /fixture Godot failure/);
+    assert.ok(!fs.existsSync(captureDir), 'failed Godot capture temp directory cleaned');
+    check('p0GodotTempCleanupSamplingExtrasAndVideo', true);
+  } finally {
+    fs.rmSync(fixtureDir, { recursive: true, force: true });
+  }
+}
+const p0SecurityChecks = runP0SecurityChecks().catch(e => check('p0SecurityChecks', false, e.stack || e.message));
+
 const env = { ...process.env, PORT: port, TAKT_PORT: port, TAKT_HOME: selfcheckHome, TAKT_NO_OPEN: '1' };
 const p = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
@@ -553,6 +792,7 @@ async function doneBoot() {
   finished = true;
   clearTimeout(timer);
   try {
+    await p0SecurityChecks;
     const base = `http://127.0.0.1:${port}`;
     const plat = await (await fetch(`${base}/api/platform`)).json();
     check('platformOk', !!plat.ok, plat.uiAssetsVersion);

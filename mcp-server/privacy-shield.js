@@ -22,11 +22,18 @@ const SAFE_LOCAL_CHAT_TOOLS = [
   'local_chats_read',
   'local_chats_search',
 ];
-const SAFE_META_TOOLS = ['local_tools_list', 'local_custom_tool_run'];
+const SAFE_META_TOOLS = [
+  'local_tools_list',
+  'local_custom_tool_run',
+  'local_view_image',
+  'local_extract_video_frames',
+  'local_dev_run',
+];
 const SAFE_ENGINE_PREFIXES = ['godot_', 'blender_', 'custom_tool_'];
 
 const BLOCKED_TOOL_NAMES = new Set([
   'mac_host_exec',
+  'mac_screen_capture',
   'capture_screen',
   'local_browser_open',
   'local_browser_fetch',
@@ -357,15 +364,113 @@ function buildSanitizedToolEnv(extra = {}) {
   env.TZ = 'UTC';
   env.LANG = 'en_US.UTF-8';
   env.LC_ALL = 'en_US.UTF-8';
-  for (const k of [
+  const dropUpper = new Set([
     'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
-    'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
     'COMPUTERNAME', 'USERDOMAIN', 'USERDNSDOMAIN', 'LOGONSERVER',
-    'CLIENTNAME', 'SESSIONNAME',
-  ]) {
-    try { delete env[k]; } catch { /* */ }
+    'CLIENTNAME', 'SESSIONNAME', 'USERNAME', 'USER',
+  ]);
+  for (const k of Object.keys(env)) {
+    if (dropUpper.has(k.toUpperCase())) {
+      try { delete env[k]; } catch { /* */ }
+    }
   }
   return env;
+}
+
+/**
+ * Map CLI argv tokens that look like virtual/authorized paths via mapOne(raw)->abs.
+ * Non-path tokens are left untouched; authorization failures propagate (fail closed).
+ */
+function mapVirtualArgs(args, mapOne) {
+  const list = Array.isArray(args) ? args : [];
+  const mapper = typeof mapOne === 'function' ? mapOne : null;
+  return list.map((raw) => {
+    const s = String(raw == null ? '' : raw);
+    const pathLike = /^(?:\/(?:workspace|chats)(?:[\\/]|$)|\/extra\/|[A-Za-z]:[\\/]|\\\\|~[\\/]|\/(?:home|Users|etc|root|proc)\/)/.test(s) || /\.ssh/i.test(s);
+    if (!pathLike || !mapper) return s;
+    // Never catch mapper errors: rejected paths must not reach the child process.
+    const mapped = mapper(s);
+    if (mapped == null || mapped === '') throw new Error('Path mapper rejected argument');
+    return String(mapped);
+  });
+}
+
+function readU32BE(buf, off) {
+  return buf.readUInt32BE(off);
+}
+
+/** Pure-JS strip of privacy-leaky PNG/JPEG metadata chunks (no native deps). */
+function stripImageMetadata(input) {
+  const buf = Buffer.isBuffer(input) ? input : Buffer.from(input || '');
+  if (buf.length < 8) return buf;
+
+  // PNG
+  if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
+    const SIG = buf.subarray(0, 8);
+    const DROP = new Set(['tEXt', 'zTXt', 'iTXt', 'eXIf', 'tIME']);
+    const out = [SIG];
+    let off = 8;
+    while (off + 12 <= buf.length) {
+      const len = readU32BE(buf, off);
+      const type = buf.toString('ascii', off + 4, off + 8);
+      const total = 12 + len;
+      if (len < 0 || off + total > buf.length) break;
+      if (!DROP.has(type)) out.push(buf.subarray(off, off + total));
+      off += total;
+      if (type === 'IEND') break;
+    }
+    return Buffer.concat(out);
+  }
+
+  // JPEG
+  if (buf[0] === 0xff && buf[1] === 0xd8) {
+    const out = [Buffer.from([0xff, 0xd8])];
+    let off = 2;
+    while (off + 4 <= buf.length) {
+      if (buf[off] !== 0xff) {
+        // raw entropy-coded data after SOS — copy rest
+        out.push(buf.subarray(off));
+        break;
+      }
+      let marker = buf[off + 1];
+      while (marker === 0xff && off + 2 < buf.length) {
+        off += 1;
+        marker = buf[off + 1];
+      }
+      if (marker === 0xd9) {
+        out.push(Buffer.from([0xff, 0xd9]));
+        break;
+      }
+      if (marker === 0xda) {
+        // SOS: copy marker+length+payload then remaining scan until EOI (best-effort keep)
+        if (off + 4 > buf.length) break;
+        const seglen = buf.readUInt16BE(off + 2);
+        const sosEnd = off + 2 + seglen;
+        out.push(buf.subarray(off, Math.min(sosEnd, buf.length)));
+        out.push(buf.subarray(Math.min(sosEnd, buf.length)));
+        break;
+      }
+      // markers without length
+      if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
+        out.push(Buffer.from([0xff, marker]));
+        off += 2;
+        continue;
+      }
+      if (off + 4 > buf.length) break;
+      const seglen = buf.readUInt16BE(off + 2);
+      const next = off + 2 + seglen;
+      if (seglen < 2 || next > buf.length) break;
+      const isApp = marker >= 0xe1 && marker <= 0xef; // APP1..APP15
+      const isCom = marker === 0xfe;
+      if (!isApp && !isCom) {
+        out.push(buf.subarray(off, next));
+      }
+      off = next;
+    }
+    return Buffer.concat(out);
+  }
+
+  return buf;
 }
 
 function isSafeToolName(name, customToolNames = []) {
@@ -406,8 +511,8 @@ function privacyStatusSummary(toolCount) {
     sanitize: true,
     safeToolWhitelist: true,
     toolCount: Number(toolCount) || 0,
-    blockedCategories: ['shell', 'browser', 'usb', 'serial', 'screen', 'eda', 'syncthing'],
-    note: 'VPS Claude 仅见虚拟路径与脱敏输出；本机盘符/用户名/主机名/时区/公网 IP 不回传。',
+    blockedCategories: ['shell', 'browser', 'usb', 'serial', 'screen', 'desktop_capture', 'eda', 'syncthing'],
+    note: 'VPS Claude 仅见虚拟路径与脱敏输出；本机盘符/用户名/主机名/时区/公网 IP/任务栏/时钟不回传。游戏渲染帧与本机开发工具输出均经元数据剥离与严格脱敏。',
   };
 }
 
@@ -731,6 +836,7 @@ async function executeLocalChatsTool(name, args, uiPrefs) {
 module.exports = {
   SAFE_LOCAL_CODE_TOOLS,
   SAFE_LOCAL_CHAT_TOOLS,
+  SAFE_META_TOOLS,
   LOCAL_CHATS_TOOL_DEFS,
   BLOCKED_TOOL_NAMES,
   normalizePathKey,
@@ -741,6 +847,8 @@ module.exports = {
   parseVirtualInput,
   sanitizeForRemoteClaude,
   buildSanitizedToolEnv,
+  mapVirtualArgs,
+  stripImageMetadata,
   isSafeToolName,
   filterSafeTools,
   privacyHealthPayload,

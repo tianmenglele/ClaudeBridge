@@ -63,6 +63,8 @@ sealed partial class MainForm : Form
     EventWaitHandle? _wakeEvent;
     Thread? _wakeThread;
     volatile bool _wakeStop;
+    int _wakeRequested;
+    System.Windows.Forms.Timer? _wakePollTimer;
     SynchronizationContext? _uiSync;
     bool _shownOnce;
     bool _forceExit;
@@ -321,6 +323,14 @@ sealed partial class MainForm : Form
 
         try
         {
+            _wakePollTimer = new System.Windows.Forms.Timer { Interval = 150 };
+            _wakePollTimer.Tick += (_, _) =>
+            {
+                if (Interlocked.Exchange(ref _wakeRequested, 0) == 1)
+                    ShowFromTray();
+            };
+            _wakePollTimer.Start();
+
             _wakeEvent = new EventWaitHandle(false, EventResetMode.AutoReset, Program.WakeEventName);
             _wakeStop = false;
             _wakeThread = new Thread(() =>
@@ -332,16 +342,22 @@ sealed partial class MainForm : Form
                         if (_wakeEvent == null) break;
                         if (!_wakeEvent.WaitOne(500)) continue;
                         if (_wakeStop) break;
+                        Interlocked.Exchange(ref _wakeRequested, 1);
                         try
                         {
                             var ctx = _uiSync;
-                            if (ctx != null) ctx.Post(_ => ShowFromTray(), null);
-                            else if (IsHandleCreated) BeginInvoke(new Action(ShowFromTray));
+                            if (ctx != null) ctx.Post(_ =>
+                            {
+                                if (Interlocked.Exchange(ref _wakeRequested, 0) == 1)
+                                    ShowFromTray();
+                            }, null);
+                            else if (IsHandleCreated) BeginInvoke(new Action(() =>
+                            {
+                                if (Interlocked.Exchange(ref _wakeRequested, 0) == 1)
+                                    ShowFromTray();
+                            }));
                         }
-                        catch
-                        {
-                            try { if (IsHandleCreated) BeginInvoke(new Action(ShowFromTray)); } catch { }
-                        }
+                        catch { }
                     }
                     catch { break; }
                 }
@@ -358,6 +374,8 @@ sealed partial class MainForm : Form
     void StopWakeListener()
     {
         _wakeStop = true;
+        try { _wakePollTimer?.Stop(); _wakePollTimer?.Dispose(); } catch { }
+        _wakePollTimer = null;
         try { _wakeEvent?.Set(); } catch { }
         try { _wakeEvent?.Dispose(); } catch { }
         _wakeEvent = null;
@@ -428,7 +446,8 @@ sealed partial class MainForm : Form
         if (_opts.MainFormE2E || _opts.GuiVerify) return;
         try
         {
-            ShowInTaskbar = false;
+            // Never toggle ShowInTaskbar on a WebView2 host Form: toggling ShowInTaskbar calls
+            // RecreateHandle() and breaks the HWND/WebView2 parent. Hide() already removes it from taskbar.
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
             Hide();
@@ -462,7 +481,6 @@ sealed partial class MainForm : Form
         {
             if (IsDisposed) return;
             if (!Visible) Show();
-            if (!ShowInTaskbar) ShowInTaskbar = true;
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
             try { ShowWindow(Handle, 9); ShowWindow(Handle, 5); } catch { }

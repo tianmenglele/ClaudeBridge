@@ -106,8 +106,8 @@ static class Program
         {
             using var wake = EventWaitHandle.OpenExisting(WakeEventName);
             wake.Set();
-            // Give the primary instance enough time to run ShowFromTray before EnumWindows.
-            Thread.Sleep(250);
+            // Give the primary instance enough time (wake timer = 150ms) to run ShowFromTray before EnumWindows.
+            Thread.Sleep(350);
             return true;
         }
         catch

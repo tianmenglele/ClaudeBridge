@@ -330,6 +330,27 @@ check(
     /\/api\/cloudcli\/remote-access/.test(home) &&
     /LAYOUT-20261118-redesign-v3/.test(fs.readFileSync(path.join(root, 'server/server.js'), 'utf8'))
 );
+check(
+  'homeRemoteAccessThreeModes',
+  /data-ra-tab="lan"/.test(home) &&
+    /data-ra-tab="ts"/.test(home) &&
+    /data-ra-tab="vps"/.test(home) &&
+    /btnToggleVpsDirect/.test(home) &&
+    /chkVpsDirectAck/.test(home) &&
+    /\/api\/cloudcli\/vps-direct/.test(home) &&
+    /tailscale\.com\/download\/windows/.test(home) &&
+    /apps\.apple\.com\/app\/tailscale\/id1470499037/.test(home) &&
+    /play\.google\.com\/store\/apps\/details\?id=com\.tailscale\.ipn/.test(home) &&
+    /pkgs\.tailscale\.com\/stable\/#android/.test(home) &&
+    /vps-public-direct/.test(fs.readFileSync(path.join(root, 'server/server.js'), 'utf8'))
+);
+check(
+  'localMediaMobileInline',
+  /playsinline/.test(localMediaUi) &&
+    /webkit-playsinline/.test(localMediaUi) &&
+    /takt-lb-close/.test(localMediaUi) &&
+    /@media \(hover: none\)/.test(localMediaUi)
+);
 const offlineQr = fs.readFileSync(path.join(root, 'server/public/takt-offline-qr.js'), 'utf8');
 check(
   'homeOfflineQrEncoder',
@@ -1062,6 +1083,30 @@ async function runLocalMediaHttpChecks() {
     check('localMediaBlockRebindHost', (await req(q('/workspace/clip.mp4', 'raw'), { host: 'evil.example:80' })).status === 403);
     check('localMediaBlockCrossSite', (await req(q('/workspace/clip.mp4', 'raw'), { 'sec-fetch-site': 'cross-site' })).status === 403);
     check('localMediaBlockRemotePeer', quotaProxy.canServeLocalMedia({ socket: { remoteAddress: '192.168.1.20' }, headers: { host: '127.0.0.1:3001' } }) === false);
+    const mediaAuth = require(path.join(root, 'server/media-auth'));
+    const cookieLine = mediaAuth.buildSetCookie({ secure: false });
+    const cookiePair = cookieLine.split(';')[0];
+    check(
+      'localMediaDenyLanNoCookie',
+      quotaProxy.canServeLocalMedia({
+        socket: { remoteAddress: '192.168.1.20' },
+        headers: { host: '192.168.1.20:3001', 'sec-fetch-site': 'same-origin' },
+      }, { remoteAccessEnabled: true }) === false
+    );
+    check(
+      'localMediaAllowLanWithLoginCookie',
+      quotaProxy.canServeLocalMedia({
+        socket: { remoteAddress: '192.168.1.20' },
+        headers: { host: '192.168.1.20:3001', cookie: cookiePair, 'sec-fetch-site': 'same-origin' },
+      }, { remoteAccessEnabled: true }) === true
+    );
+    check(
+      'localMediaAllowBridgeToken',
+      quotaProxy.canServeLocalMedia({
+        socket: { remoteAddress: '10.0.0.8' },
+        headers: { host: '10.0.0.8:3001', 'x-takt-media-bridge-token': 'bridge-token-fixture-0123456789abcdef', 'sec-fetch-site': 'same-origin' },
+      }, { bridgeToken: 'bridge-token-fixture-0123456789abcdef' }) === true
+    );
     const page = (await req('/')).body.toString('utf8');
     check('localMediaInjected', /\/__takt\/quota-widget\.js/.test(page) && /\/__takt\/local-media\.js/.test(page));
     const ui = await req('/__takt_local_media_ui.js');

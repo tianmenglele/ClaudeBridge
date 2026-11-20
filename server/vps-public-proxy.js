@@ -1,0 +1,211 @@
+'use strict';
+/**
+ * Runs ON THE VPS (uploaded by vps-public-direct.js). Zero dependencies.
+ * https://0.0.0.0:<LISTEN_PORT>  →  CloudCLI 127.0.0.1:<UPSTREAM_PORT> (HTTP + WebSocket)
+ * Local media paths  →  127.0.0.1:<MEDIA_PORT> (ssh -R tunnel back to the desktop),
+ * only for browsers holding a signed __takt_media_ok cookie (minted after CloudCLI auth succeeds).
+ * Media is streamed through; nothing is written to disk here.
+ */
+const http = require('http');
+const https = require('https');
+const net = require('net');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+
+const DIR = process.env.TAKT_VPS_PROXY_DIR || __dirname;
+const ENV_PATH = path.join(DIR, 'vps-public-proxy.env');
+
+function loadEnv() {
+  const out = {};
+  try {
+    String(fs.readFileSync(ENV_PATH, 'utf8')).split(/\r?\n/).forEach((line) => {
+      const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+      if (m) out[m[1]] = m[2];
+    });
+  } catch { /* missing env → refuse below */ }
+  return out;
+}
+
+const ENV = loadEnv();
+// Secrets live only in this process after start; the 600 env file is removed.
+if (!process.env.TAKT_VPS_PROXY_KEEP_ENV) {
+  try { fs.unlinkSync(ENV_PATH); } catch { /* ignore */ }
+}
+const LISTEN_PORT = Number(ENV.LISTEN_PORT || 31443);
+const UPSTREAM = Number(ENV.UPSTREAM_PORT || 3101);
+const MEDIA_UP = Number(ENV.MEDIA_PORT || 18766);
+const BRIDGE = String(ENV.BRIDGE_TOKEN || '');
+const SECRET = String(ENV.COOKIE_SECRET || '');
+const TLS_KEY = ENV.TLS_KEY || path.join(DIR, 'tls.key');
+const TLS_CERT = ENV.TLS_CERT || path.join(DIR, 'tls.crt');
+const COOKIE = '__takt_media_ok';
+const TTL_MS = 12 * 3600 * 1000;
+const CSP = "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval'; connect-src *; img-src * data: blob:; style-src * 'unsafe-inline'; font-src * data:; frame-src *; worker-src * blob:;";
+
+if (BRIDGE.length < 32 || SECRET.length < 32) {
+  console.error('vps-public-proxy: missing BRIDGE_TOKEN / COOKIE_SECRET');
+  process.exit(2);
+}
+
+function hmac(payload) {
+  return crypto.createHmac('sha256', SECRET).update(payload).digest('hex');
+}
+
+function parseCookie(h) {
+  const o = Object.create(null);
+  String(h || '').split(';').forEach((p) => {
+    const i = p.indexOf('=');
+    if (i <= 0) return;
+    try { o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); } catch { /* bad cookie */ }
+  });
+  return o;
+}
+
+function verifyCookie(v) {
+  const parts = String(v || '').split('.');
+  if (parts.length !== 4 || parts[0] !== 'v1') return false;
+  const expect = hmac(parts.slice(0, 3).join('.'));
+  const a = Buffer.from(parts[3]);
+  const b = Buffer.from(expect);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  const exp = Number(parts[1]);
+  return Number.isFinite(exp) && Date.now() <= exp;
+}
+
+function mintCookieLine() {
+  const payload = 'v1.' + (Date.now() + TTL_MS) + '.' + crypto.randomBytes(8).toString('hex');
+  return COOKIE + '=' + encodeURIComponent(payload + '.' + hmac(payload))
+    + '; Path=/; HttpOnly; SameSite=Strict; Secure; Max-Age=' + Math.floor(TTL_MS / 1000);
+}
+
+function pathOnly(u) {
+  const s = String(u || '/');
+  const q = s.indexOf('?');
+  return q >= 0 ? s.slice(0, q) : s;
+}
+
+/** Media UI script: public JS, no cookie needed (it is loaded before login). */
+function isMediaUiPath(p) {
+  return p === '/__takt/local-media.js' || p === '/__takt_local_media_ui.js';
+}
+
+function isMediaDataPath(p) {
+  return p === '/__takt_local_media__';
+}
+
+function isAuthProbePath(p) {
+  return /^\/api\/(?:auth\/)?(?:user|projects)$/i.test(p);
+}
+
+function hasLoginCookie(req) {
+  return verifyCookie(parseCookie(req.headers.cookie)[COOKIE]);
+}
+
+function isCrossSite(req) {
+  return String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site';
+}
+
+function inject(html) {
+  if (html.indexOf('/__takt/local-media.js') >= 0) return html;
+  const tag = "<script defer src='/__takt/local-media.js'></script>";
+  const i = html.lastIndexOf('</body>');
+  return i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
+}
+
+function sendJson(res, status, obj) {
+  const body = Buffer.from(JSON.stringify(obj), 'utf8');
+  res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-store' });
+  res.end(body);
+}
+
+function proxy(req, res, port, toMedia) {
+  const headers = Object.assign({}, req.headers);
+  headers.host = '127.0.0.1:' + port;
+  delete headers['proxy-connection'];
+  delete headers['x-takt-media-bridge-token'];
+  if (toMedia) {
+    delete headers.cookie;
+    delete headers.authorization;
+    headers['x-takt-media-bridge-token'] = BRIDGE;
+  } else if (req.method === 'GET') {
+    headers['accept-encoding'] = 'identity';
+  }
+  const p = pathOnly(req.url);
+  const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false }, (upRes) => {
+    const ct = String(upRes.headers['content-type'] || '').toLowerCase();
+    const outHeaders = Object.assign({}, upRes.headers);
+    if (!toMedia && (upRes.statusCode || 0) === 200 && isAuthProbePath(p)) {
+      const prev = outHeaders['set-cookie'];
+      outHeaders['set-cookie'] = [].concat(prev || [], mintCookieLine());
+    }
+    if (toMedia || req.method !== 'GET' || ct.indexOf('text/html') < 0) {
+      res.writeHead(upRes.statusCode || 502, outHeaders);
+      upRes.pipe(res);
+      return;
+    }
+    const chunks = [];
+    upRes.on('data', (c) => chunks.push(c));
+    upRes.on('end', () => {
+      const buf = Buffer.from(inject(Buffer.concat(chunks).toString('utf8')), 'utf8');
+      delete outHeaders['content-length'];
+      delete outHeaders['content-encoding'];
+      delete outHeaders['content-security-policy'];
+      delete outHeaders['content-security-policy-report-only'];
+      outHeaders['content-security-policy'] = CSP;
+      outHeaders['content-length'] = buf.length;
+      res.writeHead(upRes.statusCode || 200, outHeaders);
+      res.end(buf);
+    });
+    upRes.on('error', () => { try { res.destroy(); } catch { /* */ } });
+  });
+  up.on('error', () => {
+    if (!res.headersSent) sendJson(res, 502, { ok: false, error: toMedia ? 'local media tunnel offline' : 'cloudcli upstream offline' });
+    else res.end();
+  });
+  req.pipe(up);
+}
+
+function handler(req, res) {
+  const p = pathOnly(req.url);
+  if (isMediaUiPath(p) || isMediaDataPath(p)) {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+    if (isCrossSite(req)) return sendJson(res, 403, { ok: false, error: 'cross-site media denied' });
+    if (isMediaDataPath(p) && !hasLoginCookie(req)) {
+      return sendJson(res, 403, { ok: false, exists: false, error: 'login required for local media' });
+    }
+    return proxy(req, res, MEDIA_UP, true);
+  }
+  return proxy(req, res, UPSTREAM, false);
+}
+
+function onUpgrade(req, socket, head) {
+  const p = pathOnly(req.url);
+  if (isMediaUiPath(p) || isMediaDataPath(p)) { socket.destroy(); return; }
+  const up = net.connect(UPSTREAM, '127.0.0.1', () => {
+    const lines = [req.method + ' ' + req.url + ' HTTP/1.1'];
+    for (let i = 0; i < req.rawHeaders.length; i += 2) {
+      const hk = String(req.rawHeaders[i]);
+      if (hk.toLowerCase() === 'host') lines.push('Host: 127.0.0.1:' + UPSTREAM);
+      else if (hk.toLowerCase() !== 'x-takt-media-bridge-token') lines.push(hk + ': ' + req.rawHeaders[i + 1]);
+    }
+    lines.push('', '');
+    up.write(lines.join('\r\n'));
+    if (head && head.length) up.write(head);
+    up.pipe(socket);
+    socket.pipe(up);
+  });
+  up.on('error', () => socket.destroy());
+  socket.on('error', () => up.destroy());
+}
+
+const server = https.createServer({ key: fs.readFileSync(TLS_KEY), cert: fs.readFileSync(TLS_CERT) }, handler);
+server.on('upgrade', onUpgrade);
+server.on('clientError', (_e, socket) => { try { socket.destroy(); } catch { /* */ } });
+server.listen(LISTEN_PORT, ENV.LISTEN_HOST || '0.0.0.0', () => {
+  console.log('takt-vps-public-proxy listening https://' + (ENV.LISTEN_HOST || '0.0.0.0') + ':' + LISTEN_PORT);
+});
+server.on('error', (e) => {
+  console.error('takt-vps-public-proxy listen error: ' + (e && e.code ? e.code : e));
+  process.exit(3);
+});

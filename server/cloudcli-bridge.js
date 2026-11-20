@@ -115,6 +115,23 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
         return 'zh-CN';
       }
     },
+    getBridgeToken: () => {
+      try {
+        const vpd = require('./vps-public-direct');
+        return vpd.getActiveBridgeToken();
+      } catch {
+        return null;
+      }
+    },
+    getRemoteAccessEnabled: () => {
+      try {
+        const uiPrefs = require('./ui-prefs');
+        const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
+        return !!ra.enabled;
+      } catch {
+        return false;
+      }
+    },
   });
   try {
     if (handle.ready) await handle.ready;

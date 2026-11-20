@@ -3678,6 +3678,17 @@ async function fetchClaudeMeta({ nodeId, cwd, parts, force }) {
 
 let lastRemoteCloudcliMeta = null;
 
+function vpsDirectCtx() {
+  return {
+    uiPrefs,
+    vpsWizard,
+    sshExec,
+    bridge: require('./cloudcli-bridge'),
+    getUpstreamPort: () => (lastRemoteCloudcliMeta && Number(lastRemoteCloudcliMeta.remotePort))
+      || require('./env-desktop').TAKT_REMOTE_CLOUDCLI_PORT || 3101,
+  };
+}
+
 function parseCloudOnboarding(text) {
   const src = String(text || '');
   const re = /CLOUD_ONBOARDING_JSON\s+(\{.*\})/g;
@@ -6004,6 +6015,31 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       });
       return;
     }
+    if (req.method === 'GET' && u.pathname === '/api/cloudcli/vps-direct') {
+      try {
+        const vpd = require('./vps-public-direct');
+        sendJson(res, 200, vpd.getStatus(vpsDirectCtx()));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/cloudcli/vps-direct') {
+      try {
+        const vpd = require('./vps-public-direct');
+        const body = await readJsonBody(req).catch(() => ({}));
+        const out = await vpd.setEnabled(vpsDirectCtx(), {
+          enabled: !!(body && body.enabled === true),
+          port: body && body.port,
+          ack: body && body.ack === true,
+        });
+        sendJson(res, 200, out);
+      } catch (e) {
+        const status = e && e.status === 400 ? 400 : 500;
+        sendJson(res, status, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/remote-access') {
       const bridge = require('./cloudcli-bridge');
       const body = await readJsonBody(req).catch(() => ({}));
@@ -8294,4 +8330,8 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(logLine.trim());
   const schemeABootTimer = setTimeout(() => { ensureSavedSchemeAAutoAsync('boot').catch(() => {}); }, 1500);
   if (schemeABootTimer && typeof schemeABootTimer.unref === 'function') schemeABootTimer.unref();
+  const vpsDirectBootTimer = setTimeout(() => {
+    try { require('./vps-public-direct').resumeIfEnabled(vpsDirectCtx()).catch(() => {}); } catch { /* */ }
+  }, 20000);
+  if (vpsDirectBootTimer && typeof vpsDirectBootTimer.unref === 'function') vpsDirectBootTimer.unref();
 });

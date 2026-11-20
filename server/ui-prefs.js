@@ -82,6 +82,7 @@ function defaults() {
       sshBridge: normalizeSshBridge({}),
     },
     cloudcliRemoteAccess: normalizeCloudcliRemoteAccess({ enabled: false, acked: false }),
+    vpsDirectAccess: { enabled: false, port: 31443, acked: false },
     updatedAt: null,
   };
 }
@@ -863,6 +864,18 @@ function load() {
         if (raw.cloudcliRemoteAccess && typeof raw.cloudcliRemoteAccess === 'object') {
           out.cloudcliRemoteAccess = normalizeCloudcliRemoteAccess(raw.cloudcliRemoteAccess);
         }
+        if (raw.vpsDirectAccess && typeof raw.vpsDirectAccess === 'object') {
+          try {
+            const vpd = require('./vps-public-direct');
+            out.vpsDirectAccess = vpd.normalizeVpsDirectAccess(raw.vpsDirectAccess);
+          } catch {
+            out.vpsDirectAccess = {
+              enabled: raw.vpsDirectAccess.enabled === true,
+              port: Number(raw.vpsDirectAccess.port) || 31443,
+              acked: raw.vpsDirectAccess.acked === true,
+            };
+          }
+        }
         if (raw.locale != null) out.locale = normalizeLocale(raw.locale);
         if (raw.closeAction != null) out.closeAction = normalizeCloseAction(raw.closeAction);
         if (raw.updatedAt) out.updatedAt = raw.updatedAt;
@@ -907,6 +920,21 @@ function save(partial) {
       ...(cur.cloudcliRemoteAccess || {}),
       ...partial.cloudcliRemoteAccess,
     });
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'vpsDirectAccess') && partial.vpsDirectAccess && typeof partial.vpsDirectAccess === 'object') {
+    try {
+      const vpd = require('./vps-public-direct');
+      cur.vpsDirectAccess = vpd.normalizeVpsDirectAccess({
+        ...(cur.vpsDirectAccess || {}),
+        ...partial.vpsDirectAccess,
+      });
+    } catch {
+      cur.vpsDirectAccess = {
+        enabled: partial.vpsDirectAccess.enabled === true,
+        port: Number(partial.vpsDirectAccess.port) || 31443,
+        acked: partial.vpsDirectAccess.acked === true,
+      };
+    }
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'locale')) {
     cur.locale = normalizeLocale(partial.locale);

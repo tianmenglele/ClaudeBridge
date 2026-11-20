@@ -12,6 +12,7 @@ const path = require('path');
 const WIDGET_FILE = path.join(__dirname, 'public', 'takt-cloudcli-quota.js');
 const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'takt-local-media.js');
 const localMedia = require('./local-media-serve');
+const mediaAuth = require('./media-auth');
 
 const SECRET_KEY_RE = /accessToken|refreshToken|idToken|clientSecret|password|authorization|apiKey|api_key|secretKey|privateKey/i;
 
@@ -192,13 +193,36 @@ function isLoopbackPeer(req) {
 }
 
 /**
- * Local media gate: loopback TCP peer + loopback Host (blocks DNS rebinding) +
- * not a cross-site embed (blocks other sites probing files via <img>/<video>).
+ * Local media gate:
+ * - loopback peer + loopback Host (blocks DNS rebinding), not cross-site; OR
+ * - valid VPS bridge token (authenticated reverse tunnel); OR
+ * - cloudcliRemoteAccess enabled + RFC1918/Tailscale peer + logged-in __takt_media_ok cookie + not cross-site.
  */
-function canServeLocalMedia(req) {
-  if (!isLoopbackPeer(req) || !canLaunchOnHost(req)) return false;
+function canServeLocalMedia(req, opts) {
   const site = String((req.headers && req.headers['sec-fetch-site']) || '').toLowerCase();
-  return site !== 'cross-site';
+  if (site === 'cross-site') return false;
+
+  const bridgeToken = opts && opts.bridgeToken;
+  if (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken)) return true;
+
+  if (isLoopbackPeer(req) && canLaunchOnHost(req)) return true;
+
+  let remoteEnabled = false;
+  try {
+    if (opts && typeof opts.remoteAccessEnabled === 'boolean') remoteEnabled = opts.remoteAccessEnabled;
+    else {
+      const uiPrefs = require('./ui-prefs');
+      const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
+      remoteEnabled = !!ra.enabled;
+    }
+  } catch {
+    remoteEnabled = false;
+  }
+  if (!remoteEnabled) return false;
+  const ip = mediaAuth.peerAddress(req);
+  if (!mediaAuth.isTrustedLanOrTailscale(ip)) return false;
+  if (!mediaAuth.hasValidMediaCookie(req)) return false;
+  return true;
 }
 
 function isLocalMediaUiPath(urlPath) {
@@ -228,6 +252,10 @@ function createCloudCliQuotaProxy(opts) {
   const getResetBrowserStatus = opts && typeof opts.getResetBrowserStatus === 'function' ? opts.getResetBrowserStatus : null;
   const openResetBrowser = opts && typeof opts.openResetBrowser === 'function' ? opts.openResetBrowser : null;
   const getLocale = opts && typeof opts.getLocale === 'function' ? opts.getLocale : null;
+  const getBridgeToken = opts && typeof opts.getBridgeToken === 'function' ? opts.getBridgeToken : null;
+  const getRemoteAccessEnabled = opts && typeof opts.getRemoteAccessEnabled === 'function'
+    ? opts.getRemoteAccessEnabled
+    : null;
   if (!Number.isInteger(upstreamPort) || upstreamPort <= 0) {
     throw new Error('createCloudCliQuotaProxy: invalid upstreamPort');
   }
@@ -346,6 +374,24 @@ function createCloudCliQuotaProxy(opts) {
     }
 
     if (method === 'GET' && isLocalMediaUiPath(urlPath)) {
+      let bridgeTokenUi = null;
+      try { bridgeTokenUi = getBridgeToken ? getBridgeToken() : null; } catch { bridgeTokenUi = null; }
+      const siteUi = String((clientReq.headers && clientReq.headers['sec-fetch-site']) || '').toLowerCase();
+      let allowUi = siteUi !== 'cross-site' && (
+        (isLoopbackPeer(clientReq) && canLaunchOnHost(clientReq))
+        || (bridgeTokenUi && mediaAuth.hasValidBridgeToken(clientReq, bridgeTokenUi))
+      );
+      if (!allowUi && siteUi !== 'cross-site') {
+        try {
+          const uiPrefs = require('./ui-prefs');
+          const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
+          allowUi = !!ra.enabled && mediaAuth.isTrustedLanOrTailscale(mediaAuth.peerAddress(clientReq));
+        } catch { allowUi = false; }
+      }
+      if (!allowUi) {
+        sendJson(clientRes, 403, { ok: false, error: 'local media ui denied' });
+        return;
+      }
       const body = Buffer.from(readLocalMediaUiJs(), 'utf8');
       clientRes.writeHead(200, {
         'Content-Type': 'application/javascript; charset=utf-8',
@@ -356,10 +402,16 @@ function createCloudCliQuotaProxy(opts) {
       return;
     }
 
-    // 100% local media for CloudCLI chat — loopback peers only (remote access must not fetch host files).
+    // Local media: loopback, or LAN/Tailscale with login cookie, or VPS bridge token.
     if (method === 'GET' && (urlPath === '/__takt_local_media__' || urlPath.startsWith('/__takt_local_media__?'))) {
-      if (!canServeLocalMedia(clientReq)) {
-        sendJson(clientRes, 403, { ok: false, exists: false, error: 'local media is loopback-only' });
+      let bridgeToken = null;
+      let remoteAccessEnabled = null;
+      try { bridgeToken = getBridgeToken ? getBridgeToken() : null; } catch { bridgeToken = null; }
+      try {
+        remoteAccessEnabled = getRemoteAccessEnabled ? !!getRemoteAccessEnabled() : null;
+      } catch { remoteAccessEnabled = null; }
+      if (!canServeLocalMedia(clientReq, { bridgeToken, remoteAccessEnabled })) {
+        sendJson(clientRes, 403, { ok: false, exists: false, error: 'local media denied' });
         return;
       }
       let mediaPath = '';
@@ -416,6 +468,9 @@ function createCloudCliQuotaProxy(opts) {
             dropLength: false,
             softenCsp: false,
           });
+          if ((upRes.statusCode || 0) === 200 && mediaAuth.isAuthProbePath(urlPath)) {
+            mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
+          }
           clientRes.writeHead(upRes.statusCode || 502);
           upRes.pipe(clientRes);
           return;
@@ -525,4 +580,5 @@ module.exports = {
   canLaunchOnHost,
   canServeLocalMedia,
   REMOTE_BLOCKED_ERROR,
+  mediaAuth,
 };

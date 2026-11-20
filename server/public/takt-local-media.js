@@ -77,6 +77,20 @@
       '.takt-media-lightbox .takt-lb-md code{font-family:ui-monospace,Consolas,monospace}',
       '.takt-media-lightbox .takt-lb-md table{border-collapse:collapse;width:100%}',
       '.takt-media-lightbox .takt-lb-md th,.takt-media-lightbox .takt-lb-md td{border:1px solid rgba(255,255,255,.12);padding:4px 6px}',
+      '.takt-lb-close{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(10px + env(safe-area-inset-right,0px));z-index:2147483647;width:44px;height:44px;border:none;border-radius:22px;padding:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.55);color:#fff;font:400 28px/1 ui-sans-serif,system-ui,sans-serif;cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation;backdrop-filter:blur(6px)}',
+      '.takt-lb-close:hover,.takt-lb-close:focus-visible{background:rgba(0,0,0,.8)}',
+      // Touch / narrow screens: no hover, so corner buttons stay faintly visible and tappable; never overflow the viewport.
+      '@media (hover: none), (max-width: 640px){' +
+        '.takt-hover-btn{opacity:.55;pointer-events:auto;width:34px;height:34px}' +
+        '.takt-media-strip,.takt-media-card{max-width:100%!important;min-width:0!important}' +
+        '.takt-media-card img.takt-img,.takt-media-card video.takt-vid,.takt-media-card audio.takt-aud,.takt-media-wrap,.takt-md-wrap{max-width:100%!important;min-width:0!important}' +
+        '.takt-media-card audio.takt-aud{width:100%!important}' +
+        '.takt-media-wrap,.takt-md-wrap{width:100%!important}' +
+        '.takt-media-wrap iframe.takt-html,.takt-media-wrap iframe.takt-pdf{height:min(60vh,380px)}' +
+        '.takt-media-lightbox{padding:8px}' +
+        '.takt-media-lightbox img{max-width:100%;max-height:calc(100vh - 16px)}' +
+        '.takt-media-lightbox .takt-lb-md{max-width:100%;max-height:calc(100vh - 72px);padding:16px;margin-top:56px}' +
+      '}',
     ].join('');
     document.documentElement.appendChild(css);
   }
@@ -224,6 +238,21 @@
     return btn;
   }
 
+  /** Touch-friendly × for lightboxes (phones have no Esc key). */
+  function makeLightboxClose(close) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'takt-lb-close';
+    btn.title = tt('关闭', 'Close');
+    btn.setAttribute('aria-label', btn.title);
+    btn.textContent = '\u00d7';
+    btn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      close();
+    });
+    return btn;
+  }
+
   function openImageLightbox(src, name) {
     ensureStyles();
     var box = document.createElement('div');
@@ -249,6 +278,7 @@
     });
     document.addEventListener('keydown', onKey);
     box.appendChild(img);
+    box.appendChild(makeLightboxClose(close));
     document.body.appendChild(box);
   }
 
@@ -270,6 +300,7 @@
     });
     document.addEventListener('keydown', onKey);
     box.appendChild(panel);
+    box.appendChild(makeLightboxClose(close));
     document.body.appendChild(box);
   }
 
@@ -439,6 +470,10 @@
       var video = document.createElement('video');
       video.className = 'takt-vid';
       video.controls = true;
+      // Inline playback on iOS / Android instead of forcing fullscreen.
+      video.playsInline = true;
+      video.setAttribute('playsinline', '');
+      video.setAttribute('webkit-playsinline', '');
       video.setAttribute('preload', 'metadata');
       video.title = fileName;
       video.addEventListener('loadedmetadata', function () { fitVideoEl(video); });

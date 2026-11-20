@@ -238,7 +238,7 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
 .rule-box{border:1px solid var(--line);background:#0d121c;border-radius:8px;padding:9px 11px;margin-bottom:7px}
 .rule-box b{color:#9ec7ff;font-size:12.5px;display:block;margin-bottom:2px}
 .dlg-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
-#dlgRemoteInfo{max-width:560px;max-height:min(680px,calc(100vh - 40px));overflow:auto}
+#dlgRemoteInfo{max-width:640px;max-height:min(780px,calc(100vh - 24px));overflow:auto}
 #dlgRemoteInfo .remote-ack{display:flex;gap:8px;align-items:flex-start;margin:8px 0;font-size:12px;color:var(--muted)}
 #dlgRemoteInfo .remote-ack input{margin-top:2px}
 #dlgRemoteInfo .url-list{display:grid;gap:6px;margin:6px 0 10px}
@@ -253,6 +253,24 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
   color:#ffd08a;background:rgba(214,160,61,.12);border:1px solid rgba(214,160,61,.4);
   border-radius:8px;padding:7px 10px;font-weight:650;
 }
+#dlgRemoteInfo .ra-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 10px}
+#dlgRemoteInfo .ra-tab{
+  appearance:none;border:1px solid var(--line);background:#0d121c;color:#c9d6ea;
+  border-radius:999px;padding:5px 10px;font:650 11.5px "Microsoft YaHei UI",system-ui;cursor:pointer;
+}
+#dlgRemoteInfo .ra-tab.on{border-color:rgba(91,157,255,.55);background:rgba(91,157,255,.14);color:#fff}
+#dlgRemoteInfo .ra-pane{display:none}
+#dlgRemoteInfo .ra-pane.on{display:block}
+#dlgRemoteInfo .step-list{margin:6px 0 10px;padding-left:18px}
+#dlgRemoteInfo .step-list li{margin:0 0 4px}
+#dlgRemoteInfo .link-row{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}
+#dlgRemoteInfo .link-row a{color:#8eb8ff;font-size:12px}
+#dlgRemoteInfo .vd-badge{
+  display:inline-block;margin-left:6px;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700;
+  background:rgba(255,255,255,.06);color:var(--hint);border:1px solid var(--line);vertical-align:middle;
+}
+#dlgRemoteInfo .vd-badge.on{background:rgba(61,214,140,.14);color:var(--ok);border-color:rgba(61,214,140,.35)}
+#dlgRemoteInfo .vd-port{width:96px;height:32px;border-radius:8px;border:1px solid var(--line);background:#0b0f17;color:inherit;padding:0 8px}
 #btnRemoteAccessInfo .ra-badge{
   display:inline-block;margin-left:4px;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;
   background:rgba(255,255,255,.06);color:var(--hint);border:1px solid var(--line);vertical-align:middle;
@@ -574,42 +592,107 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   <p class="remote-status" id="remoteAccessStatus">状态：仅本机回环（127.0.0.1）· 默认关闭</p>
   <div class="rule-box">
     <b>防风控与隐私（始终有效）</b>
-    Claude 出口与隐私防火墙仍在 VPS 与受控 MCP 运行，不会泄漏本机系统信息 / 公网 IP / 真实时区。跨设备只是把本机 CloudCLI 网页代理开给可信内网，不改变防风控路径。
+    Claude 出口与隐私防火墙仍在 VPS 与受控 MCP 运行，不会泄漏本机系统信息 / 公网 IP / 真实时区。跨设备只是把本机 CloudCLI 网页代理开给可信设备，不改变防风控路径；媒体仍 100% 留本机。
   </div>
-  <div class="rule-box">
-    <b>使用前必读</b>
-    主控电脑需保持云桥台运行且不休眠；务必为 CloudCLI 设置强登录密码；切勿在公共 Wi-Fi 开放；用完请随手关闭跨设备访问。
+  <div class="ra-tabs" role="tablist" aria-label="跨设备方式">
+    <button type="button" class="ra-tab on" data-ra-tab="lan" id="raTabLan">① 局域网</button>
+    <button type="button" class="ra-tab" data-ra-tab="ts" id="raTabTs">② Tailscale</button>
+    <button type="button" class="ra-tab" data-ra-tab="vps" id="raTabVps">③ VPS 公网直连</button>
   </div>
-  <label class="remote-ack" for="chkRemoteAccessAck">
-    <input type="checkbox" id="chkRemoteAccessAck">
-    <span>我已阅读上述安全与防风控提示，确认仅在可信内网 / Tailscale 中短时开放。</span>
-  </label>
-  <div class="dlg-foot" style="justify-content:space-between;margin-top:4px">
-    <button type="button" id="btnToggleRemoteAccess">开启跨设备访问</button>
-    <button type="button" class="primary" id="btnCloseRemoteDlg">关闭</button>
+
+  <div class="ra-pane on" data-ra-pane="lan" id="raPaneLan">
+    <div class="rule-box"><b>方式一 · 同一 Wi-Fi 局域网 · 免装软件</b>手机/平板与电脑连同一路由器即可。</div>
+    <ol class="step-list">
+      <li>勾选下方安全确认，点击「开启跨设备访问」。</li>
+      <li>若提示防火墙，展开底部命令以管理员运行一次。</li>
+      <li>用手机浏览器打开下方局域网地址，或扫码。</li>
+      <li>登录 CloudCLI 后即可查看聊天内图片/视频等（需已登录）。</li>
+    </ol>
+    <label class="remote-ack" for="chkRemoteAccessAck">
+      <input type="checkbox" id="chkRemoteAccessAck">
+      <span>我已阅读安全与防风控提示，确认仅在可信内网 / Tailscale 中短时开放。</span>
+    </label>
+    <div class="dlg-foot" style="justify-content:flex-start;margin-top:4px">
+      <button type="button" id="btnToggleRemoteAccess">开启跨设备访问</button>
+    </div>
+    <b style="display:block;margin:10px 0 4px;font-size:12.5px;color:#9ec7ff">局域网访问地址</b>
+    <div class="url-list" id="remoteLanUrlList"><span class="hint">开启后显示可复制地址</span></div>
+    <div class="qr-box">
+      <canvas id="remoteAccessQr" width="160" height="160" aria-label="离线二维码"></canvas>
+      <div>
+        <div class="hint" id="remoteQrHint">扫码打开（开启跨设备访问后自动生成）</div>
+        <p class="hint" id="remoteAccessNotices" style="margin-top:6px"></p>
+      </div>
+    </div>
+    <details class="adv">
+      <summary>防火墙放行命令（管理员）</summary>
+      <p class="hint" id="remoteFwDetail" style="margin:6px 0"></p>
+      <div class="url-row"><code id="remoteFwCmd">netsh advfirewall firewall add rule name="TAKT CloudCLI 3001" dir=in action=allow protocol=TCP localport=3001 profile=private</code>
+        <button type="button" class="sm" id="btnCopyFwCmd">复制</button></div>
+    </details>
   </div>
-  <b style="display:block;margin:10px 0 4px;font-size:12.5px;color:#9ec7ff">局域网访问地址</b>
-  <div class="url-list" id="remoteLanUrlList"><span class="hint">开启后显示可复制地址</span></div>
-  <b style="display:block;margin:6px 0 4px;font-size:12.5px;color:#9ec7ff">Tailscale 地址</b>
-  <div class="url-list" id="remoteTsUrlList"><span class="hint">若已安装 Tailscale 将自动列出</span></div>
-  <div class="qr-box">
-    <canvas id="remoteAccessQr" width="160" height="160" aria-label="离线二维码"></canvas>
-    <div>
-      <div class="hint" id="remoteQrHint">扫码打开（开启跨设备访问后自动生成）</div>
-      <p class="hint" id="remoteAccessNotices" style="margin-top:6px"></p>
+
+  <div class="ra-pane" data-ra-pane="ts" id="raPaneTs">
+    <div class="rule-box"><b>方式二 · Tailscale 加密外网 · 最安全推荐</b>电脑与手机登录同一 Tailscale 账号后，走加密虚拟局域网，无需公网端口。</div>
+    <ol class="step-list">
+      <li>电脑安装并登录 Tailscale。</li>
+      <li>手机安装并登录同一账号。</li>
+      <li>回到「① 局域网」页开启跨设备访问（绑定 0.0.0.0）。</li>
+      <li>用下方 Tailscale 地址或扫码打开（可在外网使用）。</li>
+    </ol>
+    <div class="link-row">
+      <a href="https://tailscale.com/download/windows" target="_blank" rel="noopener">Windows 下载</a>
+      <a href="https://apps.apple.com/app/tailscale/id1470499037" target="_blank" rel="noopener">iOS App Store</a>
+      <a href="https://play.google.com/store/apps/details?id=com.tailscale.ipn" target="_blank" rel="noopener">Android Play</a>
+      <a href="https://pkgs.tailscale.com/stable/#android" target="_blank" rel="noopener">Android APK</a>
+    </div>
+    <b style="display:block;margin:6px 0 4px;font-size:12.5px;color:#9ec7ff">Tailscale 地址</b>
+    <div class="url-list" id="remoteTsUrlList"><span class="hint">若已安装 Tailscale 将自动列出</span></div>
+    <div class="qr-box">
+      <canvas id="remoteAccessQrTs" width="160" height="160" aria-label="Tailscale 二维码"></canvas>
+      <div class="hint" id="remoteQrHintTs">开启跨设备后自动生成</div>
     </div>
   </div>
-  <details class="adv">
-    <summary>防火墙放行命令（管理员）</summary>
-    <p class="hint" id="remoteFwDetail" style="margin:6px 0"></p>
-    <div class="url-row"><code id="remoteFwCmd">netsh advfirewall firewall add rule name="TAKT CloudCLI 3001" dir=in action=allow protocol=TCP localport=3001 profile=private</code>
-      <button type="button" class="sm" id="btnCopyFwCmd">复制</button></div>
-  </details>
+
+  <div class="ra-pane" data-ra-pane="vps" id="raPaneVps">
+    <div class="rule-box">
+      <b>方式三 · VPS 公网直连 · 免域名 · 手机零安装 <span class="vd-badge" id="vpsDirectBadge">默认关闭</span></b>
+      在 VPS 上挂自签 HTTPS 反代；Claude 出口与防风控不变。公网扫描有风险，用完请立即关闭。媒体经加密隧道回本机，不落盘 VPS。
+    </div>
+    <ol class="step-list">
+      <li>确认已完成云桥台 VPS 配置向导且本机工作台在运行。</li>
+      <li>云厂商安全组放行下方端口（默认 31443/TCP 入站）。</li>
+      <li>勾选确认后点击「开启公网直连」。</li>
+      <li>手机浏览器打开下方 https 地址；首次自签证书请点「高级 → 继续访问」。</li>
+      <li>登录 CloudCLI 后即可看聊天富媒体；不用时点「关闭公网直连」。</li>
+    </ol>
+    <label class="remote-ack" for="chkVpsDirectAck">
+      <input type="checkbox" id="chkVpsDirectAck">
+      <span>我理解公网直连有扫描风险，仅短时开启，用完立即关闭。</span>
+    </label>
+    <div class="dlg-foot" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;margin-top:4px">
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)">端口
+        <input type="number" class="vd-port" id="inpVpsDirectPort" min="1024" max="65535" value="31443">
+      </label>
+      <button type="button" id="btnToggleVpsDirect">开启公网直连</button>
+    </div>
+    <b style="display:block;margin:10px 0 4px;font-size:12.5px;color:#9ec7ff">公网直连地址</b>
+    <div class="url-list" id="remoteVpsUrlList"><span class="hint">开启后显示 https://VPS_IP:端口/</span></div>
+    <div class="qr-box">
+      <canvas id="remoteAccessQrVps" width="160" height="160" aria-label="公网直连二维码"></canvas>
+      <div class="hint" id="remoteQrHintVps">开启后自动生成</div>
+    </div>
+    <p class="hint" id="vpsDirectStatusLine" style="margin-top:4px">状态：未开启</p>
+  </div>
+
   <details class="adv">
     <summary>其它电脑 SSH 本地转发</summary>
     <div class="url-row" style="margin-top:6px"><code id="dlgForwardCmd">ssh -N -L 127.0.0.1:3001:127.0.0.1:3101 user@host</code>
       <button type="button" class="sm" id="btnCopySshFwd">复制</button></div>
   </details>
+  <div class="dlg-foot">
+    <button type="button" class="primary" id="btnCloseRemoteDlg">关闭</button>
+  </div>
 </dialog>
 
 <dialog id="dlgUserGuide" class="takt-dialog" aria-labelledby="dlgUserGuideTitle">
@@ -1181,11 +1264,12 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 
   var dlgRemote = document.getElementById('dlgRemoteInfo');
   var remoteAccessState = { enabled: false, acked: false, lanUrls: [], tailscaleUrls: [], selectedUrl: '' };
+  var vpsDirectState = { enabled: false, acked: false, port: 31443, url: '' };
   function setRemoteBadge(enabled) {
     var badge = document.getElementById('remoteAccessBadge');
     var btn = document.getElementById('btnRemoteAccessInfo');
     if (!badge) return;
-    if (enabled) {
+    if (enabled || vpsDirectState.enabled) {
       badge.textContent = tt('已开放','Open');
       badge.className = 'ra-badge on';
       if (btn) btn.title = tt('跨设备访问 · 已开放','Cross-device · open');
@@ -1195,7 +1279,32 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       if (btn) btn.title = tt('跨设备访问 · 仅本机','Cross-device · local only');
     }
   }
-  function renderUrlList(el, urls) {
+  function switchRaTab(name) {
+    var tabs = document.querySelectorAll('#dlgRemoteInfo .ra-tab');
+    var panes = document.querySelectorAll('#dlgRemoteInfo .ra-pane');
+    for (var i = 0; i < tabs.length; i++) tabs[i].classList.toggle('on', tabs[i].getAttribute('data-ra-tab') === name);
+    for (var j = 0; j < panes.length; j++) panes[j].classList.toggle('on', panes[j].getAttribute('data-ra-pane') === name);
+  }
+  document.querySelectorAll('#dlgRemoteInfo .ra-tab').forEach(function(btn){
+    btn.onclick = function(){ switchRaTab(btn.getAttribute('data-ra-tab')); };
+  });
+  function paintQrPlaceholder(canvasId, hintId, placeholder) {
+    var canvas = document.getElementById(canvasId);
+    if (canvas && canvas.getContext) {
+      var ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#f3f3f3';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = '#9a9a9a';
+      ctx.font = '12px "Microsoft YaHei UI",sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(placeholder || '开启后自动生成', canvas.width / 2, canvas.height / 2);
+    }
+    var hint = document.getElementById(hintId);
+    if (hint) hint.textContent = placeholder || '开启后自动生成';
+  }
+  function renderUrlList(el, urls, qrCanvasId, qrHintId) {
     if (!el) return;
     el.innerHTML = '';
     if (!urls || !urls.length) {
@@ -1213,8 +1322,9 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       copyBtn.textContent = '复制';
       copyBtn.onclick = function() {
         remoteAccessState.selectedUrl = url;
-        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
-        document.getElementById('remoteQrHint').textContent = '扫码打开：' + url;
+        drawRemoteQr(document.getElementById(qrCanvasId || 'remoteAccessQr'), url);
+        var h = document.getElementById(qrHintId || 'remoteQrHint');
+        if (h) h.textContent = '扫码打开：' + url;
         navigator.clipboard.writeText(url).then(function(){
           copyBtn.textContent = '已复制';
           setTimeout(function(){ copyBtn.textContent = '复制'; }, 1200);
@@ -1226,35 +1336,18 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       qrBtn.textContent = '二维码';
       qrBtn.onclick = function() {
         remoteAccessState.selectedUrl = url;
-        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
-        document.getElementById('remoteQrHint').textContent = '扫码打开：' + url;
+        drawRemoteQr(document.getElementById(qrCanvasId || 'remoteAccessQr'), url);
+        var h2 = document.getElementById(qrHintId || 'remoteQrHint');
+        if (h2) h2.textContent = '扫码打开：' + url;
       };
       row.appendChild(code); row.appendChild(copyBtn); row.appendChild(qrBtn);
       el.appendChild(row);
-      if (idx === 0 && !remoteAccessState.selectedUrl) {
-        remoteAccessState.selectedUrl = url;
-        drawRemoteQr(document.getElementById('remoteAccessQr'), url);
-        var hint = document.getElementById('remoteQrHint');
+      if (idx === 0) {
+        drawRemoteQr(document.getElementById(qrCanvasId || 'remoteAccessQr'), url);
+        var hint = document.getElementById(qrHintId || 'remoteQrHint');
         if (hint) hint.textContent = '扫码打开：' + url;
       }
     });
-  }
-  function clearRemoteQrPlaceholder() {
-    remoteAccessState.selectedUrl = '';
-    var canvas = document.getElementById('remoteAccessQr');
-    if (canvas && canvas.getContext) {
-      var ctx = canvas.getContext('2d');
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#f3f3f3';
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = '#9a9a9a';
-      ctx.font = '12px "Microsoft YaHei UI",sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText('开启后自动生成', canvas.width / 2, canvas.height / 2);
-    }
-    var hint = document.getElementById('remoteQrHint');
-    if (hint) hint.textContent = '扫码打开（开启跨设备访问后自动生成）';
   }
   function applyRemoteAccessView(j) {
     if (!j) return;
@@ -1267,8 +1360,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (st) {
       st.classList.remove('warn');
       st.textContent = j.enabled
-        ? ('状态：已开放 · 绑定 ' + (j.bindHost || '0.0.0.0') + ' · 端口 ' + (j.proxyPort || 3001) + (j.listening ? ' · 代理监听中' : ' · 待启动工作台'))
-        : ('状态：仅本机回环（127.0.0.1）· 默认关闭');
+        ? ('状态：局域网/Tailscale 已开放 · 绑定 ' + (j.bindHost || '0.0.0.0') + ' · 端口 ' + (j.proxyPort || 3001) + (j.listening ? ' · 代理监听中' : ' · 待启动工作台'))
+        : ('状态：仅本机回环（127.0.0.1）· 默认关闭' + (vpsDirectState.enabled ? ' · 公网直连另开' : ''));
     }
     var chk = document.getElementById('chkRemoteAccessAck');
     if (chk) chk.checked = !!j.acked || !!j.enabled;
@@ -1276,22 +1369,47 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (tog) tog.textContent = j.enabled ? tt('关闭跨设备访问','Disable cross-device') : tt('开启跨设备访问','Enable cross-device');
     var lan = j.enabled ? (j.lanUrls || []) : [];
     var ts = j.enabled ? (j.tailscaleUrls || []) : [];
-    renderUrlList(document.getElementById('remoteLanUrlList'), lan);
-    renderUrlList(document.getElementById('remoteTsUrlList'), ts);
-    if (!j.enabled || ((!lan || !lan.length) && (!ts || !ts.length))) {
-      clearRemoteQrPlaceholder();
-    }
+    renderUrlList(document.getElementById('remoteLanUrlList'), lan, 'remoteAccessQr', 'remoteQrHint');
+    renderUrlList(document.getElementById('remoteTsUrlList'), ts, 'remoteAccessQrTs', 'remoteQrHintTs');
+    if (!lan.length) paintQrPlaceholder('remoteAccessQr', 'remoteQrHint', '扫码打开（开启跨设备访问后自动生成）');
+    if (!ts.length) paintQrPlaceholder('remoteAccessQrTs', 'remoteQrHintTs', '开启跨设备后自动生成');
     var fw = document.getElementById('remoteFwCmd');
     if (fw && j.firewallCmd) fw.textContent = j.firewallCmd;
     var fwd = document.getElementById('dlgForwardCmd');
     if (fwd && j.sshForwardCmd) fwd.textContent = j.sshForwardCmd;
-    var fwd = document.getElementById('remoteFwDetail');
-    if (fwd) {
-      fwd.textContent = (j.firewallRuleOk === true ? '防火墙：已放行。' : (j.firewallRuleOk === false ? '防火墙：未确认放行。' : '防火墙：未检测。'))
+    var fwdDet = document.getElementById('remoteFwDetail');
+    if (fwdDet) {
+      fwdDet.textContent = (j.firewallRuleOk === true ? '防火墙：已放行。' : (j.firewallRuleOk === false ? '防火墙：未确认放行。' : '防火墙：未检测。'))
         + (j.firewallDetail ? (' ' + j.firewallDetail) : '');
     }
     var notes = document.getElementById('remoteAccessNotices');
     if (notes && Array.isArray(j.notices)) notes.textContent = j.notices.slice(0, 2).join(' ');
+  }
+  function applyVpsDirectView(j) {
+    if (!j) return;
+    vpsDirectState.enabled = !!j.enabled;
+    vpsDirectState.acked = !!j.acked;
+    vpsDirectState.port = j.port || 31443;
+    vpsDirectState.url = j.url || '';
+    var badge = document.getElementById('vpsDirectBadge');
+    if (badge) {
+      badge.textContent = j.enabled ? tt('已开启','On') : tt('默认关闭','Off by default');
+      badge.className = 'vd-badge' + (j.enabled ? ' on' : '');
+    }
+    var inp = document.getElementById('inpVpsDirectPort');
+    if (inp) inp.value = String(j.port || 31443);
+    var tog = document.getElementById('btnToggleVpsDirect');
+    if (tog) tog.textContent = j.enabled ? tt('关闭公网直连','Disable public direct') : tt('开启公网直连','Enable public direct');
+    var line = document.getElementById('vpsDirectStatusLine');
+    if (line) {
+      line.textContent = j.enabled
+        ? (tt('状态：已开启 · ', 'Status: on · ') + (j.url || '') + (j.tunnelAlive ? tt(' · 媒体隧道在线', ' · media tunnel online') : tt(' · 媒体隧道待就绪', ' · media tunnel pending')))
+        : tt('状态：未开启', 'Status: off');
+    }
+    var urls = j.enabled && j.url ? [j.url] : [];
+    renderUrlList(document.getElementById('remoteVpsUrlList'), urls, 'remoteAccessQrVps', 'remoteQrHintVps');
+    if (!urls.length) paintQrPlaceholder('remoteAccessQrVps', 'remoteQrHintVps', '开启后自动生成');
+    setRemoteBadge(remoteAccessState.enabled);
   }
   async function loadRemoteAccess() {
     try {
@@ -1300,8 +1418,16 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       if (j && j.ok !== false) applyRemoteAccessView(j);
     } catch (_e) { /* ignore */ }
   }
+  async function loadVpsDirect() {
+    try {
+      var r = await fetch('/api/cloudcli/vps-direct', { headers: { Origin: location.origin } });
+      var j = await r.json().catch(function(){ return null; });
+      if (j && j.ok !== false) applyVpsDirectView(j);
+    } catch (_e) { /* ignore */ }
+  }
   document.getElementById('btnRemoteAccessInfo').onclick = function(){
     loadRemoteAccess();
+    loadVpsDirect();
     if (dlgRemote && typeof dlgRemote.showModal === 'function') dlgRemote.showModal();
   };
   document.getElementById('btnCloseRemoteDlg').onclick = function(){
@@ -1346,6 +1472,48 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       btnToggleRemoteAccess.disabled = false;
     }
   };
+  function vdNote(msg, kind) {
+    showNote(msg, kind);
+    var line = document.getElementById('vpsDirectStatusLine');
+    if (line) line.textContent = msg;
+  }
+  var btnToggleVpsDirect = document.getElementById('btnToggleVpsDirect');
+  if (btnToggleVpsDirect) btnToggleVpsDirect.onclick = async function(){
+    var enabled = !vpsDirectState.enabled;
+    var chk = document.getElementById('chkVpsDirectAck');
+    var ack = !!(chk && chk.checked);
+    if (enabled && !ack) {
+      vdNote(tt('请先勾选公网直连风险确认', 'Please check the public-direct risk box first'), 'warn');
+      return;
+    }
+    var port = Number((document.getElementById('inpVpsDirectPort') || {}).value) || 31443;
+    btnToggleVpsDirect.disabled = true;
+    if (enabled) vdNote(tt('正在 VPS 部署自签 HTTPS 反代与媒体隧道…', 'Deploying self-signed HTTPS proxy and media tunnel on the VPS…'), 'info');
+    try {
+      var r = await fetch('/api/cloudcli/vps-direct', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: location.origin },
+        body: JSON.stringify({ enabled: enabled, port: port, ack: ack }),
+      });
+      var j = await r.json().catch(function(){ return null; });
+      if (r.status === 400) {
+        vdNote((j && j.error) || tt('未确认风险，无法开启', 'Risk not acknowledged; cannot enable'), 'warn');
+        return;
+      }
+      if (!r.ok || (j && j.ok === false)) {
+        vdNote((j && j.error) || tt('公网直连设置失败', 'Public direct setting failed'), 'warn');
+        return;
+      }
+      if (j) applyVpsDirectView(j);
+      showNote(enabled
+        ? tt('已开启公网直连（自签 HTTPS）。手机首次访问请点「高级→继续访问」。', 'Public direct enabled (self-signed HTTPS). On first phone visit tap Advanced → Continue.')
+        : tt('已关闭公网直连并停止 VPS 监听与媒体反向隧道', 'Public direct disabled; VPS listener and media tunnel stopped'), enabled ? 'ok' : 'info');
+    } catch (e) {
+      vdNote(tt('公网直连失败：', 'Public direct failed: ') + (e && e.message ? e.message : e), 'warn');
+    } finally {
+      btnToggleVpsDirect.disabled = false;
+    }
+  };
   function bindCopy(btnId, codeId) {
     var btn = document.getElementById(btnId);
     var code = document.getElementById(codeId);
@@ -1361,6 +1529,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   bindCopy('btnCopyFwCmd', 'remoteFwCmd');
   bindCopy('btnCopySshFwd', 'dlgForwardCmd');
   loadRemoteAccess();
+  loadVpsDirect();
 
   var dlgUserGuide = document.getElementById('dlgUserGuide');
   var btnUserGuide = document.getElementById('btnUserGuide');

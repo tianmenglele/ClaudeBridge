@@ -239,8 +239,9 @@ async function spawnTunnel(conn, sshExec, uiPort) {
     extraArgs: [
       '-N',
       '-o', 'ExitOnForwardFailure=yes',
+      '-o', 'TCPKeepAlive=yes',
       '-o', 'ServerAliveInterval=15',
-      '-o', 'ServerAliveCountMax=3',
+      '-o', 'ServerAliveCountMax=4',
       '-R', forward,
     ],
   });

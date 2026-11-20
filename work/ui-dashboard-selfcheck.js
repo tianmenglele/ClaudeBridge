@@ -386,6 +386,39 @@ check(
     /hookAuthRescan|__TAKT_MEDIA_AUTH_HOOK__/.test(localMediaUi) &&
     /delete metaCache\[p\]/.test(localMediaUi)
 );
+
+const quotaProxySrc = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+check(
+  'cloudcliWsLongThinkKeepalive',
+  /server\.requestTimeout\s*=\s*0/.test(quotaProxySrc) &&
+    /server\.keepAliveTimeout\s*=\s*120000/.test(quotaProxySrc) &&
+    /server\.headersTimeout\s*=\s*125000/.test(quotaProxySrc) &&
+    /setTimeout\(0\)/.test(quotaProxySrc) &&
+    /setKeepAlive\(\s*true\s*,\s*15000\s*\)/.test(quotaProxySrc) &&
+    /setNoDelay\(\s*true\s*\)/.test(quotaProxySrc) &&
+    /hardenWsSocket/.test(quotaProxySrc) &&
+    /timeout:\s*0/.test(quotaProxySrc)
+);
+check(
+  'vpsPublicProxyWsLongThinkKeepalive',
+  /server\.requestTimeout\s*=\s*0/.test(vpsProxySrc) &&
+    /server\.keepAliveTimeout\s*=\s*120000/.test(vpsProxySrc) &&
+    /server\.headersTimeout\s*=\s*125000/.test(vpsProxySrc) &&
+    /setTimeout\(0\)/.test(vpsProxySrc) &&
+    /setKeepAlive\(\s*true\s*,\s*15000\s*\)/.test(vpsProxySrc) &&
+    /setNoDelay\(\s*true\s*\)/.test(vpsProxySrc) &&
+    /hardenWsSocket/.test(vpsProxySrc)
+);
+const bridgeSrcForSsh = fs.readFileSync(path.join(root, 'server/cloudcli-bridge.js'), 'utf8');
+check(
+  'sshTunnelTcpKeepaliveUnified',
+  /TCPKeepAlive=yes/.test(bridgeSrcForSsh) &&
+    /ServerAliveInterval=15/.test(bridgeSrcForSsh) &&
+    /ServerAliveCountMax=4/.test(bridgeSrcForSsh) &&
+    /TCPKeepAlive=yes/.test(vpsDirectSrc) &&
+    /ServerAliveInterval=15/.test(vpsDirectSrc) &&
+    /ServerAliveCountMax=4/.test(vpsDirectSrc)
+);
 const offlineQr = fs.readFileSync(path.join(root, 'server/public/takt-offline-qr.js'), 'utf8');
 check(
   'homeOfflineQrEncoder',

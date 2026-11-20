@@ -272,6 +272,9 @@ function createCloudCliQuotaProxy(opts) {
   const server = http.createServer((clientReq, clientRes) => {
     const urlPath = String(clientReq.url || '/');
     const method = String(clientReq.method || 'GET').toUpperCase();
+    // Long CloudCLI thinking / SSE must not inherit short Node request timeouts.
+    try { clientReq.setTimeout(0); } catch { /* */ }
+    try { if (clientRes && clientRes.socket) clientRes.socket.setTimeout(0); } catch { /* */ }
 
     if (method === 'GET' && (urlPath === '/__takt/claude-usage' || urlPath.startsWith('/__takt/claude-usage?'))) {
       const u = new URL(urlPath, 'http://127.0.0.1');
@@ -457,6 +460,7 @@ function createCloudCliQuotaProxy(opts) {
         method,
         headers,
         agent: false,
+        timeout: 0,
       },
       (upRes) => {
         const ct = String(upRes.headers['content-type'] || '').toLowerCase();
@@ -527,30 +531,53 @@ function createCloudCliQuotaProxy(opts) {
     clientReq.pipe(upReq);
   });
 
+  // Deep thinking can stay silent for minutes; disable idle request timeouts on the proxy.
+  try { server.requestTimeout = 0; } catch { /* older Node */ }
+  try { server.keepAliveTimeout = 120000; } catch { /* */ }
+  try { server.headersTimeout = 125000; } catch { /* */ }
+  try { server.timeout = 0; } catch { /* */ }
+
+  function hardenWsSocket(sock) {
+    if (!sock || typeof sock.setTimeout !== 'function') return;
+    try { sock.setTimeout(0); } catch { /* */ }
+    try { sock.setKeepAlive(true, 15000); } catch { /* */ }
+    try { sock.setNoDelay(true); } catch { /* */ }
+  }
+
   server.on('upgrade', (req, socket, head) => {
-    const upstream = net.connect(upstreamPort, upstreamHost, () => {
-      const lines = [`${req.method} ${req.url} HTTP/1.1`];
-      for (let i = 0; i < req.rawHeaders.length; i += 2) {
-        const hk = req.rawHeaders[i];
-        const hv = req.rawHeaders[i + 1];
-        if (String(hk).toLowerCase() === 'host') {
-          lines.push(`Host: ${upstreamHost}:${upstreamPort}`);
-        } else {
-          lines.push(`${hk}: ${hv}`);
-        }
-      }
-      lines.push('', '');
-      upstream.write(lines.join('\r\n'));
-      if (head && head.length) upstream.write(head);
-      upstream.pipe(socket);
-      socket.pipe(upstream);
-    });
+    hardenWsSocket(socket);
+    let upstream = null;
     const fail = () => {
       try { socket.destroy(); } catch { /* ignore */ }
-      try { upstream.destroy(); } catch { /* ignore */ }
+      try { if (upstream) upstream.destroy(); } catch { /* ignore */ }
     };
+    upstream = net.connect({ host: upstreamHost, port: upstreamPort }, () => {
+      hardenWsSocket(upstream);
+      try {
+        const lines = [`${req.method} ${req.url} HTTP/1.1`];
+        for (let i = 0; i < req.rawHeaders.length; i += 2) {
+          const hk = req.rawHeaders[i];
+          const hv = req.rawHeaders[i + 1];
+          if (String(hk).toLowerCase() === 'host') {
+            lines.push(`Host: ${upstreamHost}:${upstreamPort}`);
+          } else {
+            lines.push(`${hk}: ${hv}`);
+          }
+        }
+        lines.push('', '');
+        upstream.write(lines.join('\r\n'));
+        if (head && head.length) upstream.write(head);
+        upstream.pipe(socket);
+        socket.pipe(upstream);
+      } catch {
+        fail();
+      }
+    });
     upstream.on('error', fail);
     socket.on('error', fail);
+    // Avoid uncaught 'timeout' events killing the process during long silent thinking.
+    socket.on('timeout', () => { try { socket.setTimeout(0); } catch { /* */ } });
+    upstream.on('timeout', () => { try { upstream.setTimeout(0); } catch { /* */ } });
   });
 
   function close() {

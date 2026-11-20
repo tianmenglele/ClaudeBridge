@@ -160,7 +160,7 @@ function proxy(req, res, port, toMedia) {
     delete headers['Accept-Encoding'];
   }
   const p = pathOnly(req.url);
-  const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false }, (upRes) => {
+  const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false, timeout: 0 }, (upRes) => {
     const ct = String(upRes.headers['content-type'] || '').toLowerCase();
     const status = upRes.statusCode || 502;
     const outHeaders = Object.assign({}, upRes.headers);
@@ -222,27 +222,51 @@ function handler(req, res) {
   return proxy(req, res, UPSTREAM, false);
 }
 
+function hardenWsSocket(sock) {
+  if (!sock || typeof sock.setTimeout !== 'function') return;
+  try { sock.setTimeout(0); } catch { /* */ }
+  try { sock.setKeepAlive(true, 15000); } catch { /* */ }
+  try { sock.setNoDelay(true); } catch { /* */ }
+}
+
 function onUpgrade(req, socket, head) {
   const p = pathOnly(req.url);
-  if (isMediaUiPath(p) || isMediaDataPath(p)) { socket.destroy(); return; }
+  if (isMediaUiPath(p) || isMediaDataPath(p)) { try { socket.destroy(); } catch { /* */ } return; }
+  hardenWsSocket(socket);
   const up = net.connect(UPSTREAM, '127.0.0.1', () => {
-    const lines = [req.method + ' ' + req.url + ' HTTP/1.1'];
-    for (let i = 0; i < req.rawHeaders.length; i += 2) {
-      const hk = String(req.rawHeaders[i]);
-      if (hk.toLowerCase() === 'host') lines.push('Host: 127.0.0.1:' + UPSTREAM);
-      else if (hk.toLowerCase() !== 'x-takt-media-bridge-token') lines.push(hk + ': ' + req.rawHeaders[i + 1]);
+    hardenWsSocket(up);
+    try {
+      const lines = [req.method + ' ' + req.url + ' HTTP/1.1'];
+      for (let i = 0; i < req.rawHeaders.length; i += 2) {
+        const hk = String(req.rawHeaders[i]);
+        if (hk.toLowerCase() === 'host') lines.push('Host: 127.0.0.1:' + UPSTREAM);
+        else if (hk.toLowerCase() !== 'x-takt-media-bridge-token') lines.push(hk + ': ' + req.rawHeaders[i + 1]);
+      }
+      lines.push('', '');
+      up.write(lines.join('\r\n'));
+      if (head && head.length) up.write(head);
+      up.pipe(socket);
+      socket.pipe(up);
+    } catch {
+      try { socket.destroy(); } catch { /* */ }
+      try { up.destroy(); } catch { /* */ }
     }
-    lines.push('', '');
-    up.write(lines.join('\r\n'));
-    if (head && head.length) up.write(head);
-    up.pipe(socket);
-    socket.pipe(up);
   });
-  up.on('error', () => socket.destroy());
-  socket.on('error', () => up.destroy());
+  const fail = () => {
+    try { socket.destroy(); } catch { /* */ }
+    try { up.destroy(); } catch { /* */ }
+  };
+  up.on('error', fail);
+  socket.on('error', fail);
+  socket.on('timeout', () => { try { socket.setTimeout(0); } catch { /* */ } });
+  up.on('timeout', () => { try { up.setTimeout(0); } catch { /* */ } });
 }
 
 const server = https.createServer({ key: fs.readFileSync(TLS_KEY), cert: fs.readFileSync(TLS_CERT) }, handler);
+try { server.requestTimeout = 0; } catch { /* older Node */ }
+try { server.keepAliveTimeout = 120000; } catch { /* */ }
+try { server.headersTimeout = 125000; } catch { /* */ }
+try { server.timeout = 0; } catch { /* */ }
 server.on('upgrade', onUpgrade);
 server.on('clientError', (_e, socket) => { try { socket.destroy(); } catch { /* */ } });
 server.listen(LISTEN_PORT, ENV.LISTEN_HOST || '0.0.0.0', () => {

@@ -3,9 +3,10 @@
  * VPS public direct access for CloudCLI (optional, default off).
  * - Uploads server/vps-public-proxy.js to ~/.takt/cloudcli/ on the VPS and runs it
  *   behind a self-signed TLS cert (openssl, 365 days, reused).
- * - Keeps ssh -R 127.0.0.1:18766 → local media bridge (127.0.0.1 only, token-checked,
- *   media paths only) so phone browsers can stream desktop media without it touching VPS disk.
- * - Disabling kills the VPS listener (pid file), removes its env, and stops the local tunnel + bridge.
+ * - Keeps ssh -R 127.0.0.1:18766 → always-on UI server :3080 (token-checked media routes),
+ *   so phone browsers can stream desktop media even when CloudCLI :3001 is not open.
+ *   Media never touches VPS disk.
+ * - Disabling kills the VPS listener (pid file), removes its env, and stops the local tunnel.
  */
 const crypto = require('crypto');
 const fs = require('fs');
@@ -62,25 +63,28 @@ function isBridgePath(urlPath) {
   return p === '/__takt_local_media__' || p === '/__takt/local-media.js' || p === '/__takt_local_media_ui.js';
 }
 
-function getLocalProxyPort(bridge) {
+function resolveUiPort(ctx) {
   try {
-    const b = bridge || require('./cloudcli-bridge');
-    const info = b.getProxyBindInfo();
-    return Number(info && info.proxyPort) || 0;
-  } catch {
-    return 0;
-  }
+    const p = typeof ctx.getUiPort === 'function' ? Number(ctx.getUiPort()) : 0;
+    if (Number.isInteger(p) && p > 0) return p;
+  } catch { /* */ }
+  try {
+    const n = Number(process.env.TAKT_PORT || process.env.PORT || 0);
+    if (Number.isInteger(n) && n > 0) return n;
+  } catch { /* */ }
+  return 3080;
 }
 
 /**
- * Local-only HTTP hop the reverse tunnel lands on. Requires the bridge token and only
- * forwards media paths to the CloudCLI quota proxy, so other VPS processes reaching
- * 127.0.0.1:18766 cannot use the tunnel to browse the desktop.
+ * Legacy local hop (tests / optional). Prefer tunneling straight to UI :3080 so media
+ * works even when CloudCLI quota proxy (:3001) is not running.
  */
 function startLocalBridge(opts = {}) {
   if (_bridgeServer && _bridgeServer.listening) return Promise.resolve(_bridgePort);
   const token = getBridgeToken();
-  const resolvePort = typeof opts.getProxyPort === 'function' ? opts.getProxyPort : () => getLocalProxyPort(opts.bridge);
+  const resolvePort = typeof opts.getProxyPort === 'function'
+    ? opts.getProxyPort
+    : () => resolveUiPort(opts);
   const srv = http.createServer((req, res) => {
     const deny = (status, error) => {
       res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -90,7 +94,7 @@ function startLocalBridge(opts = {}) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return deny(405, 'method not allowed');
     if (!isBridgePath(req.url)) return deny(404, 'not a media path');
     const port = resolvePort();
-    if (!port) return deny(503, 'cloudcli proxy not running');
+    if (!port) return deny(503, 'ui server port missing');
     const headers = { ...req.headers, host: `127.0.0.1:${port}` };
     delete headers.cookie;
     delete headers.authorization;
@@ -120,7 +124,7 @@ function stopLocalBridge() {
     try { _bridgeServer.close(); } catch { /* */ }
   }
   _bridgeServer = null;
-  _bridgePort = 0;
+  // Keep _bridgePort as last forward target (uiPort) for status; clear only when stopping tunnel.
 }
 
 function resolveConn(vpsWizard) {
@@ -221,12 +225,16 @@ function stopLocalTunnel() {
   _tunnelWanted = false;
   killTunnelChild();
   stopLocalBridge();
+  _bridgePort = 0;
 }
 
-async function spawnTunnel(conn, sshExec) {
+async function spawnTunnel(conn, sshExec, uiPort) {
   const platform = require('./platform');
   const ssh = platform.findSsh() || 'ssh';
-  const forward = `127.0.0.1:${VPS_MEDIA_PORT}:127.0.0.1:${_bridgePort}`;
+  const target = Number(uiPort) || _bridgePort;
+  if (!target) throw new Error('uiPort missing for media reverse tunnel');
+  _bridgePort = target;
+  const forward = `127.0.0.1:${VPS_MEDIA_PORT}:127.0.0.1:${target}`;
   const args = sshExec.nativeArgs(conn, {
     extraArgs: [
       '-N',
@@ -248,7 +256,9 @@ async function spawnTunnel(conn, sshExec) {
     if (!_tunnelWanted) return;
     _tunnelRestartTimer = setTimeout(() => {
       _tunnelRestartTimer = null;
-      if (_tunnelWanted && !_tunnelChild) spawnTunnel(conn, sshExec).catch((e) => { _tunnelLastError = String(e.message || e); });
+      if (_tunnelWanted && !_tunnelChild) {
+        spawnTunnel(conn, sshExec, target).catch((e) => { _tunnelLastError = String(e.message || e); });
+      }
     }, _tunnelBackoffMs);
     if (_tunnelRestartTimer.unref) _tunnelRestartTimer.unref();
     _tunnelBackoffMs = Math.min(_tunnelBackoffMs * 2, 60000);
@@ -258,14 +268,17 @@ async function spawnTunnel(conn, sshExec) {
   return child;
 }
 
-async function startLocalTunnel({ conn, sshExec, bridge }) {
+/** Reverse tunnel lands on always-on UI :3080 (not CloudCLI :3001). */
+async function startLocalTunnel({ conn, sshExec, uiPort }) {
   killTunnelChild();
-  await startLocalBridge({ bridge });
+  stopLocalBridge();
+  const target = Number(uiPort) || 3080;
+  _bridgePort = target;
   _tunnelWanted = true;
   _tunnelLastError = '';
   _tunnelBackoffMs = 5000;
-  const child = await spawnTunnel(conn, sshExec);
-  return { ok: true, pid: child.pid || null };
+  const child = await spawnTunnel(conn, sshExec, target);
+  return { ok: true, pid: child.pid || null, uiPort: target };
 }
 
 function resolveUpstreamPort(ctx) {
@@ -280,9 +293,25 @@ function resolveUpstreamPort(ctx) {
   }
 }
 
-/** Token for the quota proxy gate; null while public direct is off so no header can unlock media. */
+/** Token for media bridge; null while public direct is off so no header can unlock media. */
 function getActiveBridgeToken() {
   return _tunnelWanted ? getBridgeToken() : null;
+}
+
+async function probeRemoteAlive(sshExec, conn) {
+  const sh = [
+    `D=${VPS_DIR_SH}`,
+    `if [ -f "$D/${VPS_PID_FILE}" ]; then`,
+    `  P=$(cat "$D/${VPS_PID_FILE}" 2>/dev/null)`,
+    '  if [ -n "$P" ] && kill -0 "$P" 2>/dev/null; then echo TAKT_ALIVE=1; else echo TAKT_ALIVE=0; fi',
+    'else echo TAKT_ALIVE=0; fi',
+  ].join('\n');
+  try {
+    const res = await sshExec.execCommand(conn, sh, { timeoutMs: 15000 });
+    return /TAKT_ALIVE=1/.test(String(res.stdout || ''));
+  } catch {
+    return false;
+  }
 }
 
 function getStatus(ctx = {}) {
@@ -292,6 +321,7 @@ function getStatus(ctx = {}) {
   try {
     vpsIp = String(resolveConn(ctx.vpsWizard || require('./vps-wizard')).conn.host || '').trim();
   } catch { /* not configured */ }
+  const uiPort = resolveUiPort(ctx);
   return {
     ok: true,
     enabled: vd.enabled,
@@ -303,6 +333,8 @@ function getStatus(ctx = {}) {
     tunnelAlive: !!_tunnelChild,
     tunnelError: _tunnelChild ? '' : _tunnelLastError,
     bridgePort: VPS_MEDIA_PORT,
+    uiPort,
+    mediaTargetPort: _bridgePort || uiPort,
     upstreamPort: _lastRemote ? _lastRemote.upstreamPort : null,
   };
 }
@@ -311,7 +343,6 @@ async function setEnabled(ctx, { enabled, port, ack }) {
   const uiPrefs = ctx.uiPrefs || require('./ui-prefs');
   const vpsWizard = ctx.vpsWizard || require('./vps-wizard');
   const sshExec = ctx.sshExec || require('./ssh-exec');
-  const bridge = ctx.bridge || require('./cloudcli-bridge');
   const want = enabled === true;
   if (want && ack !== true) {
     const err = new Error('开启 VPS 公网直连前必须勾选风险确认（ack=true）');
@@ -338,11 +369,14 @@ async function setEnabled(ctx, { enabled, port, ack }) {
 
   const { conn } = resolveConn(vpsWizard);
   const upstreamPort = resolveUpstreamPort(ctx);
+  const uiPort = resolveUiPort(ctx);
   const cookieSecret = crypto.randomBytes(32).toString('hex');
+  // Always mint a fresh bridge token on enable/resume so VPS env matches this process.
+  _bridgeToken = crypto.randomBytes(32).toString('hex');
   await deployRemote(sshExec, conn, { port: nextPort, upstreamPort, bridgeToken: getBridgeToken(), cookieSecret });
-  _lastRemote = { upstreamPort, port: nextPort };
+  _lastRemote = { upstreamPort, port: nextPort, uiPort };
   try {
-    await startLocalTunnel({ conn, sshExec, bridge });
+    await startLocalTunnel({ conn, sshExec, uiPort });
   } catch (e) {
     await stopRemote(sshExec, conn);
     stopLocalTunnel();
@@ -350,21 +384,39 @@ async function setEnabled(ctx, { enabled, port, ack }) {
   }
   uiPrefs.save({ vpsDirectAccess: { enabled: true, port: nextPort, acked: true } });
   return {
-    ...getStatus({ uiPrefs, vpsWizard }),
+    ...getStatus({ uiPrefs, vpsWizard, getUiPort: () => uiPort }),
     note: '已开启 VPS 公网直连（自签 HTTPS）。手机首次访问请点「高级 → 继续访问」。',
   };
 }
 
-/** Re-establish proxy + tunnel after a desktop restart if the user left it enabled. */
+/**
+ * Re-establish proxy + tunnel after a desktop restart if prefs say enabled,
+ * or if the VPS proxy process is still alive (so media tunnel + bridge token stay in sync).
+ */
 async function resumeIfEnabled(ctx = {}) {
   const uiPrefs = ctx.uiPrefs || require('./ui-prefs');
+  const vpsWizard = ctx.vpsWizard || require('./vps-wizard');
+  const sshExec = ctx.sshExec || require('./ssh-exec');
   const vd = normalizeVpsDirectAccess(uiPrefs.load().vpsDirectAccess || {});
-  if (!vd.enabled || _tunnelChild) return { ok: true, skipped: true };
+  let remoteAlive = false;
   try {
+    const { conn } = resolveConn(vpsWizard);
+    remoteAlive = await probeRemoteAlive(sshExec, conn);
+  } catch { remoteAlive = false; }
+  if (!vd.enabled && !remoteAlive) return { ok: true, skipped: true, reason: 'disabled' };
+  if (_tunnelChild && _tunnelWanted && vd.enabled) {
+    return { ok: true, skipped: true, reason: 'already', ...getStatus(ctx) };
+  }
+  try {
+    // Keep prefs enabled when we only detected a leftover remote proxy.
+    if (!vd.enabled && remoteAlive) {
+      uiPrefs.save({ vpsDirectAccess: { enabled: true, port: vd.port, acked: true } });
+    }
     return await setEnabled(ctx, { enabled: true, port: vd.port, ack: true });
   } catch (e) {
     _tunnelLastError = String(e && e.message ? e.message : e);
-    return { ok: false, error: _tunnelLastError };
+    // Never flip enabled→false on resume failure — UI/phone keep expecting the feature.
+    return { ok: false, error: _tunnelLastError, enabled: true, tunnelAlive: !!_tunnelChild };
   }
 }
 
@@ -383,8 +435,11 @@ module.exports = {
   stopLocalTunnel,
   startLocalBridge,
   stopLocalBridge,
+  startLocalTunnel,
   buildDeployScript,
   isBridgePath,
+  resolveUiPort,
+  probeRemoteAlive,
   VPS_MEDIA_PORT,
   DEFAULT_PORT,
 };

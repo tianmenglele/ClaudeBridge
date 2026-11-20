@@ -153,8 +153,42 @@ function hasValidBridgeToken(req, expectedToken) {
   }
 }
 
+function pathOnly(urlPath) {
+  const s = String(urlPath || '');
+  const q = s.indexOf('?');
+  return q >= 0 ? s.slice(0, q) : s;
+}
+
+/** Classic CloudCLI login probes (+ /api/auth/status). */
 function isAuthProbePath(urlPath) {
-  return /^\/api\/(user|projects)(?:\?|$)/i.test(String(urlPath || ''));
+  return /^\/api\/(user|projects|auth\/status)$/i.test(pathOnly(urlPath));
+}
+
+function hasBearerAuth(req) {
+  return /^Bearer\s+\S+/i.test(String((req && req.headers && req.headers.authorization) || ''));
+}
+
+/**
+ * Mint __takt_media_ok when CloudCLI auth clearly succeeded:
+ * - /api/user or /api/projects → 200
+ * - /api/auth/status → 200 and body.isAuthenticated / authenticated === true
+ * - any /api/* with Authorization: Bearer … and upstream 200 (JWT refresh path)
+ */
+function shouldMintMediaCookie(req, urlPath, statusCode, bodyBuf) {
+  if ((statusCode || 0) !== 200) return false;
+  const p = pathOnly(urlPath);
+  if (/^\/api\/(user|projects)$/i.test(p)) return true;
+  if (/^\/api\/auth\/status$/i.test(p)) {
+    try {
+      const raw = Buffer.isBuffer(bodyBuf) ? bodyBuf.toString('utf8') : String(bodyBuf || '');
+      const j = JSON.parse(raw);
+      return !!(j && (j.isAuthenticated === true || j.authenticated === true));
+    } catch {
+      return false;
+    }
+  }
+  if (/^\/api\//i.test(p) && hasBearerAuth(req)) return true;
+  return false;
 }
 
 module.exports = {
@@ -173,4 +207,7 @@ module.exports = {
   isTrustedLanOrTailscale,
   hasValidBridgeToken,
   isAuthProbePath,
+  hasBearerAuth,
+  shouldMintMediaCookie,
+  pathOnly,
 };

@@ -461,17 +461,19 @@ function createCloudCliQuotaProxy(opts) {
       (upRes) => {
         const ct = String(upRes.headers['content-type'] || '').toLowerCase();
         const isHtml = method === 'GET' && ct.includes('text/html');
+        const status = upRes.statusCode || 502;
+        const needAuthBody = /\/api\/auth\/status(?:\?|$)/i.test(urlPath) && status === 200;
 
-        if (!isHtml) {
+        if (!isHtml && !needAuthBody) {
           copyResponseHeaders(upRes.headers, clientRes, {
             dropEncoding: false,
             dropLength: false,
             softenCsp: false,
           });
-          if ((upRes.statusCode || 0) === 200 && mediaAuth.isAuthProbePath(urlPath)) {
+          if (mediaAuth.shouldMintMediaCookie(clientReq, urlPath, status, null)) {
             mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
           }
-          clientRes.writeHead(upRes.statusCode || 502);
+          clientRes.writeHead(status);
           upRes.pipe(clientRes);
           return;
         }
@@ -480,6 +482,20 @@ function createCloudCliQuotaProxy(opts) {
         upRes.on('data', (c) => chunks.push(c));
         upRes.on('end', () => {
           let raw = Buffer.concat(chunks);
+          if (needAuthBody && mediaAuth.shouldMintMediaCookie(clientReq, urlPath, status, raw)) {
+            mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
+          }
+          if (!isHtml) {
+            copyResponseHeaders(upRes.headers, clientRes, {
+              dropEncoding: true,
+              dropLength: true,
+              softenCsp: false,
+            });
+            clientRes.setHeader('Content-Length', raw.length);
+            clientRes.writeHead(status);
+            clientRes.end(raw);
+            return;
+          }
           // Upstream should be identity; if somehow gzip slipped through, still try utf8.
           let text = raw.toString('utf8');
           text = injectBeforeBodyClose(text);
@@ -491,7 +507,7 @@ function createCloudCliQuotaProxy(opts) {
           });
           clientRes.setHeader('Content-Length', out.length);
           clientRes.setHeader('Content-Type', upRes.headers['content-type'] || 'text/html; charset=utf-8');
-          clientRes.writeHead(upRes.statusCode || 200);
+          clientRes.writeHead(status);
           clientRes.end(out);
         });
         upRes.on('error', () => {

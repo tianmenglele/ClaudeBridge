@@ -3684,6 +3684,7 @@ function vpsDirectCtx() {
     vpsWizard,
     sshExec,
     bridge: require('./cloudcli-bridge'),
+    getUiPort: () => PORT,
     getUpstreamPort: () => (lastRemoteCloudcliMeta && Number(lastRemoteCloudcliMeta.remotePort))
       || require('./env-desktop').TAKT_REMOTE_CLOUDCLI_PORT || 3101,
   };
@@ -4587,6 +4588,55 @@ const server = http.createServer(async (req, res) => {
     if (req.headers.origin && req.method !== 'GET' && req.method !== 'HEAD' && !isSameLocalOrigin(req.headers.origin)) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       res.end('Forbidden origin');
+      return;
+    }
+
+    // VPS media bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
+    // Allow loopback peers, or requests with a valid X-Takt-Media-Bridge-Token.
+    if (
+      (req.method === 'GET' || req.method === 'HEAD')
+      && (u.pathname === '/__takt_local_media__'
+        || u.pathname === '/__takt/local-media.js'
+        || u.pathname === '/__takt_local_media_ui.js')
+    ) {
+      const mediaAuth = require('./media-auth');
+      const localMedia = require('./local-media-serve');
+      const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      if (site === 'cross-site') {
+        sendJson(res, 403, { ok: false, exists: false, error: 'cross-site media denied' });
+        return;
+      }
+      let bridgeToken = null;
+      try { bridgeToken = require('./vps-public-direct').getActiveBridgeToken(); } catch { bridgeToken = null; }
+      const peer = mediaAuth.peerAddress(req);
+      const allow = mediaAuth.isLoopbackIp(peer)
+        || (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken));
+      if (!allow) {
+        sendJson(res, 403, { ok: false, exists: false, error: 'local media denied (bridge token or loopback required)' });
+        return;
+      }
+      if (u.pathname === '/__takt/local-media.js' || u.pathname === '/__takt_local_media_ui.js') {
+        try {
+          const jsPath = path.join(PUBLIC_DIR, 'takt-local-media.js');
+          const body = await fsp.readFile(jsPath);
+          res.writeHead(200, {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Content-Length': body.length,
+            'Cache-Control': 'no-cache',
+          });
+          res.end(body);
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+        }
+        return;
+      }
+      const mediaPath = u.searchParams.get('path') || '';
+      const mode = String(u.searchParams.get('mode') || 'meta').toLowerCase();
+      if (mode === 'raw') {
+        await localMedia.sendMediaRaw(req, res, mediaPath);
+      } else {
+        localMedia.sendMediaMeta(res, mediaPath);
+      }
       return;
     }
 

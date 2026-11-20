@@ -351,6 +351,41 @@ check(
     /takt-lb-close/.test(localMediaUi) &&
     /@media \(hover: none\)/.test(localMediaUi)
 );
+
+const vpsDirectSrc = fs.readFileSync(path.join(root, 'server/vps-public-direct.js'), 'utf8');
+const vpsProxySrc = fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8');
+const serverSrcForMedia = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8');
+const mediaAuthSrc = fs.readFileSync(path.join(root, 'server/media-auth.js'), 'utf8');
+check(
+  'vpsDirectTunnelToUiPort3080',
+  /getUiPort/.test(vpsDirectSrc) &&
+    /resolveUiPort/.test(vpsDirectSrc) &&
+    /127\.0\.0\.1:\$\{VPS_MEDIA_PORT\}:127\.0\.0\.1:\$\{target\}/.test(vpsDirectSrc) &&
+    /resumeIfEnabled/.test(vpsDirectSrc) &&
+    /probeRemoteAlive/.test(vpsDirectSrc) &&
+    /__takt_local_media__/.test(serverSrcForMedia) &&
+    /getActiveBridgeToken/.test(serverSrcForMedia) &&
+    /hasValidBridgeToken/.test(serverSrcForMedia) &&
+    /takt-local-media\.js/.test(serverSrcForMedia)
+);
+check(
+  'vpsProxyAuthCookieAndIdentity',
+  /accept-encoding['"\]]*\s*=\s*['"]identity['"]/.test(vpsProxySrc) &&
+    /auth\/status/.test(vpsProxySrc) &&
+    /isAuthenticated/.test(vpsProxySrc) &&
+    /Bearer/.test(vpsProxySrc) &&
+    /shouldMintMediaCookie/.test(mediaAuthSrc) &&
+    /auth\/status/.test(mediaAuthSrc)
+);
+check(
+  'localMediaAuthRetryNoNegCache',
+  /authDenied/.test(localMediaUi) &&
+    /r\.status === 401/.test(localMediaUi) &&
+    /r\.status === 403/.test(localMediaUi) &&
+    /attempt < 1/.test(localMediaUi) &&
+    /hookAuthRescan|__TAKT_MEDIA_AUTH_HOOK__/.test(localMediaUi) &&
+    /delete metaCache\[p\]/.test(localMediaUi)
+);
 const offlineQr = fs.readFileSync(path.join(root, 'server/public/takt-offline-qr.js'), 'utf8');
 check(
   'homeOfflineQrEncoder',
@@ -1106,6 +1141,22 @@ async function runLocalMediaHttpChecks() {
         socket: { remoteAddress: '10.0.0.8' },
         headers: { host: '10.0.0.8:3001', 'x-takt-media-bridge-token': 'bridge-token-fixture-0123456789abcdef', 'sec-fetch-site': 'same-origin' },
       }, { bridgeToken: 'bridge-token-fixture-0123456789abcdef' }) === true
+    );
+    check(
+      'mediaAuthMintOnUserProjects',
+      mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/user', 200, null) === true &&
+        mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/projects', 200, null) === true &&
+        mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/user', 401, null) === false
+    );
+    check(
+      'mediaAuthMintOnAuthStatus',
+      mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/auth/status', 200, Buffer.from('{"isAuthenticated":true}')) === true &&
+        mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/auth/status', 200, Buffer.from('{"isAuthenticated":false}')) === false
+    );
+    check(
+      'mediaAuthMintOnBearerApi',
+      mediaAuth.shouldMintMediaCookie({ headers: { authorization: 'Bearer abc.def' } }, '/api/sessions', 200, null) === true &&
+        mediaAuth.shouldMintMediaCookie({ headers: {} }, '/api/sessions', 200, null) === false
     );
     const page = (await req('/')).body.toString('utf8');
     check('localMediaInjected', /\/__takt\/quota-widget\.js/.test(page) && /\/__takt\/local-media\.js/.test(page));

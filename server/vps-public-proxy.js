@@ -2,7 +2,7 @@
 /**
  * Runs ON THE VPS (uploaded by vps-public-direct.js). Zero dependencies.
  * https://0.0.0.0:<LISTEN_PORT>  →  CloudCLI 127.0.0.1:<UPSTREAM_PORT> (HTTP + WebSocket)
- * Local media paths  →  127.0.0.1:<MEDIA_PORT> (ssh -R tunnel back to the desktop),
+ * Local media paths  →  127.0.0.1:<MEDIA_PORT> (ssh -R tunnel back to the desktop :3080),
  * only for browsers holding a signed __takt_media_ok cookie (minted after CloudCLI auth succeeds).
  * Media is streamed through; nothing is written to disk here.
  */
@@ -94,8 +94,29 @@ function isMediaDataPath(p) {
   return p === '/__takt_local_media__';
 }
 
-function isAuthProbePath(p) {
-  return /^\/api\/(?:auth\/)?(?:user|projects)$/i.test(p);
+function hasBearer(req) {
+  return /^Bearer\s+\S+/i.test(String(req.headers.authorization || ''));
+}
+
+/**
+ * Mint cookie after clear CloudCLI auth success:
+ * /api/user|/api/projects → 200; /api/auth/status → isAuthenticated; any /api/* + Bearer → 200.
+ */
+function shouldMintCookie(req, p, status, bodyBuf) {
+  if ((status || 0) !== 200) return false;
+  if (/^\/api\/(user|projects)$/i.test(p)) return true;
+  if (/^\/api\/auth\/status$/i.test(p)) {
+    try {
+      const j = JSON.parse(Buffer.isBuffer(bodyBuf) ? bodyBuf.toString('utf8') : String(bodyBuf || ''));
+      return !!(j && (j.isAuthenticated === true || j.authenticated === true));
+    } catch { return false; }
+  }
+  if (/^\/api\//i.test(p) && hasBearer(req)) return true;
+  return false;
+}
+
+function needsAuthBody(p) {
+  return /^\/api\/auth\/status$/i.test(p);
 }
 
 function hasLoginCookie(req) {
@@ -119,6 +140,11 @@ function sendJson(res, status, obj) {
   res.end(body);
 }
 
+function appendSetCookie(outHeaders, line) {
+  const prev = outHeaders['set-cookie'];
+  outHeaders['set-cookie'] = [].concat(prev || [], line);
+}
+
 function proxy(req, res, port, toMedia) {
   const headers = Object.assign({}, req.headers);
   headers.host = '127.0.0.1:' + port;
@@ -128,34 +154,51 @@ function proxy(req, res, port, toMedia) {
     delete headers.cookie;
     delete headers.authorization;
     headers['x-takt-media-bridge-token'] = BRIDGE;
-  } else if (req.method === 'GET') {
+  } else {
+    // Force identity so HTML inject never concatenates into gzip/br payloads.
     headers['accept-encoding'] = 'identity';
+    delete headers['Accept-Encoding'];
   }
   const p = pathOnly(req.url);
   const up = http.request({ host: '127.0.0.1', port, path: req.url, method: req.method, headers, agent: false }, (upRes) => {
     const ct = String(upRes.headers['content-type'] || '').toLowerCase();
+    const status = upRes.statusCode || 502;
     const outHeaders = Object.assign({}, upRes.headers);
-    if (!toMedia && (upRes.statusCode || 0) === 200 && isAuthProbePath(p)) {
-      const prev = outHeaders['set-cookie'];
-      outHeaders['set-cookie'] = [].concat(prev || [], mintCookieLine());
-    }
-    if (toMedia || req.method !== 'GET' || ct.indexOf('text/html') < 0) {
-      res.writeHead(upRes.statusCode || 502, outHeaders);
+    const isHtml = !toMedia && req.method === 'GET' && ct.indexOf('text/html') >= 0;
+    const authBody = !toMedia && needsAuthBody(p) && status === 200;
+    const mintEasy = !toMedia && !authBody && shouldMintCookie(req, p, status, null);
+
+    if (mintEasy) appendSetCookie(outHeaders, mintCookieLine());
+
+    if (toMedia || (!isHtml && !authBody)) {
+      res.writeHead(status, outHeaders);
       upRes.pipe(res);
       return;
     }
+
     const chunks = [];
     upRes.on('data', (c) => chunks.push(c));
     upRes.on('end', () => {
-      const buf = Buffer.from(inject(Buffer.concat(chunks).toString('utf8')), 'utf8');
-      delete outHeaders['content-length'];
+      const raw = Buffer.concat(chunks);
+      if (authBody && shouldMintCookie(req, p, status, raw)) {
+        appendSetCookie(outHeaders, mintCookieLine());
+      }
+      if (isHtml) {
+        const buf = Buffer.from(inject(raw.toString('utf8')), 'utf8');
+        delete outHeaders['content-length'];
+        delete outHeaders['content-encoding'];
+        delete outHeaders['content-security-policy'];
+        delete outHeaders['content-security-policy-report-only'];
+        outHeaders['content-security-policy'] = CSP;
+        outHeaders['content-length'] = buf.length;
+        res.writeHead(status, outHeaders);
+        res.end(buf);
+        return;
+      }
       delete outHeaders['content-encoding'];
-      delete outHeaders['content-security-policy'];
-      delete outHeaders['content-security-policy-report-only'];
-      outHeaders['content-security-policy'] = CSP;
-      outHeaders['content-length'] = buf.length;
-      res.writeHead(upRes.statusCode || 200, outHeaders);
-      res.end(buf);
+      outHeaders['content-length'] = raw.length;
+      res.writeHead(status, outHeaders);
+      res.end(raw);
     });
     upRes.on('error', () => { try { res.destroy(); } catch { /* */ } });
   });

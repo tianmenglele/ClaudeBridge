@@ -208,17 +208,61 @@
     return API + '?mode=' + encodeURIComponent(mode || 'meta') + '&path=' + encodeURIComponent(p);
   }
 
+  function delay(ms) {
+    return new Promise(function (resolve) { setTimeout(resolve, ms); });
+  }
+
+  /**
+   * 401/403 mean media cookie not ready yet (login in flight / JWT cache).
+   * Never treat them as "file missing" for the 15s negative cache — retry once after ~500ms.
+   */
   function fetchMeta(p) {
     if (metaCache[p]) return metaCache[p];
-    metaCache[p] = fetch(mediaUrl(p, 'meta'), { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.json().catch(function () { return { exists: false }; }); })
-      .then(function (j) { return j && typeof j === 'object' ? j : { exists: false }; })
-      .catch(function () { return { exists: false }; })
-      .then(function (j) {
-        if (!j.exists) setTimeout(function () { delete metaCache[p]; }, 15000);
+    function once(attempt) {
+      return fetch(mediaUrl(p, 'meta'), { credentials: 'same-origin', cache: 'no-store' })
+        .then(function (r) {
+          if (r.status === 401 || r.status === 403) {
+            if (attempt < 1) {
+              return delay(500).then(function () { return once(attempt + 1); });
+            }
+            return { exists: false, authDenied: true };
+          }
+          return r.json().catch(function () { return { exists: false }; });
+        })
+        .then(function (j) { return j && typeof j === 'object' ? j : { exists: false }; })
+        .catch(function () { return { exists: false }; });
+    }
+    metaCache[p] = once(0).then(function (j) {
+      if (j && j.authDenied) {
+        // Leave slot empty so a later auth success can refetch immediately.
+        delete metaCache[p];
         return j;
-      });
+      }
+      if (!j.exists) setTimeout(function () { delete metaCache[p]; }, 15000);
+      return j;
+    });
     return metaCache[p];
+  }
+
+  function hookAuthRescan() {
+    if (window.__TAKT_MEDIA_AUTH_HOOK__) return;
+    window.__TAKT_MEDIA_AUTH_HOOK__ = true;
+    var orig = window.fetch;
+    if (typeof orig !== 'function') return;
+    window.fetch = function () {
+      var args = arguments;
+      return orig.apply(this, args).then(function (r) {
+        try {
+          var u = '';
+          if (typeof args[0] === 'string') u = args[0];
+          else if (args[0] && args[0].url) u = String(args[0].url);
+          if (r && r.ok && /\/api\/(?:user|projects|auth\/status)(?:\?|$)/i.test(u)) {
+            setTimeout(function () { scheduleScan(); }, 250);
+          }
+        } catch (e) { /* ignore */ }
+        return r;
+      });
+    };
   }
 
   function openIconSvg() {
@@ -647,6 +691,7 @@
 
   function boot() {
     ensureStyles();
+    hookAuthRescan();
     scheduleScan();
     try {
       var mo = new MutationObserver(function () { scheduleScan(); });

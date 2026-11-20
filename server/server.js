@@ -7124,6 +7124,9 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       if (Object.prototype.hasOwnProperty.call(body || {}, 'locale')) {
         next.locale = uiPrefs.normalizeLocale(body.locale);
       }
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'closeAction')) {
+        next.closeAction = uiPrefs.normalizeCloseAction(body.closeAction);
+      }
       if (typeof body.activeProjectId === 'string' && body.activeProjectId.trim()) {
         next.activeProjectId = body.activeProjectId.trim();
       }

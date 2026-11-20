@@ -51,19 +51,38 @@ static class AppI18n
         _locale = Normalize(locale);
         try
         {
-            var path = PrefsPath();
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            JsonObject root;
-            if (File.Exists(path))
-            {
-                var text = File.ReadAllText(path, Encoding.UTF8);
-                root = JsonNode.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text) as JsonObject
-                       ?? new JsonObject();
-            }
-            else root = new JsonObject();
+            var root = ReadPrefsObject();
             root["locale"] = _locale;
-            File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
-                new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            WritePrefsObject(root);
+        }
+        catch { }
+    }
+
+    /// <summary>Read closeAction from ui-prefs.json: ask | tray | exit (default ask).</summary>
+    public static string ReadCloseAction()
+    {
+        try
+        {
+            var path = PrefsPath();
+            if (!File.Exists(path)) return "ask";
+            using var doc = JsonDocument.Parse(File.ReadAllText(path, Encoding.UTF8));
+            if (doc.RootElement.TryGetProperty("closeAction", out var ca) &&
+                ca.ValueKind == JsonValueKind.String)
+            {
+                return NormalizeCloseAction(ca.GetString());
+            }
+        }
+        catch { }
+        return "ask";
+    }
+
+    public static void PersistCloseAction(string action)
+    {
+        try
+        {
+            var root = ReadPrefsObject();
+            root["closeAction"] = NormalizeCloseAction(action);
+            WritePrefsObject(root);
         }
         catch { }
     }
@@ -76,6 +95,34 @@ static class AppI18n
                 Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
                 ".takt-ai");
         return Path.Combine(home, "ui-prefs.json");
+    }
+
+    static JsonObject ReadPrefsObject()
+    {
+        var path = PrefsPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        if (File.Exists(path))
+        {
+            var text = File.ReadAllText(path, Encoding.UTF8);
+            return JsonNode.Parse(string.IsNullOrWhiteSpace(text) ? "{}" : text) as JsonObject
+                   ?? new JsonObject();
+        }
+        return new JsonObject();
+    }
+
+    static void WritePrefsObject(JsonObject root)
+    {
+        var path = PrefsPath();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }),
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+    }
+
+    static string NormalizeCloseAction(string? v)
+    {
+        var s = (v ?? "").Trim().ToLowerInvariant();
+        if (s == "tray" || s == "exit" || s == "ask") return s;
+        return "ask";
     }
 
     static string Normalize(string? v)

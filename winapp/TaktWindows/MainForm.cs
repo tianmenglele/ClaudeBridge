@@ -116,7 +116,13 @@ sealed partial class MainForm : Form
         };
         _uiSync = SynchronizationContext.Current;
         InitTrayAndWake();
-        // Minimize stays on the Windows taskbar (never silently vanishes into tray where users lose the window).
+        // Minimize button → system tray (with guards against restore/close races).
+        Resize += (_, _) =>
+        {
+            if (_opts.MainFormE2E || _opts.GuiVerify || !_shownOnce || _restoringFromTray || _forceExit) return;
+            if (WindowState == FormWindowState.Minimized)
+                HideToTray();
+        };
         _status.Name = "taktStatusBar";
         _status.AutoSize = false;
         _status.Dock = DockStyle.Fill;
@@ -217,7 +223,39 @@ sealed partial class MainForm : Form
         var stoppedOnClose = false;
         FormClosing += (_, e) =>
         {
-            if (_wizardBusy && !(_opts.MainFormE2E))
+            // Close button: ask / tray / exit (tray menu & TrayPopup set _forceExit to skip the prompt).
+            if (!_forceExit && !_opts.MainFormE2E && !_opts.GuiVerify && e.CloseReason == CloseReason.UserClosing)
+            {
+                AppI18n.ReloadFromDisk();
+                var closeAction = AppI18n.ReadCloseAction();
+                if (closeAction == "tray")
+                {
+                    e.Cancel = true;
+                    HideToTray();
+                    return;
+                }
+                if (closeAction != "exit")
+                {
+                    e.Cancel = true;
+                    var (choice, remember) = UiTheme.ShowCloseActionDialog(this);
+                    if (choice == DialogResult.Yes)
+                    {
+                        if (remember) AppI18n.PersistCloseAction("tray");
+                        HideToTray();
+                    }
+                    else if (choice == DialogResult.No)
+                    {
+                        if (remember) AppI18n.PersistCloseAction("exit");
+                        _forceExit = true;
+                        BeginInvoke(new Action(() =>
+                        {
+                            try { Close(); } catch { }
+                        }));
+                    }
+                    return;
+                }
+            }
+            if (_wizardBusy && !(_opts.MainFormE2E) && !_forceExit)
             {
                 var ask = UiTheme.ShowDarkMessage(
                     this,
@@ -447,9 +485,17 @@ sealed partial class MainForm : Form
         {
             // Never toggle ShowInTaskbar on a WebView2 host Form: toggling ShowInTaskbar calls
             // RecreateHandle() and breaks the HWND/WebView2 parent. Hide() already removes it from taskbar.
+            if (_tray == null)
+            {
+                // No tray icon to restore from: never hide, fall back to a taskbar minimize.
+                if (WindowState != FormWindowState.Minimized)
+                    WindowState = FormWindowState.Minimized;
+                return;
+            }
+            // Hide first so un-minimizing below does not flash the window back on screen.
+            Hide();
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
-            Hide();
             if (_tray != null)
             {
                 _tray.Visible = true;
@@ -503,6 +549,24 @@ sealed partial class MainForm : Form
             Activate();
             BringToFront();
             try { SetForegroundWindow(Handle); } catch { }
+            // Brief UI pulse so Windows finishes composing after Hide→Show without flipping ShowInTaskbar.
+            var wake = new System.Windows.Forms.Timer { Interval = 150 };
+            wake.Tick += (_, _) =>
+            {
+                wake.Stop();
+                wake.Dispose();
+                try
+                {
+                    if (IsDisposed || _forceExit) return;
+                    if (WindowState == FormWindowState.Minimized)
+                        WindowState = FormWindowState.Normal;
+                    Activate();
+                    BringToFront();
+                    try { SetForegroundWindow(Handle); } catch { }
+                }
+                catch { }
+            };
+            wake.Start();
             Program.LogSingleInstance($"mainform: ShowFromTray done hwnd=0x{Handle.ToInt64():X} vis={Visible} state={WindowState} bounds={Bounds}");
         }
         catch { }

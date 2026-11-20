@@ -57,6 +57,14 @@ function normalizeLocale(raw) {
   return 'zh-CN';
 }
 
+const CLOSE_ACTIONS = ['ask', 'tray', 'exit'];
+
+/** Desktop shell close-button behaviour; unknown values fall back to 'ask'. */
+function normalizeCloseAction(raw) {
+  const s = String(raw == null ? '' : raw).trim().toLowerCase();
+  return CLOSE_ACTIONS.includes(s) ? s : 'ask';
+}
+
 function defaults() {
   return {
     workDir: '',
@@ -65,6 +73,7 @@ function defaults() {
     activeProjectId: 'proj_default',
     projects: [],
     locale: 'zh-CN',
+    closeAction: 'ask',
     localTools: {
       activeScheme: 'A',
       godotBin: '',
@@ -855,6 +864,7 @@ function load() {
           out.cloudcliRemoteAccess = normalizeCloudcliRemoteAccess(raw.cloudcliRemoteAccess);
         }
         if (raw.locale != null) out.locale = normalizeLocale(raw.locale);
+        if (raw.closeAction != null) out.closeAction = normalizeCloseAction(raw.closeAction);
         if (raw.updatedAt) out.updatedAt = raw.updatedAt;
       }
     }
@@ -862,6 +872,7 @@ function load() {
     /* keep defaults */
   }
   out.locale = normalizeLocale(out.locale);
+  out.closeAction = normalizeCloseAction(out.closeAction);
   if (!out.projects.length && (out.workDir || out.extraDirs.length)) {
     out.projects = normalizeProjects([], out.workDir, out.extraDirs);
   }
@@ -899,6 +910,9 @@ function save(partial) {
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'locale')) {
     cur.locale = normalizeLocale(partial.locale);
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'closeAction')) {
+    cur.closeAction = normalizeCloseAction(partial.closeAction);
   }
 
   const hasProjectsField = partial && Object.prototype.hasOwnProperty.call(partial, 'projects') && Array.isArray(partial.projects);
@@ -969,6 +983,8 @@ module.exports = {
   normalizeSshBridge,
   normalizeCloudcliRemoteAccess,
   normalizeLocale,
+  normalizeCloseAction,
+  CLOSE_ACTIONS,
   describeLocalTools,
   detectLocalTools,
   describeExtraDirs,

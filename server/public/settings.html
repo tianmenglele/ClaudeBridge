@@ -228,6 +228,25 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div id="chatsList" class="chat-node-list"><span class="hint">正在读取节点挂载状态…</span></div>
   </div>
 
+  <!-- 桌面壳：关闭按钮行为 -->
+  <div class="card" id="shellCloseCard">
+    <h2>关闭按钮行为</h2>
+    <p>控制桌面壳（ClaudeBridge.exe）点击窗口关闭按钮时的默认动作；可随时在此改回。</p>
+    <div class="proj-inline">
+      <label class="proj-inline-lbl" for="selCloseAction">关闭时</label>
+      <select id="selCloseAction" style="flex:1;min-width:0;max-width:420px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 10px">
+        <option value="ask">每次询问</option>
+        <option value="tray">最小化到系统托盘</option>
+        <option value="exit">直接退出软件</option>
+      </select>
+      <div class="btn-group">
+        <button type="button" class="primary sm" id="btnSaveCloseAction">保存</button>
+      </div>
+    </div>
+    <span class="okmsg" id="closeActionOk" style="margin:0"></span>
+    <span class="err" id="closeActionErr" style="margin:0"></span>
+  </div>
+
   <!-- 右下栏：节点与 CloudCLI 隧道 -->
   <div class="card" id="nodes">
     <h2>节点与 CloudCLI 隧道</h2>
@@ -651,6 +670,13 @@ async function loadUiPrefs(){
     renderProjectTabs();
     renderExtraList();
 
+    var closeAct=(p.closeAction||'ask');
+    var selClose=document.getElementById('selCloseAction');
+    if(selClose){
+      if(['ask','tray','exit'].indexOf(closeAct)<0) closeAct='ask';
+      selClose.value=closeAct;
+    }
+
     var linkedN=j.linkSync&&j.linkSync.linkedCount!=null?j.linkSync.linkedCount:null;
     updateAddDirTechSummary(j.addDir&&j.addDir.shell?j.addDir.shell:'', linkedN);
     return j;
@@ -835,6 +861,19 @@ document.getElementById('btnSaveChats').onclick=async function(){
     await loadChats();
   }catch(e){
     showErr('chatsErr',String(e.message||e));
+  }finally{ btn.disabled=false; }
+};
+
+document.getElementById('btnSaveCloseAction').onclick=async function(){
+  showErr('closeActionErr',''); showOk('closeActionOk','');
+  var btn=this; btn.disabled=true;
+  try{
+    var val=document.getElementById('selCloseAction').value||'ask';
+    if(['ask','tray','exit'].indexOf(val)<0) val='ask';
+    await api('/api/ui-prefs',{method:'POST',body:JSON.stringify({ closeAction:val })});
+    showOk('closeActionOk','关闭按钮行为已保存');
+  }catch(e){
+    showErr('closeActionErr',String(e.message||e));
   }finally{ btn.disabled=false; }
 };
 

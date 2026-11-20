@@ -1,4 +1,5 @@
 using System.Drawing;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -248,6 +249,100 @@ static class UiTheme
         btn.ForeColor = Color.FromArgb(6, 12, 22);
         btn.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
         btn.Cursor = Cursors.Hand;
+    }
+
+    /// <summary>
+    /// Close-button chooser: Yes = tray, No = exit, Cancel = stay.
+    /// </summary>
+    public static (DialogResult Result, bool Remember) ShowCloseActionDialog(IWin32Window? owner)
+    {
+        using var f = new Form
+        {
+            Text = AppI18n.T("关闭云桥台", "Close ClaudeBridge"),
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            Width = 520,
+            Height = 280,
+            BackColor = Line,
+            ForeColor = Text,
+            Font = new Font("Microsoft YaHei UI", 9.5F),
+            Padding = new Padding(1)
+        };
+        var inner = new Panel { Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(18, 16, 18, 12) };
+        var cap = new Label
+        {
+            Text = AppI18n.T("关闭云桥台", "Close ClaudeBridge"),
+            Dock = DockStyle.Top,
+            Height = 28,
+            ForeColor = Acc,
+            BackColor = Card,
+            Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold)
+        };
+        var body = new Label
+        {
+            Text = AppI18n.T(
+                "点击关闭按钮时，希望退出软件还是最小化到系统托盘？",
+                "When you click Close, exit the app or minimize to the system tray?"),
+            Dock = DockStyle.Top,
+            Height = 52,
+            ForeColor = Text,
+            BackColor = Card
+        };
+        var remember = new CheckBox
+        {
+            Text = AppI18n.T("记住我的选择（可在设置页修改）", "Remember my choice (changeable in Settings)"),
+            Dock = DockStyle.Top,
+            Height = 32,
+            ForeColor = Muted,
+            BackColor = Card,
+            Checked = false
+        };
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 48,
+            FlowDirection = FlowDirection.RightToLeft,
+            BackColor = Card,
+            Padding = new Padding(0, 8, 0, 0),
+            WrapContents = false
+        };
+        DialogResult result = DialogResult.Cancel;
+        Button Mk(string text, DialogResult r, bool primary, bool danger)
+        {
+            var b = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                MinimumSize = new Size(118, 34),
+                Height = 34,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = primary ? Acc : (danger ? Color.FromArgb(140, 48, 48) : Panel),
+                ForeColor = primary ? Color.FromArgb(8, 16, 24) : Text,
+                Margin = new Padding(8, 0, 0, 0),
+                Cursor = Cursors.Hand
+            };
+            b.FlatAppearance.BorderColor = Line;
+            b.Click += (_, _) => { result = r; f.Close(); };
+            bar.Controls.Add(b);
+            return b;
+        }
+        // RightToLeft: first added appears rightmost
+        Mk(AppI18n.T("取消", "Cancel"), DialogResult.Cancel, false, false);
+        Mk(AppI18n.T("退出软件", "Exit app"), DialogResult.No, false, true);
+        var primary = Mk(AppI18n.T("最小化到托盘", "Minimize to tray"), DialogResult.Yes, true, false);
+        f.AcceptButton = primary;
+        f.CancelButton = bar.Controls.OfType<Button>().FirstOrDefault(b => b.Text.Contains("取消") || b.Text.Contains("Cancel"));
+        inner.Controls.Add(bar);
+        inner.Controls.Add(remember);
+        inner.Controls.Add(body);
+        inner.Controls.Add(cap);
+        f.Controls.Add(inner);
+        TryImmersiveDarkMode(f);
+        f.ShowDialog(owner);
+        return (result, remember.Checked);
     }
 
     public static DialogResult ShowDarkMessage(IWin32Window? owner, string title, string body, MessageBoxButtons buttons = MessageBoxButtons.OK)

@@ -152,7 +152,19 @@ check(
     /normalizeLocale\(partial\.locale\)|normalizeLocale\(raw\.locale\)/.test(prefsJs) &&
     /normalizeLocale/.test(prefsJs)
 );
+check(
+  'uiPrefsCloseAction',
+  /closeAction/.test(prefsJs) &&
+    /normalizeCloseAction/.test(prefsJs) &&
+    /CLOSE_ACTIONS/.test(prefsJs) &&
+    /cur\.closeAction\s*=\s*normalizeCloseAction/.test(prefsJs) &&
+    /closeAction:\s*'ask'/.test(prefsJs)
+);
 const i18nJs = fs.readFileSync(path.join(root, 'server/public/takt-i18n.js'), 'utf8');
+check(
+  'i18nCloseAction',
+  /关闭按钮行为/.test(i18nJs) && /Close button behavior/.test(i18nJs)
+);
 check(
   'i18nEngineScript',
   /window\.TaktI18n|TaktI18n/.test(i18nJs) &&
@@ -334,6 +346,13 @@ check('homePrivacyBadge', /privacyShieldBadge/.test(home));
 
 const settings = fs.readFileSync(path.join(root, 'server/public/settings.html'), 'utf8');
 check('settingsPrefsApi', /\/api\/ui-prefs/.test(settings));
+check(
+  'settingsCloseActionUi',
+  /selCloseAction/.test(settings) &&
+    /btnSaveCloseAction/.test(settings) &&
+    /关闭按钮行为/.test(settings) &&
+    /closeAction/.test(settings)
+);
 check('settingsMultiProjectUi', /projectTabs/.test(settings) && /btnAddProject/.test(settings) && /activeProjectId/.test(settings));
 check('settingsSeparatedChats', /chatsCard/.test(settings) && /btnSaveChats/.test(settings) && /独立分区/.test(settings));
 check('settingsChatsSyncUi', /btnSyncChats/.test(settings) && /chatsCountBadge/.test(settings) && /\/api\/claude-chats\/sync/.test(settings));
@@ -621,6 +640,23 @@ check('shellNoRefreshSidebarBtn', !/NavBtn\("刷新"|LaunchWorkbenchBtn/.test(ma
 check('shellUpdatesNavAndBadge', /updates\.html/.test(mainForm) && /_pendingUpdatesCount/.test(mainForm) && /takt-updates-count/.test(mainForm));
 check('shellBridgeNav', /\/bridge\.html/.test(mainForm) && /"bridge"/.test(mainForm));
 check('shellTrayNotify', /NotifyIcon/.test(mainForm) && /HideToTray/.test(mainForm) && /ShowFromTray/.test(mainForm));
+check(
+  'shellCloseActionPrompt',
+  /ReadCloseAction\(\)/.test(mainForm) &&
+    /ShowCloseActionDialog\(this\)/.test(mainForm) &&
+    /PersistCloseAction\("tray"\)/.test(mainForm) &&
+    /PersistCloseAction\("exit"\)/.test(mainForm) &&
+    /CloseReason\.UserClosing/.test(mainForm)
+);
+check(
+  'shellMinimizeToTrayGuarded',
+  /_shownOnce \|\| _restoringFromTray \|\| _forceExit\) return;/.test(mainForm) &&
+    /WindowState == FormWindowState\.Minimized\)\s*HideToTray\(\)/.test(mainForm) &&
+    !/ShowInTaskbar\s*=/.test(
+      (mainForm.match(/void HideToTray\(\)[\s\S]*?bool WizardBusyBlocks\(/) || [''])[0]
+    ) &&
+    /void HideToTray\(\)[\s\S]*?bool WizardBusyBlocks\(/.test(mainForm)
+);
 check('shellTrayMenu', /打开 CloudCLI 工作台/.test(mainForm) && /显示桌面管家/.test(mainForm) && /退出云桥台/.test(mainForm));
 {
   const appI18nCsPath = path.join(root, 'winapp/TaktWindows/AppI18n.cs');

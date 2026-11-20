@@ -116,6 +116,21 @@ check(
     /我知道了/.test(taktCloudcliQuota) &&
     /@media\s*\(max-width:\s*640px\)/.test(taktCloudcliQuota)
 );
+check(
+  'taktCloudcliQuotaMobileAdapt',
+  /max-width:\s*640px/.test(taktCloudcliQuota) &&
+    /min\(calc\(100vw\s*-\s*24px\),\s*360px\)/.test(taktCloudcliQuota) &&
+    /还剩|fmtRemainPct|Left /.test(taktCloudcliQuota) &&
+    /刷新时间|Resets at/.test(taktCloudcliQuota) &&
+    /倒计时|resetInText/.test(taktCloudcliQuota) &&
+    /btnClose|关闭 ×/.test(taktCloudcliQuota) &&
+    /立即刷新|Refresh now/.test(taktCloudcliQuota) &&
+    /defaultMobilePos|safe-area-inset/.test(taktCloudcliQuota) &&
+    /r\.status === 401/.test(taktCloudcliQuota) &&
+    /r\.status === 403/.test(taktCloudcliQuota) &&
+    /attempt < 1/.test(taktCloudcliQuota) &&
+    /\?refresh=1/.test(taktCloudcliQuota)
+);
 
 const openJs = fs.readFileSync(path.join(root, 'server/public/takt-open-workbench.js'), 'utf8');
 check('openUsesEnsure', /\/api\/cloudcli\/ensure/.test(openJs));
@@ -376,6 +391,21 @@ check(
     /Bearer/.test(vpsProxySrc) &&
     /shouldMintMediaCookie/.test(mediaAuthSrc) &&
     /auth\/status/.test(mediaAuthSrc)
+);
+check(
+  'vpsPublicProxyQuotaWidgetBridge',
+  /__takt\/quota-widget\.js/.test(vpsProxySrc) &&
+    /__takt\/claude-usage/.test(vpsProxySrc) &&
+    /inject\(/.test(vpsProxySrc) &&
+    /quota-widget\.js/.test(vpsProxySrc) &&
+    /login required for claude usage|hasLoginCookie/.test(vpsProxySrc) &&
+    /__takt\/quota-widget\.js/.test(serverSrcForMedia) &&
+    /__takt\/claude-usage/.test(serverSrcForMedia) &&
+    /takt-cloudcli-quota\.js/.test(serverSrcForMedia) &&
+    /scrubSecrets/.test(serverSrcForMedia) &&
+    /refresh/.test(serverSrcForMedia) &&
+    /__takt\/quota-widget\.js/.test(vpsDirectSrc) &&
+    /__takt\/claude-usage/.test(vpsDirectSrc)
 );
 check(
   'localMediaAuthRetryNoNegCache',

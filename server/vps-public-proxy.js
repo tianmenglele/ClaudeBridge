@@ -85,13 +85,15 @@ function pathOnly(u) {
   return q >= 0 ? s.slice(0, q) : s;
 }
 
-/** Media UI script: public JS, no cookie needed (it is loaded before login). */
+/** Media/quota UI scripts: public JS, no cookie needed (loaded before/after login). */
 function isMediaUiPath(p) {
-  return p === '/__takt/local-media.js' || p === '/__takt_local_media_ui.js';
+  return p === '/__takt/local-media.js'
+    || p === '/__takt_local_media_ui.js'
+    || p === '/__takt/quota-widget.js';
 }
 
 function isMediaDataPath(p) {
-  return p === '/__takt_local_media__';
+  return p === '/__takt_local_media__' || p === '/__takt/claude-usage';
 }
 
 function hasBearer(req) {
@@ -128,8 +130,15 @@ function isCrossSite(req) {
 }
 
 function inject(html) {
-  if (html.indexOf('/__takt/local-media.js') >= 0) return html;
-  const tag = "<script defer src='/__takt/local-media.js'></script>";
+  const parts = [];
+  if (html.indexOf('/__takt/quota-widget.js') < 0) {
+    parts.push("<script defer src='/__takt/quota-widget.js'></script>");
+  }
+  if (html.indexOf('/__takt/local-media.js') < 0) {
+    parts.push("<script defer src='/__takt/local-media.js'></script>");
+  }
+  if (!parts.length) return html;
+  const tag = parts.join('');
   const i = html.lastIndexOf('</body>');
   return i >= 0 ? html.slice(0, i) + tag + html.slice(i) : html + tag;
 }
@@ -215,7 +224,10 @@ function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
     if (isCrossSite(req)) return sendJson(res, 403, { ok: false, error: 'cross-site media denied' });
     if (isMediaDataPath(p) && !hasLoginCookie(req)) {
-      return sendJson(res, 403, { ok: false, exists: false, error: 'login required for local media' });
+      const err = p === '/__takt/claude-usage'
+        ? { ok: false, error: 'login required for claude usage' }
+        : { ok: false, exists: false, error: 'login required for local media' };
+      return sendJson(res, 403, err);
     }
     return proxy(req, res, MEDIA_UP, true);
   }

@@ -126,13 +126,13 @@
     '.bar { height: 5px; border-radius: 999px; background: #2a2a2a; overflow: hidden; margin: 2px 0 4px; }',
     '.bar > i { display: block; height: 100%; width: 0%; border-radius: 999px; background: #7dcea0; transition: width .25s; }',
     '.bar.warn > i { background: #e6c07b; } .bar.bad > i { background: #e06c75; }',
-    '.meta { font-size: 11px; color: #7a756c; margin-bottom: 4px; }',
+    '.meta { font-size: 11px; color: #7a756c; margin-bottom: 4px; line-height: 1.45; }',
     'table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }',
     'th, td { padding: 3px; border-bottom: 1px solid #2e2e2e; text-align: right; color: #d5d0c4; }',
     'th:first-child, td:first-child { text-align: left; color: #9a958a; }',
     'th { color: #7a756c; font-weight: 600; }',
     '.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }',
-    '.actions #btnRefresh { flex: 0 0 auto; white-space: nowrap; }',
+    '.actions #btnRefresh, .actions #btnClose { flex: 0 0 auto; white-space: nowrap; }',
     '.panel-head { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 6px; }',
     '.panel-head h3 { margin:0; font-size:13px; font-weight:650; color:#f0ece2; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }',
     '#btnWidgetLocale { appearance:none; border:1px solid #454545; background:#2a2a2a; color:#e6e2d8; border-radius:7px; padding:2px 8px; font-size:11px; cursor:pointer; line-height:16px; min-width:28px; flex:0 0 auto; }',
@@ -142,9 +142,12 @@
     '}',
     'button.btn:disabled { opacity: .55; cursor: not-allowed; }',
     'button.btn:hover:not(:disabled) { background: #333; }',
+    'button.btn.primary { border-color: #5a6a4a; background: #2a3328; color: #cfe8c0; }',
     '.collapsed-only .panel { display: none !important; }',
     '.extra { font-size: 11px; color: #9a958a; margin: 2px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }',
     '.extra.on { color: #d5d0c4; }',
+    '.win-block { margin: 8px 0 6px; padding: 8px 9px; border: 1px solid #333; border-radius: 10px; background: #222; }',
+    '.win-block .row { margin-top: 0; }',
     '.reset-card { margin-top: 6px; padding: 7px 9px; border: 1px solid #3a3a3a; border-radius: 9px; background: #222; }',
     '.reset-card.warn { border-color: #e6c07b; background: rgba(230,192,123,.07); box-shadow: 0 0 0 1px rgba(230,192,123,.2) inset; }',
     '.reset-card b.rc-title { display: block; font-size: 12px; color: #f0ece2; margin-bottom: 6px; }',
@@ -158,12 +161,23 @@
     '.remote-guide.show { display: block; }',
     '.remote-guide b { color: #f0d78c; display: block; margin-bottom: 2px; }',
     '@media (max-width: 640px) {',
-    '  .wrap { max-width: calc(100vw - 12px); }',
-    '  .pill { gap: 5px; padding: 5px 9px; font-size: 11px; flex-wrap: wrap; white-space: normal; }',
-    '  .panel { width: calc(100vw - 20px); padding: 10px 11px; max-height: min(calc(100vh - 72px), 680px); overflow-y: auto; -webkit-overflow-scrolling: touch; }',
-    '  .reset-card .rc-actions button.btn { flex: 1 1 auto; }',
+    '  .wrap { max-width: min(calc(100vw - 24px), 360px); }',
+    '  .pill { gap: 5px; padding: 7px 11px; font-size: 11.5px; flex-wrap: nowrap; white-space: nowrap;',
+    '    max-width: min(calc(100vw - 24px), 360px); overflow: hidden; }',
+    '  .pill .pill-detail { font-variant-numeric: tabular-nums; }',
+    '  .panel {',
+    '    position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px));',
+    '    transform: translateX(-50%); margin-top: 0; width: min(calc(100vw - 24px), 360px);',
+    '    padding: 12px 14px; max-height: min(calc(100dvh - 96px), 72vh);',
+    '    overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 16px;',
+    '    z-index: 2147483647;',
+    '  }',
+    '  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }',
+    '  .actions #btnRefresh, .actions #btnClose { flex: 1 1 auto; min-height: 44px; font-size: 14px; padding: 10px 12px; }',
+    '  .reset-card .rc-actions button.btn { flex: 1 1 auto; min-height: 40px; }',
     '  .remote-banner { font-size: 11px; }',
     '  table { font-size: 10.5px; }',
+    '  .bar { height: 7px; }',
     '}',
     '</style>',
     '<div class="wrap" id="wrap">',
@@ -176,21 +190,25 @@
     '    <span class="dot" id="dot"></span>',
     '    <span id="pillSub">Claude</span>',
     '    <span class="muted">·</span>',
-    '    <span>5h <span class="pct" id="p5">—</span></span>',
-    '    <span class="muted">/</span>',
-    '    <span>7d <span class="pct" id="p7">—</span></span>',
+    '    <span class="pill-detail">5h <span class="pct" id="p5rem">—</span>/<span class="pct" id="p5">—</span></span>',
+    '    <span class="muted">·</span>',
+    '    <span class="pill-detail">7d <span class="pct" id="p7">—</span></span>',
     '    <button type="button" class="toggle" id="btnToggle" aria-label="折叠">▾</button>',
     '  </div>',
     '  <div class="panel" id="panel">',
     '    <div class="panel-head"><h3>Claude 账号额度</h3><button type="button" id="btnWidgetLocale" title="English">EN</button></div>',
     '    <div class="line" id="acctLine">读取中…</div>',
     '    <div class="shield" id="shield">防风控：出口在 VPS · 本机不直连 Anthropic</div>',
-    '    <div class="row"><span>5 小时窗口</span><span class="pct" id="d5pct">—</span></div>',
-    '    <div class="bar" id="d5bar"><i id="d5fill"></i></div>',
-    '    <div class="meta" id="d5meta"></div>',
-    '    <div class="row"><span>7 天窗口</span><span class="pct" id="d7pct">—</span></div>',
-    '    <div class="bar" id="d7bar"><i id="d7fill"></i></div>',
-    '    <div class="meta" id="d7meta"></div>',
+    '    <div class="win-block" id="win5">',
+    '      <div class="row"><span>5 小时窗口</span><span class="pct" id="d5pct">—</span></div>',
+    '      <div class="bar" id="d5bar"><i id="d5fill"></i></div>',
+    '      <div class="meta" id="d5meta"></div>',
+    '    </div>',
+    '    <div class="win-block" id="win7">',
+    '      <div class="row"><span>7 天窗口</span><span class="pct" id="d7pct">—</span></div>',
+    '      <div class="bar" id="d7bar"><i id="d7fill"></i></div>',
+    '      <div class="meta" id="d7meta"></div>',
+    '    </div>',
     '    <div class="extra" id="extraLine" hidden></div>',
     '    <table><thead><tr><th>区间</th><th>输入</th><th>输出</th><th>缓存</th><th>合计</th><th>轮次</th></tr></thead>',
     '    <tbody id="tokBody"><tr><td colspan="6">—</td></tr></tbody></table>',
@@ -208,7 +226,8 @@
     '      <p class="rc-msg" id="widgetResetMsg"></p>',
     '    </div>',
     '    <div class="actions">',
-    '      <button type="button" class="btn" id="btnRefresh">刷新额度</button>',
+    '      <button type="button" class="btn primary" id="btnRefresh">立即刷新</button>',
+    '      <button type="button" class="btn" id="btnClose">关闭 ×</button>',
     '    </div>',
     '  </div>',
     '</div>',
@@ -219,6 +238,7 @@
   var panel = $('#panel', root);
   var btnToggle = $('#btnToggle', root);
   var btnRefresh = $('#btnRefresh', root);
+  var btnClose = $('#btnClose', root);
   var remoteBanner = $('#remoteBanner', root);
   var btnAckRemote = $('#btnAckRemote', root);
   var resetCardBox = $('#resetCardBox', root);
@@ -228,6 +248,42 @@
   var widgetResetMsg = $('#widgetResetMsg', root);
   var cooldownTimer = null;
   var btnWidgetLocale = $('#btnWidgetLocale', root);
+  function isMobileLayout() {
+    try { return window.matchMedia && window.matchMedia('(max-width: 640px)').matches; } catch (e) { return window.innerWidth <= 640; }
+  }
+  function safeInset(side) {
+    try {
+      var st = getComputedStyle(document.documentElement);
+      var v = parseFloat(st.getPropertyValue('env(safe-area-inset-' + side + ')') || '0');
+      return isFinite(v) ? v : 0;
+    } catch (e2) { return 0; }
+  }
+  function fmtRemainPct(usedPct) {
+    var n = Number(usedPct);
+    if (!isFinite(n)) return '—';
+    return fmtPct(Math.max(0, Math.min(100, 100 - n)));
+  }
+  function fmtClock(isoOrMs) {
+    if (isoOrMs == null || isoOrMs === '') return null;
+    var t;
+    if (typeof isoOrMs === 'number') t = isoOrMs > 1e12 ? isoOrMs : isoOrMs * 1000;
+    else t = Date.parse(String(isoOrMs));
+    if (!Number.isFinite(t)) return null;
+    try {
+      return new Date(t).toLocaleString(locale === 'en' ? 'en-US' : 'zh-CN', {
+        month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+      });
+    } catch (e3) {
+      try { return new Date(t).toLocaleString(); } catch (e4) { return null; }
+    }
+  }
+  function defaultMobilePos() {
+    var w = Math.min(window.innerWidth || 360, 360);
+    var pillW = Math.min(w - 24, 280);
+    var left = Math.max(12, (window.innerWidth || 360) - pillW - 12 - safeInset('right'));
+    var top = Math.max(52, 12 + safeInset('top') + 44); // below typical title / hamburger
+    return { left: left, top: top };
+  }
   locale = readLocale();
   function applyStaticUi() {
     var rb = $('#remoteBanner', root);
@@ -245,7 +301,7 @@
       var ack = $('#btnAckRemote', root);
       if (ack) ack.textContent = tt('我知道了', 'Got it');
     }
-    if (pill) pill.title = tt('拖拽移动 · 点击展开', 'Drag to move · click to expand');
+    if (pill && !lastUsage) pill.title = tt('拖拽移动 · 点击展开', 'Drag to move · click to expand');
     if (btnToggle) btnToggle.setAttribute('aria-label', tt('折叠', 'Collapse'));
     var h3 = root.querySelector('.panel-head h3') || root.querySelector('.panel h3');
     if (h3) h3.textContent = tt('Claude 账号额度', 'Claude account quota');
@@ -274,13 +330,14 @@
     if (remoteResetGuide) {
       remoteResetGuide.innerHTML = '<b>' + tt('⚠ 跨设备防风控提醒', '⚠ Cross-device anti-ban notice') + '</b> '
         + tt(
-          '请勿用当前设备的本地直连网络打开 claude.ai。建议回到主控电脑，在云桥台点击「VPS 隔离浏览器」打开重置页；或先把本设备代理切到同一 VPS 出口节点，再打开 claude.ai/settings/usage 点击 Reset for free。完成后点下方「刷新额度」同步。',
-          'Do not open claude.ai over this device direct network. On the host PC use ClaudeBridge VPS isolated browser; or point this device proxy to the same VPS egress, then open claude.ai/settings/usage and click Reset for free. Then tap Refresh quota below.'
+          '请勿用当前设备的本地直连网络打开 claude.ai。建议回到主控电脑，在云桥台点击「VPS 隔离浏览器」打开重置页；或先把本设备代理切到同一 VPS 出口节点，再打开 claude.ai/settings/usage 点击 Reset for free。完成后点下方「立即刷新」同步。',
+          'Do not open claude.ai over this device direct network. On the host PC use ClaudeBridge VPS isolated browser; or point this device proxy to the same VPS egress, then open claude.ai/settings/usage and click Reset for free. Then tap Refresh now below.'
         );
     }
     if (btnRefresh && !(lastUsage && Number(lastUsage.cooldownRemainingSec) > 0)) {
-      btnRefresh.textContent = tt('刷新额度', 'Refresh quota');
+      btnRefresh.textContent = tt('立即刷新', 'Refresh now');
     }
+    if (btnClose) btnClose.textContent = tt('关闭 ×', 'Close ×');
     if (btnWidgetLocale) {
       btnWidgetLocale.textContent = locale === 'en' ? '中' : 'EN';
       btnWidgetLocale.title = locale === 'en' ? '中文' : 'English';
@@ -326,6 +383,15 @@
 
   function applyPos(pos) {
     if (!pos) {
+      if (isMobileLayout()) {
+        var mp = defaultMobilePos();
+        host.style.left = mp.left + 'px';
+        host.style.top = mp.top + 'px';
+        host.style.right = 'auto';
+        host.style.bottom = 'auto';
+        host.style.transform = 'none';
+        return;
+      }
       host.style.left = '50%';
       host.style.top = '8px';
       host.style.right = 'auto';
@@ -335,9 +401,15 @@
     }
     host.style.left = Math.max(4, pos.left) + 'px';
     host.style.top = Math.max(4, pos.top) + 'px';
+    host.style.right = 'auto';
+    host.style.bottom = 'auto';
     host.style.transform = 'none';
   }
   applyPos(loadPos());
+  window.addEventListener('resize', function () {
+    if (dragging) return;
+    if (!loadPos() && isMobileLayout()) applyPos(null);
+  });
 
   if (isCollapsed()) {
     wrap.classList.add('collapsed-only');
@@ -350,13 +422,19 @@
     var ok = isFinite(n);
     var lv = ok ? levelClass(n) : '';
     if (pctEl) {
-      pctEl.textContent = ok ? fmtPct(n) : '—';
+      pctEl.textContent = ok
+        ? (tt('已用 ', 'Used ') + fmtPct(n) + ' · ' + tt('还剩 ', 'Left ') + fmtRemainPct(n))
+        : '—';
       pctEl.className = 'pct' + (lv ? (' ' + lv) : '');
     }
     if (barEl) barEl.className = 'bar' + (lv ? (' ' + lv) : '');
     if (fillEl) fillEl.style.width = (ok ? Math.max(0, Math.min(100, n)) : 0) + '%';
     if (metaEl) {
-      metaEl.textContent = (win && win.resetInText) ? (tt('重置：','Resets in: ') + win.resetInText) : '';
+      var parts = [];
+      var clock = fmtClock(win && (win.resets_at || win.resetsAt));
+      if (clock) parts.push(tt('刷新时间 ', 'Resets at ') + clock);
+      if (win && win.resetInText) parts.push(tt('倒计时 ', 'In ') + win.resetInText);
+      metaEl.textContent = parts.join(' · ');
     }
   }
 
@@ -370,11 +448,22 @@
     var u5 = w.fiveHour && w.fiveHour.utilization;
     var u7 = w.sevenDay && w.sevenDay.utilization;
     var p5 = $('#p5', root);
+    var p5rem = $('#p5rem', root);
     var p7 = $('#p7', root);
+    if (p5rem) {
+      p5rem.textContent = fmtRemainPct(u5);
+      p5rem.className = 'pct ' + levelClass(u5);
+    }
     p5.textContent = fmtPct(u5);
     p7.textContent = fmtPct(u7);
     p5.className = 'pct ' + levelClass(u5);
     p7.className = 'pct ' + levelClass(u7);
+    if (pill) {
+      pill.title = tt(
+        '5h 剩余 ' + fmtRemainPct(u5) + ' / 已用 ' + fmtPct(u5) + ' · 7d 已用 ' + fmtPct(u7) + '（拖拽移动 · 点击展开）',
+        '5h left ' + fmtRemainPct(u5) + ' / used ' + fmtPct(u5) + ' · 7d used ' + fmtPct(u7) + ' (drag · tap to expand)'
+      );
+    }
     var worst = Math.max(isFinite(Number(u5)) ? Number(u5) : 0, isFinite(Number(u7)) ? Number(u7) : 0);
     var dot = $('#dot', root);
     dot.className = 'dot ' + levelClass(worst);
@@ -499,34 +588,49 @@
     var left = Number(remain) || 0;
     if (left <= 0) {
       btnRefresh.disabled = false;
-      btnRefresh.textContent = tt('刷新额度','Refresh quota');
+      btnRefresh.textContent = tt('立即刷新','Refresh now');
       return;
     }
     btnRefresh.disabled = true;
-    btnRefresh.textContent = tt('刷新额度（','Refresh (') + left + 's）';
+    btnRefresh.textContent = tt('立即刷新（','Refresh (') + left + 's）';
     cooldownTimer = setInterval(function () {
       left -= 1;
       if (left <= 0) {
         clearInterval(cooldownTimer); cooldownTimer = null;
-        btnRefresh.disabled = false; btnRefresh.textContent = tt('刷新额度','Refresh quota');
+        btnRefresh.disabled = false; btnRefresh.textContent = tt('立即刷新','Refresh now');
       } else {
-        btnRefresh.textContent = tt('刷新额度（','Refresh (') + left + 's）';
+        btnRefresh.textContent = tt('立即刷新（','Refresh (') + left + 's）';
       }
     }, 1000);
   }
 
-  function fetchUsage(force) {
-    return fetch(API + (force ? '?force=1' : ''), { credentials: 'same-origin', cache: 'no-store' })
-      .then(function (r) { return r.json().catch(function () { return null; }); })
+  function fetchUsage(force, attempt) {
+    attempt = attempt || 0;
+    var q = force ? '?refresh=1&force=1' : '';
+    return fetch(API + q, { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) {
+        if ((r.status === 401 || r.status === 403) && attempt < 1) {
+          return new Promise(function (resolve) {
+            setTimeout(function () { resolve(fetchUsage(force, attempt + 1)); }, 900);
+          });
+        }
+        return r.json().catch(function () { return null; }).then(function (j) {
+          if (!j && (r.status === 401 || r.status === 403)) {
+            return { ok: false, oauthNote: tt('等待登录…', 'Waiting for login…'), account: null, windows: {}, tokens: null };
+          }
+          return j;
+        });
+      })
       .then(function (j) {
-      var override = readStoredLocale();
-      if (override) locale = override;
-      else if (j && j.locale) locale = normalizeLocale(j.locale);
-      else locale = 'zh-CN';
-      applyStaticUi();
-      if (j) render(j);
-      return j;
-    })
+        if (!j) return null;
+        var override = readStoredLocale();
+        if (override) locale = override;
+        else if (j && j.locale) locale = normalizeLocale(j.locale);
+        else locale = 'zh-CN';
+        applyStaticUi();
+        if (j) render(j);
+        return j;
+      })
       .catch(function () { return null; });
   }
 
@@ -569,18 +673,44 @@
     try { pill.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
     var left = parseFloat(host.style.left) || 0;
     var top = parseFloat(host.style.top) || 0;
+    if (isMobileLayout()) {
+      var vw = window.innerWidth || 360;
+      var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 640;
+      var edgePad = 10 + safeInset('right');
+      var hostW = Math.min(host.getBoundingClientRect().width || 200, vw - 20);
+      // Snap horizontally to nearest edge; keep clear of top title and bottom input/IME.
+      if (left + hostW / 2 > vw / 2) left = Math.max(edgePad, vw - hostW - edgePad);
+      else left = Math.max(edgePad, Math.min(left, vw / 2 - hostW));
+      var topMin = 48 + safeInset('top');
+      var topMax = Math.max(topMin, vh - 72 - safeInset('bottom'));
+      top = Math.max(topMin, Math.min(topMax, top));
+      host.style.left = left + 'px';
+      host.style.top = top + 'px';
+    }
     savePos(left, top);
   }
   pill.addEventListener('pointerup', endDrag);
   pill.addEventListener('pointercancel', endDrag);
 
+  function setExpanded(on) {
+    expanded = !!on;
+    panel.classList.toggle('open', expanded);
+  }
+
   pill.addEventListener('click', function (ev) {
     if (ev.target === btnToggle) return;
     if (dragMoved) return;
     if (wrap.classList.contains('collapsed-only')) return;
-    expanded = !expanded;
-    panel.classList.toggle('open', expanded);
+    setExpanded(!expanded);
   });
+
+  if (btnClose) {
+    btnClose.addEventListener('click', function (ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      setExpanded(false);
+    });
+  }
 
   btnToggle.addEventListener('click', function (ev) {
     ev.stopPropagation();
@@ -590,8 +720,7 @@
       btnToggle.textContent = '▾';
     } else {
       wrap.classList.add('collapsed-only');
-      panel.classList.remove('open');
-      expanded = false;
+      setExpanded(false);
       setCollapsed(true);
       btnToggle.textContent = '▸';
     }

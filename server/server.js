@@ -4601,13 +4601,15 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // VPS media bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
+    // VPS media/quota bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
     // Allow loopback peers, or requests with a valid X-Takt-Media-Bridge-Token.
     if (
       (req.method === 'GET' || req.method === 'HEAD')
       && (u.pathname === '/__takt_local_media__'
         || u.pathname === '/__takt/local-media.js'
-        || u.pathname === '/__takt_local_media_ui.js')
+        || u.pathname === '/__takt_local_media_ui.js'
+        || u.pathname === '/__takt/quota-widget.js'
+        || u.pathname === '/__takt/claude-usage')
     ) {
       const mediaAuth = require('./media-auth');
       const localMedia = require('./local-media-serve');
@@ -4623,6 +4625,56 @@ const server = http.createServer(async (req, res) => {
         || (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken));
       if (!allow) {
         sendJson(res, 403, { ok: false, exists: false, error: 'local media denied (bridge token or loopback required)' });
+        return;
+      }
+      if (u.pathname === '/__takt/quota-widget.js') {
+        try {
+          const jsPath = path.join(PUBLIC_DIR, 'takt-cloudcli-quota.js');
+          const body = await fsp.readFile(jsPath);
+          res.writeHead(200, {
+            'Content-Type': 'application/javascript; charset=utf-8',
+            'Content-Length': body.length,
+            'Cache-Control': 'no-cache',
+          });
+          res.end(body);
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+        }
+        return;
+      }
+      if (u.pathname === '/__takt/claude-usage') {
+        const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
+          || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
+        try {
+          const { scrubSecrets } = require('./cloudcli-quota-proxy');
+          const result = await claudeUsage.fetchClaudeUsage(
+            {
+              vpsWizard,
+              getChatsRoot: () => claudeChatsMount.getChatsRoot(),
+            },
+            { force }
+          );
+          const safe = scrubSecrets(result || {}, 0) || {
+            ok: false,
+            source: 'empty',
+            account: null,
+            windows: {},
+            tokens: null,
+          };
+          sendJson(res, 200, safe);
+        } catch (e) {
+          sendJson(res, 500, {
+            ok: false,
+            source: 'bridge-error',
+            cached: false,
+            fetchedAt: new Date().toISOString(),
+            cooldownRemainingSec: 0,
+            oauthNote: e && e.message ? e.message : String(e),
+            account: null,
+            windows: {},
+            tokens: null,
+          });
+        }
         return;
       }
       if (u.pathname === '/__takt/local-media.js' || u.pathname === '/__takt_local_media_ui.js') {
@@ -7076,7 +7128,8 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
 
     if (req.method === 'GET' && u.pathname === '/api/claude/usage') {
-      const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true';
+      const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
+        || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
       try {
         const result = await claudeUsage.fetchClaudeUsage(
           {

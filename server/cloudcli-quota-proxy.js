@@ -278,7 +278,8 @@ function createCloudCliQuotaProxy(opts) {
 
     if (method === 'GET' && (urlPath === '/__takt/claude-usage' || urlPath.startsWith('/__takt/claude-usage?'))) {
       const u = new URL(urlPath, 'http://127.0.0.1');
-      const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true';
+      const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
+        || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
       Promise.resolve()
         .then(() => Promise.all([
           getClaudeUsage({ force }),

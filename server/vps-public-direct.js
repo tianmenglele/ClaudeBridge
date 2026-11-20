@@ -60,7 +60,11 @@ function getBridgeToken() {
 
 function isBridgePath(urlPath) {
   const p = String(urlPath || '').split('?')[0];
-  return p === '/__takt_local_media__' || p === '/__takt/local-media.js' || p === '/__takt_local_media_ui.js';
+  return p === '/__takt_local_media__'
+    || p === '/__takt/local-media.js'
+    || p === '/__takt_local_media_ui.js'
+    || p === '/__takt/quota-widget.js'
+    || p === '/__takt/claude-usage';
 }
 
 function resolveUiPort(ctx) {

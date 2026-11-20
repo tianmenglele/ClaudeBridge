@@ -28,6 +28,9 @@ const SAFE_META_TOOLS = [
   'local_view_image',
   'local_extract_video_frames',
   'local_dev_run',
+  'local_job_start',
+  'local_job_status',
+  'local_job_stop',
 ];
 const SAFE_ENGINE_PREFIXES = ['godot_', 'blender_', 'custom_tool_'];
 

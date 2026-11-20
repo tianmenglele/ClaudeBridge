@@ -438,10 +438,151 @@ check(
       /local_view_image/.test(sj) &&
       /godot_capture_frames/.test(sj) &&
       /local_dev_run/.test(sj) &&
+      /local_job_start/.test(sj) &&
+      /exclusive_tag/.test(sj) &&
       /buildLocalMcpGuideMarkdown/.test(sj)
     );
   })()
 );
+check(
+  'mcpLocalJobToolsWhitelisted',
+  /local_job_start/.test(privacyShield) &&
+    /local_job_status/.test(privacyShield) &&
+    /local_job_stop/.test(privacyShield) &&
+    /SAFE_META_TOOLS\s*=\s*\[[^\]]*local_job_start[^\]]*local_job_stop/.test(privacyShield) &&
+    !/SAFE_META_TOOLS\s*=\s*\[[^\]]*capture_screen/.test(privacyShield) &&
+    /local_job_start/.test(mcpSrv) &&
+    /local_job_status/.test(mcpSrv) &&
+    /local_job_stop/.test(mcpSrv) &&
+    /exclusive_tag/.test(mcpSrv) &&
+    /createLocalJobManager|local-jobs/.test(mcpSrv) &&
+    /Math\.min\(50,\s*Math\.max\(20,\s*Number\(args\.timeout_sec\)/.test(mcpSrv)
+);
+// Background job manager wired to the real production path/tool guards (extracted from mcp-server/server.js).
+async function runLocalJobChecks() {
+  const assert = require('node:assert/strict');
+  const vm = require('node:vm');
+  const { createLocalJobManager, MAX_WAIT_SEC, HARD_MAX_DURATION_SEC, MAX_JOBS } = require(path.join(root, 'mcp-server/local-jobs'));
+  const privacy = require(path.join(root, 'mcp-server/privacy-shield'));
+  const source = fs.readFileSync(path.join(root, 'mcp-server/server.js'), 'utf8');
+  const fixtureDir = fs.mkdtempSync(path.join(selfcheckHome, 'jobs-'));
+  const outsideDir = fs.mkdtempSync(path.join(selfcheckHome, 'jobs-outside-'));
+  const roots = [{ rawPath: fixtureDir, realPath: fixtureDir, role: 'workspace', virtual: '/workspace' }];
+  const ctx = {
+    fs, path, privacy, process, Set,
+    getAuthorizedLocalRoots: () => roots,
+    getActiveWorkDir: () => fixtureDir,
+    mapRemotePrefixToRelative: () => null,
+    isPathWithinRoot: privacy.isPathWithinRoot,
+  };
+  const grab = (re, label) => {
+    const m = source.match(re);
+    assert.ok(m, 'Missing production helper: ' + label);
+    return m[0];
+  };
+  const fn = (name) => grab(new RegExp('^function ' + name + '\\([^]*?^}', 'm'), name);
+  vm.createContext(ctx);
+  vm.runInContext([
+    grab(/^const GIT_ALLOWED_SUBCOMMANDS = [^]*?;$/m, 'GIT_ALLOWED_SUBCOMMANDS'),
+    grab(/^const GIT_DENIED_SUBCOMMANDS = [^]*?;$/m, 'GIT_DENIED_SUBCOMMANDS'),
+    ...['resolveAuthorizedLocalPath', 'mapCliPathArg', 'resolveAuthorizedCwd',
+      'assertSafeGitArgs', 'assertSafeFfmpegArgs', 'assertSafeDotnetArgs'].map(fn),
+    'this.__h = { resolveAuthorizedLocalPath, mapCliPathArg, resolveAuthorizedCwd, assertSafeGitArgs, assertSafeFfmpegArgs, assertSafeDotnetArgs };',
+  ].join('\n'), ctx);
+  const h = ctx.__h;
+  const mgr = createLocalJobManager({
+    privacy,
+    ...h,
+    resolveGodotBin: () => process.execPath,
+    resolveBlenderBin: () => process.execPath,
+    resolveDevBin: (k) => {
+      if (['python', 'git', 'node', 'ffmpeg', 'dotnet'].includes(k)) return process.execPath;
+      throw new Error('bad tool');
+    },
+    getAuthorizedLocalRoots: () => roots,
+    loadScaledImageContent: async () => ({ type: 'image', data: '', mimeType: 'image/png' }),
+  });
+  try {
+    assert.equal(MAX_WAIT_SEC, 25);
+    assert.equal(HARD_MAX_DURATION_SEC, 900);
+    assert.equal(MAX_JOBS, 20);
+
+    const sleeper = path.join(fixtureDir, 'sleep.js');
+    fs.writeFileSync(sleeper, 'setTimeout(()=>{}, 15000)');
+    const t0 = Date.now();
+    const j1 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot', max_duration_sec: 30 });
+    assert.ok(Date.now() - t0 < 100, 'local_job_start must return immediately');
+    assert.equal(j1.state, 'running');
+    assert.ok(/^job_/.test(j1.job_id));
+    const j2 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot' });
+    assert.equal(j2.reused, true);
+    assert.equal(j2.job_id, j1.job_id);
+    assert.equal(typeof j2.elapsedSec, 'number');
+    const list = await mgr.status({});
+    assert.equal(list.jobs.filter((j) => j.state === 'running').length, 1, 'exclusive_tag must not spawn a second process');
+    check('localJobExclusiveTag', true);
+
+    const tw = Date.now();
+    const st = await mgr.status({ job_id: j1.job_id, wait_sec: 1 });
+    assert.ok(Date.now() - tw >= 900 && st.state === 'running', 'wait_sec waits then returns running');
+    const stop = mgr.stop({ job_id: j1.job_id });
+    assert.equal(stop.state, 'stopping');
+    const stopped = await mgr.status({ job_id: j1.job_id, wait_sec: 8 });
+    assert.equal(stopped.state, 'stopped', 'local_job_stop must kill the process tree');
+    const missing = await mgr.status({ job_id: 'job_nope' });
+    assert.equal(missing.ok, false);
+    assert.equal(missing.error, 'job_not_found');
+    check('localJobStatusWaitAndStop', true);
+
+    const leak = path.join(fixtureDir, 'leak.js');
+    fs.writeFileSync(leak, `console.log(${JSON.stringify('at ' + fixtureDir + ' done')}); process.exit(3)`);
+    const j3 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/leak.js'] });
+    const t3 = Date.now();
+    const s3 = await mgr.status({ job_id: j3.job_id, wait_sec: 25 });
+    assert.ok(Date.now() - t3 < 8000, 'wait_sec returns early when job finishes');
+    assert.equal(s3.state, 'failed');
+    assert.equal(s3.exitCode, 3);
+    assert.ok(/done/.test(s3.stdoutTail) && !s3.stdoutTail.includes(fixtureDir), 'stdoutTail must be strict-sanitized');
+    check('localJobEarlyReturnSanitized', true);
+
+    fs.writeFileSync(path.join(fixtureDir, 'report.txt'), 'abc');
+    fs.writeFileSync(path.join(outsideDir, 'secret.txt'), 'x');
+    const w = await mgr.status({
+      watch_paths: ['/workspace/report.txt', '/workspace/not_yet.txt', '/workspace/.ssh/id_rsa',
+        '/workspace/../outside.txt', path.join(outsideDir, 'secret.txt')],
+    });
+    const [wOk, wMissing, wSsh, wTrav, wOut] = w.watchResults;
+    assert.equal(wOk.exists, true);
+    assert.equal(wOk.size, 3);
+    assert.ok(!JSON.stringify(wOk).includes(fixtureDir), 'watch path must stay virtual');
+    assert.equal(wMissing.exists, false);
+    assert.ok(!wMissing.blocked);
+    for (const b of [wSsh, wTrav, wOut]) {
+      assert.equal(b.exists, false);
+      assert.equal(b.blocked, true);
+      assert.ok(!JSON.stringify(b).includes(outsideDir));
+    }
+    check('localJobWatchPathsSafe', true);
+
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['push', 'origin', 'main'] }), /push/);
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['-c', 'core.sshCommand=x', 'status'] }), /-c/);
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'ffmpeg', args: ['-f', 'gdigrab', '-i', 'desktop', 'out.mp4'] }), /Forbidden/);
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'dotnet', args: ['run'] }), /Forbidden/);
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'bash', args: ['-c', 'id'] }), /bad tool/);
+    assert.throws(() => mgr.start({ kind: 'shell', args: ['id'] }), /不支持的 kind/);
+    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/.ssh/id_rsa'] }), /\.ssh/);
+    assert.throws(() => mgr.start({ kind: 'godot_cli', args: ['--path', '/workspace'], cwd: outsideDir }), /拒绝|授权|denied/i);
+    check('localJobDevGuards', true);
+  } catch (e) {
+    check('localJobRuntimeGuards', false, e && e.stack ? e.stack : String(e));
+  } finally {
+    mgr.cleanupAll();
+    for (const d of [fixtureDir, outsideDir]) {
+      try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* */ }
+    }
+  }
+}
+const localJobChecks = runLocalJobChecks();
 
 const updates = fs.readFileSync(path.join(root, 'server/public/updates.html'), 'utf8');
 check('updatesPageCore', /\/api\/updates\/overview/.test(updates) && /\/api\/updates\/check/.test(updates) && /\/api\/updates\/upgrade/.test(updates));
@@ -915,6 +1056,7 @@ async function doneBoot() {
   clearTimeout(timer);
   try {
     await p0SecurityChecks;
+    await localJobChecks;
     await localMediaHttpChecks;
     const base = `http://127.0.0.1:${port}`;
     const plat = await (await fetch(`${base}/api/platform`)).json();

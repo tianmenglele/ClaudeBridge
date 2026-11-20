@@ -28,6 +28,7 @@ const path = require('node:path');
 
 const cfg = require('../config');
 const privacy = require('./privacy-shield');
+const { createLocalJobManager } = require('./local-jobs');
 let uiPrefs = null;
 try {
   uiPrefs = require('../server/ui-prefs');
@@ -420,6 +421,32 @@ async function loadScaledImageContent(absPath, maxDim, mimeHint) {
   }
 }
 
+const localJobs = createLocalJobManager({
+  privacy,
+  resolveAuthorizedLocalPath,
+  resolveAuthorizedCwd,
+  resolveGodotBin,
+  resolveBlenderBin,
+  resolveDevBin,
+  mapCliPathArg,
+  assertSafeGitArgs,
+  assertSafeFfmpegArgs,
+  assertSafeDotnetArgs,
+  getAuthorizedLocalRoots,
+  loadScaledImageContent,
+});
+function cleanupLocalJobsOnExit() {
+  try { localJobs.cleanupAll(); } catch { /* ignore */ }
+}
+process.on('exit', cleanupLocalJobsOnExit);
+// A listener suppresses Node's default signal exit, so exit explicitly after cleanup.
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
+  process.on(sig, () => {
+    cleanupLocalJobsOnExit();
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  });
+}
+
 let activeMcpNodeId = null;
 
 function loadConfiguredNodes() {
@@ -767,7 +794,7 @@ const TOOLS = [
   {
     name: 'godot_capture_frames',
     description:
-      '用本机 Godot GPU 以 --write-movie 仅采集游戏视口渲染帧（绝不截 Windows 桌面/任务栏）。输出写入授权目录，自动剥离图片元数据并以 MCP image 块返回。',
+      '用本机 Godot GPU 以 --write-movie 仅采集游戏视口渲染帧（绝不截 Windows 桌面/任务栏）。同步硬上限 50s（赶在 Claude Code ~60s 客户端超时前收尾）。长耗时烘焙/多帧/性能测试请改用 local_job_start(kind=godot_capture)+local_job_status，勿盲轮询 local_read_file/local_view_image。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -780,10 +807,62 @@ const TOOLS = [
         frames: { type: 'number', description: '可选：采集帧数（默认 4，最大 12）。' },
         fps: { type: 'number', description: '可选：固定帧率（默认 6）。' },
         max_dim: { type: 'number', description: '可选：返回前最大边长像素（默认 1280）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，最大 300；宜低于 Claude Code MCP 约 60s 客户端超时）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
         scene: { type: 'string', description: '可选：启动场景 res:// 路径。' },
       },
       required: ['project_dir'],
+    },
+  },
+  {
+    name: 'local_job_start',
+    description:
+      '启动本机后台任务并立即返回 job_id（<100ms，永不触发客户端 60s 超时）。kind=godot_cli|godot_capture|blender_python|dev。长耗时 Godot 烘焙/性能测试请用本工具 + local_job_status(wait_sec≤25)，可用 exclusive_tag 防重复启动。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        kind: { type: 'string', enum: ['godot_cli', 'godot_capture', 'blender_python', 'dev'], description: '任务种类。' },
+        dev_tool: { type: 'string', enum: ['python', 'git', 'node', 'ffmpeg', 'dotnet'], description: 'kind=dev 时必填。' },
+        project_dir: { type: 'string', description: 'kind=godot_capture 时的项目目录。' },
+        args: { type: 'array', items: { type: 'string' }, description: 'CLI 参数数组（自动 mapVirtualArgs）；godot_capture 时可选，采集参数用顶层字段。' },
+        cwd: { type: 'string', description: '授权沙箱工作目录。' },
+        show_window: { type: 'boolean', description: '是否显示窗口（godot_capture 默认 true）。' },
+        max_duration_sec: { type: 'number', description: '最大运行秒数（默认 300，最大 900）。' },
+        exclusive_tag: { type: 'string', description: '可选；同 tag 已有 running 任务则复用其 job_id，不重复拉起。' },
+        scene: { type: 'string', description: 'godot_capture：启动场景。' },
+        frames: { type: 'number', description: 'godot_capture：帧数。' },
+        skip_frames: { type: 'integer', description: 'godot_capture：跳过启动帧。' },
+        fps: { type: 'number', description: 'godot_capture：帧率。' },
+        max_dim: { type: 'number', description: 'godot_capture：返回图最大边。' },
+        output_dir: { type: 'string', description: 'godot_capture：输出目录。' },
+        extra_args: { type: 'array', items: { type: 'string' }, description: 'godot_capture：附加参数。' },
+        allow_exit_crash: { type: 'boolean', description: 'godot_capture：允许退出崩溃仍收帧。' },
+      },
+      required: ['kind'],
+    },
+  },
+  {
+    name: 'local_job_status',
+    description:
+      '查询后台任务状态；可 wait_sec≤25 阻塞等待（任务提前结束立刻返回）。watch_paths 安全检查文件是否存在/大小（不存在返回 exists:false，绝不抛红框）。godot_capture 结束后可自动带回剥离元数据的帧图。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string', description: '任务 ID；省略则列出最近任务摘要。' },
+        wait_sec: { type: 'number', description: '可选等待秒数（默认 0，最大 25）。' },
+        watch_paths: { type: 'array', items: { type: 'string' }, description: '可选虚拟路径数组，返回 exists/size（越界/.ssh 返回 exists:false blocked）。' },
+        include_images: { type: 'boolean', description: 'godot_capture 结束后是否返回帧图（默认 true）。' },
+      },
+    },
+  },
+  {
+    name: 'local_job_stop',
+    description: '按 job_id 停止本机后台任务（Windows taskkill /T /F，其它平台 SIGTERM/SIGKILL，含进程树）。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        job_id: { type: 'string', description: '要停止的任务 ID。' },
+      },
+      required: ['job_id'],
     },
   },
   {
@@ -1783,7 +1862,9 @@ async function executeTool(name, args = {}) {
       if (engineExtra.some((a) => /^(?:--(?:path|write-movie|fixed-fps|quit-after|quit|headless|editor|project-manager|render-loop|disable-render-loop)|-e|-p)(?:=|$)/i.test(a))) throw new Error('extra_args cannot override capture controls');
       const fps = Math.min(30, Math.max(1, Number(args.fps) || 6));
       const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
-      const timeoutMs = Math.min(300, Math.max(20, Number(args.timeout_sec) || 45)) * 1000;
+      // Hard cap 50s so the server finishes before Claude Code's ~60s client timeout.
+      const timeoutMs = Math.min(50, Math.max(20, Number(args.timeout_sec) || 45)) * 1000;
+      const jobHint = '长耗时请改用 local_job_start(kind="godot_capture", exclusive_tag="godot") + local_job_status(wait_sec=20, watch_paths=[...])，勿盲轮询 local_read_file/local_view_image。';
       const explicitOutput = typeof args.output_dir === 'string' && args.output_dir.trim() !== '';
       const outDir = explicitOutput
         ? resolveAuthorizedLocalPath(args.output_dir, { mustExist: false })
@@ -1807,13 +1888,13 @@ async function executeTool(name, args = {}) {
         const res = await runCommand(godotBin, cliArgs, { cwd: projDir, timeoutMs, showWindow: true });
         // Crash without allow_exit_crash still fails (selfcheck asserts reject); timedOut may still return frames.
         if (res.exitCode !== 0 && !args.allow_exit_crash) {
-          throw new Error('Godot capture failed: ' + res.stderr.slice(-2000));
+          throw new Error('Godot capture failed: ' + res.stderr.slice(-2000) + '\n' + jobHint);
         }
         const names = (await fsp.readdir(captureDir).catch(() => []))
           .filter((n) => /^frame\d*\.png$/i.test(n))
           .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
         if (res.timedOut && !names.length) {
-          throw new Error('Godot capture failed: TIMED_OUT with no frames — ' + res.stderr.slice(-2000));
+          throw new Error('Godot capture failed: TIMED_OUT with no frames — ' + res.stderr.slice(-2000) + '\n' + jobHint);
         }
         if (!names.length) {
           throw new Error(`Godot capture failed (exitCode=${res.exitCode}, frames=0): ${res.stderr.slice(-2000)}`);
@@ -1841,7 +1922,7 @@ async function executeTool(name, args = {}) {
           );
         }
         if (res.timedOut) {
-          summaryLines.push('TIMED_OUT：客户端超时前已写出渲染帧，返回已采集帧。');
+          summaryLines.push('TIMED_OUT：服务端 50s 硬上限内已写出渲染帧，返回已采集帧。更长任务请用 local_job_start + local_job_status。');
         }
         if (res.exitCode !== 0 && res.stderr) {
           summaryLines.push('STDERR (non-zero exit after frame capture):', res.stderr.slice(-1500));
@@ -1994,6 +2075,22 @@ async function executeTool(name, args = {}) {
         res.stderr.slice(-4000),
       ].join('\n');
       return text;
+    }
+
+    case 'local_job_start': {
+      const result = localJobs.start(args || {});
+      return JSON.stringify(result, null, 2);
+    }
+
+    case 'local_job_status': {
+      const result = await localJobs.status(args || {});
+      if (result && result.__mcp_content) return result;
+      return JSON.stringify(result, null, 2);
+    }
+
+    case 'local_job_stop': {
+      const result = localJobs.stop(args || {});
+      return JSON.stringify(result, null, 2);
     }
 
     case 'blender_run_python': {
@@ -2946,7 +3043,15 @@ const VIEWER_HTML = `<!DOCTYPE html>
 
 if (process.argv.includes('--stdio')) {
   let buf = '';
+  let inFlight = 0;
+  let stdinEnded = false;
+  const exitWhenIdle = () => {
+    if (!stdinEnded || inFlight > 0) return;
+    cleanupLocalJobsOnExit();
+    process.stdout.write('', () => process.exit(0));
+  };
   process.stdin.on('data', async (chunk) => {
+    inFlight += 1;
     buf += chunk.toString();
     let idx;
     while ((idx = buf.indexOf('\n')) >= 0) {
@@ -2961,6 +3066,13 @@ if (process.argv.includes('--stdio')) {
         }
       } catch {}
     }
+    inFlight -= 1;
+    exitWhenIdle();
+  });
+  // Client disconnected: do not leave background Godot/Blender processes orphaned.
+  process.stdin.on('end', () => {
+    stdinEnded = true;
+    exitWhenIdle();
   });
 } else {
   const sseClients = new Map();

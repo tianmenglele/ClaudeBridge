@@ -179,8 +179,8 @@ function createLocalJobManager(deps) {
     const projDir = resolveAuthorizedLocalPath(args.project_dir || '', { mustExist: true });
     const frames = Math.min(12, Math.max(1, Math.floor(Number(args.frames) || 4)));
     const skipFrames = args.skip_frames == null ? 2 : Number(args.skip_frames);
-    if (!Number.isInteger(skipFrames) || skipFrames < 0 || skipFrames > 600) {
-      throw new Error('skip_frames must be an integer from 0 to 600');
+    if (!Number.isInteger(skipFrames) || skipFrames < 0 || skipFrames > 3600) {
+      throw new Error('skip_frames must be an integer from 0 to 3600 (最长约 15 分钟后台长测)');
     }
     if (args.extra_args != null && (!Array.isArray(args.extra_args) || !args.extra_args.every((a) => typeof a === 'string'))) {
       throw new Error('extra_args must be an array of strings');

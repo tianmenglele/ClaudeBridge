@@ -4266,9 +4266,9 @@ function buildLocalMcpGuideMarkdown(localSummary) {
     '  - 代码：`local_workspace_info` / `local_list_dir` / `local_search_files` / `local_read_file` / `local_edit_file` / `local_write_file`',
     '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（本机归档，增量可查历史）',
     '  - 引擎：`local_tools_list` / `godot_*`（含 `godot_capture_frames` 仅采集游戏 GPU 渲染帧；**同步硬上限 50s**） / `blender_*` / 自定义白名单 CLI',
-    '  - 后台长任务：`local_job_start` / `local_job_status` / `local_job_stop`（立即返回 job_id；`wait_sec≤25`；可用 `exclusive_tag:"godot"` 防重复启动）。**凡预计超过 30 秒的 Godot 烘焙 / GPU 性能测试 / 多帧采集，一律用后台任务**，配合 `local_job_status(wait_sec=20, watch_paths=[...])` 等待产物；**禁止**死等触发客户端超时，也**禁止**盲轮询 `local_read_file` / `local_view_image` 刷「路径不存在」。',
+    '  - 后台长任务：`local_job_start` / `local_job_status` / `local_job_stop`（立即返回 job_id；`wait_sec≤25`；可用 `exclusive_tag:"godot"` 防重复启动）。**凡预计超过 30 秒的本机开发任务（含 Godot 烘焙 / GPU 性能测试 / 多帧采集 / 批量删文件 / 构建 / 测试 / 清理），一律走 `local_job_start(kind=\'dev\'|\'godot_cli\'|\'godot_capture\')` + `local_job_status(wait_sec=20)`**；同步工具（`local_dev_run` / `godot_run_cli` / `godot_check_project` / `local_custom_tool_run` / `godot_capture_frames`）硬上限 50s，超时会优雅返回并提示改用后台任务——**禁止**死等撞上 Claude Code 客户端 60s `The operation timed out.`，也**禁止**盲轮询 `local_read_file` / `local_view_image`。',
     '  - 视觉验证：`local_view_image` / `local_extract_video_frames`（只读授权目录媒体；自动剥离元数据；**禁止**桌面/系统 UI 截图）',
-    '  - 本机开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
+    '  - 本机开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；同步≤50s；更长任务改 `local_job_start(kind=dev)`；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
     '- **CloudCLI 网页内联预览（100% 留本地）**：当用户想直接在聊天里看到图片/音频/视频/HTML/Markdown/PDF 时，只需把保存在本机授权目录的路径用反引号写出（例如 `` `/workspace/XX/tests/frame.png` `` 或相对路径 `` `tests/.../frame.png` ``）。云桥台本机浏览器会经 loopback 代理自动渲染预览卡片；**媒体字节绝不上传 VPS**，也绝不开放未授权目录或 `.ssh`。',
     '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙；图片会剥离 PNG/JPEG 元数据。',
     '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
@@ -4391,9 +4391,19 @@ async function activateSchemeAOnVpsAsync() {
     route: wst.route,
     mcpPort,
     forceRestart: true,
+    enableReconnect: true,
   });
   if (!tun.ok) {
     return { ok: false, statusCode: 502, error: 'SSH 反向隧道建立失败：' + (tun.error || '未知错误') };
+  }
+  // Arm exit/close → 1.5s debounce reconnect (backoff ≤15s) for ssh -R 18765 flash-disconnects.
+  // Cancelled automatically when switching scheme / stopMcpReverseTunnel / stopManagedProcesses.
+  if (typeof bridge.armSchemeAMcpTunnelReconnect === 'function') {
+    bridge.armSchemeAMcpTunnelReconnect({
+      connection: wst.connection,
+      route: wst.route,
+      mcpPort,
+    });
   }
 
   const mcpToken = cfg.getMcpToken();

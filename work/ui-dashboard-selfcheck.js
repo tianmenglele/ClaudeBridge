@@ -566,6 +566,36 @@ check(
     /createLocalJobManager|local-jobs/.test(mcpSrv) &&
     /Math\.min\(50,\s*Math\.max\(20,\s*Number\(args\.timeout_sec\)/.test(mcpSrv)
 );
+const localJobsSrc = fs.readFileSync(path.join(root, 'mcp-server/local-jobs.js'), 'utf8');
+check(
+  'mcpSkipFramesMax3600',
+  /maximum:\s*3600/.test(mcpSrv) &&
+    /skipFrames\s*>\s*3600/.test(mcpSrv) &&
+    /skipFrames\s*>\s*3600/.test(localJobsSrc) &&
+    !/skipFrames\s*>\s*600\b/.test(mcpSrv) &&
+    !/skipFrames\s*>\s*600\b/.test(localJobsSrc)
+);
+check(
+  'mcpSyncToolsTimeoutCap50',
+  /syncToolTimeoutMs/.test(mcpSrv) &&
+    /appendSyncTimedOutHint/.test(mcpSrv) &&
+    /SYNC_TOOL_TIMEOUT_HINT/.test(mcpSrv) &&
+    /Math\.min\(50,\s*Math\.max\(/.test(mcpSrv) &&
+    /local_job_start\(kind=/.test(mcpSrv) &&
+    /The operation timed out/.test(mcpSrv)
+);
+check(
+  'mcpGuideLongJobsViaLocalJobStart',
+  (() => {
+    const sj = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8');
+    return (
+      /buildLocalMcpGuideMarkdown/.test(sj) &&
+      /批量删文件/.test(sj) &&
+      /local_job_start\(kind=\\'dev\\'|\\'godot_cli\\'|\\'godot_capture\\'\)/.test(sj) &&
+      /硬上限 50s/.test(sj)
+    );
+  })()
+);
 // Background job manager wired to the real production path/tool guards (extracted from mcp-server/server.js).
 async function runLocalJobChecks() {
   const assert = require('node:assert/strict');
@@ -840,6 +870,22 @@ check(
     /TCPKeepAlive=yes/.test(bridge) &&
     /ServerAliveInterval=15/.test(bridge)
 );
+check(
+  'mcpHttpInboundSocketKeepalive',
+  /server\.on\(\s*['"]connection['"]\s*,/.test(mcpServerJs) &&
+    /setKeepAlive\(\s*true\s*,\s*15000\s*\)/.test(mcpServerJs) &&
+    /setNoDelay\(\s*true\s*\)/.test(mcpServerJs) &&
+    /setTimeout\(\s*0\s*\)/.test(mcpServerJs)
+);
+check(
+  'mcpTunnelFastReconnectOnExit',
+  /scheduleMcpFastReconnect/.test(bridge) &&
+    /armSchemeAMcpTunnelReconnect/.test(bridge) &&
+    /bindMcpTunnelExitHandlers/.test(bridge) &&
+    /Math\.min\(15000/.test(bridge) &&
+    /armSchemeAMcpTunnelReconnect/.test(serverJs) &&
+    /enableReconnect:\s*true/.test(serverJs)
+);
 const claudeUsageJs = fs.readFileSync(path.join(root, 'server/claude-usage.js'), 'utf8');
 check(
   'claudeUsageModuleCache',
@@ -922,11 +968,15 @@ async function runP0SecurityChecks() {
     return match[0];
   }
   vm.createContext(context);
+  const syncHintConst = source.match(/^const SYNC_TOOL_TIMEOUT_HINT\s*=\s*[\s\S]*?;$/m);
+  assert.ok(syncHintConst, 'Missing SYNC_TOOL_TIMEOUT_HINT');
   vm.runInContext([
+    syncHintConst[0],
     'assertSafeFfmpegArgs', 'assertSafeDotnetArgs', 'readPngSize', 'scaleImageFileIfNeeded',
     'loadStrippedImageContent', 'loadScaledImageContent', 'runCommand',
     'resolveAuthorizedLocalPath', 'mapCliPathArg',
-  ].map(helper).join('\n'), context);
+    'syncToolTimeoutMs', 'appendSyncTimedOutHint',
+  ].map((name) => (name.startsWith('const ') ? name : helper(name))).join('\n'), context);
   try {
     for (const format of ['gdigrab', 'dshow', 'x11grab', 'avfoundation', 'kmsgrab', 'v4l2', 'alsa', 'pulse', 'lavfi']) {
       assert.throws(() => context.assertSafeFfmpegArgs(['-f', format, '-i', 'fixture', 'out.mp4']), /Forbidden/);

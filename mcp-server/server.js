@@ -764,14 +764,14 @@ const TOOLS = [
   {
     name: 'godot_check_project',
     description:
-      '调用用户本机 Godot 引擎（--headless 模式）校验项目语法/资源加载，或执行指定的 GDScript 脚本并返回完整 stdout/stderr 日志。适用于在本地验证修改后的 Godot 项目是否无报错。',
+      '调用用户本机 Godot 引擎（--headless 模式）校验项目语法/资源加载，或执行指定的 GDScript 脚本并返回完整 stdout/stderr 日志。同步硬上限 50s；更长检查请改用 local_job_start(kind=godot_cli)+local_job_status。',
     inputSchema: {
       type: 'object',
       properties: {
         project_dir: { type: 'string', description: 'Godot 项目目录（包含 project.godot 的目录，支持本机路径或同步后的工作区相对/远端路径）。' },
         script: { type: 'string', description: '可选：要无头运行的脚本路径，如 res://tools/check.gd。' },
         extra_args: { type: 'array', items: { type: 'string' }, description: '可选：附加命令行参数数组（如 ["--import"]）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 300）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
       },
       required: ['project_dir'],
     },
@@ -779,13 +779,13 @@ const TOOLS = [
   {
     name: 'godot_run_cli',
     description:
-      '以白名单安全参数数组调用用户本机 Godot 可执行文件（不经过系统 Shell，杜绝命令注入）。自动映射 /workspace 与 /extra/<alias> 虚拟路径；可用于无头测试、资源导入、导出构建等。',
+      '以白名单安全参数数组调用用户本机 Godot 可执行文件（不经过系统 Shell，杜绝命令注入）。同步硬上限 50s（赶在 Claude Code ~60s 客户端超时前收尾）。长构建/导入/测试请改用 local_job_start(kind=godot_cli)+local_job_status。',
     inputSchema: {
       type: 'object',
       properties: {
         args: { type: 'array', items: { type: 'string' }, description: '传给 Godot 可执行文件的参数数组（可用虚拟路径）。' },
         cwd: { type: 'string', description: '可选：工作目录（虚拟路径或已授权本地路径，必须存在）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 180，最大 600）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
         show_window: { type: 'boolean', description: '可选：true 时显示 Godot 窗口（默认 false=隐藏控制台窗）。' },
       },
       required: ['args'],
@@ -800,7 +800,7 @@ const TOOLS = [
       properties: {
         project_dir: { type: 'string', description: 'Godot 项目目录（含 project.godot；支持 /workspace 虚拟路径）。' },
         output_dir: { type: 'string', description: '可选：授权的帧输出目录（默认使用自动清理的系统临时目录）。' },
-        skip_frames: { type: 'integer', minimum: 0, maximum: 600, default: 2, description: '跳过启动帧数；始终排除首帧。' },
+        skip_frames: { type: 'integer', minimum: 0, maximum: 3600, default: 2, description: '跳过启动帧数（最大 3600≈15 分钟后台长测）；始终排除首帧。同步工具仍受 50s 硬上限，长测请用 local_job_start。' },
         extra_args: { type: 'array', items: { type: 'string' }, description: '附加 Godot 参数，路径经授权映射；不可覆盖采集参数。' },
         save_video: { type: 'boolean', description: '仅指定 output_dir 且为 true 时合成无元数据 preview.mp4。' },
         allow_exit_crash: { type: 'boolean', description: '可选：项目在退出阶段崩溃但已写出渲染帧时，设为 true 仍返回已采到的帧与退出报错。' },
@@ -830,7 +830,7 @@ const TOOLS = [
         exclusive_tag: { type: 'string', description: '可选；同 tag 已有 running 任务则复用其 job_id，不重复拉起。' },
         scene: { type: 'string', description: 'godot_capture：启动场景。' },
         frames: { type: 'number', description: 'godot_capture：帧数。' },
-        skip_frames: { type: 'integer', description: 'godot_capture：跳过启动帧。' },
+        skip_frames: { type: 'integer', minimum: 0, maximum: 3600, description: 'godot_capture：跳过启动帧（最大 3600≈15 分钟后台长测）。' },
         fps: { type: 'number', description: 'godot_capture：帧率。' },
         max_dim: { type: 'number', description: 'godot_capture：返回图最大边。' },
         output_dir: { type: 'string', description: 'godot_capture：输出目录。' },
@@ -879,14 +879,14 @@ const TOOLS = [
   {
     name: 'local_custom_tool_run',
     description:
-      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。自动映射虚拟路径参数并校验 cwd 落在授权沙箱内。',
+      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。同步硬上限 50s；长任务请改用 local_job_start。',
     inputSchema: {
       type: 'object',
       properties: {
         tool_id: { type: 'string', description: '白名单工具 ID（从 local_tools_list 获取）。' },
         args: { type: 'array', items: { type: 'string' }, description: '传给工具的参数数组（可用虚拟路径）。' },
         cwd: { type: 'string', description: '可选：工作目录（虚拟路径或已授权本地路径，必须存在）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 600）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
         show_window: { type: 'boolean', description: '可选：true 时显示工具窗口（默认隐藏）。' },
       },
       required: ['tool_id'],
@@ -924,14 +924,14 @@ const TOOLS = [
   {
     name: 'local_dev_run',
     description:
-      '在授权沙箱内白名单运行本机开发工具：python / git / node / ffmpeg / dotnet。git 仅允许本地只读与暂存子命令，严禁 push/fetch/pull/clone/remote/config/credential。统一脱敏环境与严格输出脱敏。',
+      '在授权沙箱内白名单运行本机开发工具：python / git / node / ffmpeg / dotnet。同步硬上限 50s（赶在 Claude Code ~60s 客户端超时前收尾）。预计超过 30 秒的批处理/清理/构建/测试请改用 local_job_start(kind=dev)+local_job_status。git 仅允许本地只读与暂存子命令，严禁 push/fetch/pull/clone/remote/config/credential。',
     inputSchema: {
       type: 'object',
       properties: {
         tool: { type: 'string', enum: ['python', 'git', 'node', 'ffmpeg', 'dotnet'], description: '工具种类。' },
         args: { type: 'array', items: { type: 'string' }, description: '参数数组（自动映射虚拟路径）。' },
         cwd: { type: 'string', description: '可选：工作目录（必须在授权沙箱内）。' },
-        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 120，最大 600）。' },
+        timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
       },
       required: ['tool'],
     },
@@ -1419,6 +1419,18 @@ function isBinaryBufferPrefix(filePath, size) {
 // ============================================================================
 // Tool Execution Implementation
 // ============================================================================
+
+/** Sync MCP tools finish before Claude Code ~60s client timeout. */
+const SYNC_TOOL_TIMEOUT_HINT =
+  '预计超过 30 秒的批处理/清理/构建/长测试请改用 local_job_start(kind=\'dev\'|\'godot_cli\'|\'godot_capture\') + local_job_status(wait_sec=20)，避免客户端盲目报 The operation timed out.。';
+function syncToolTimeoutMs(args, minSec = 5) {
+  return Math.min(50, Math.max(minSec, Number(args && args.timeout_sec) || 45)) * 1000;
+}
+function appendSyncTimedOutHint(text, timedOut) {
+  if (!timedOut) return text;
+  return String(text || '') + '\n\nTIMED_OUT：服务端已在 Claude Code ~60s 客户端超时前优雅返回。' + SYNC_TOOL_TIMEOUT_HINT;
+}
+
 async function executeTool(name, args = {}) {
   switch (name) {
     case 'local_tools_list': {
@@ -1825,9 +1837,9 @@ async function executeTool(name, args = {}) {
       if (!cliArgs.includes('--quit') && !cliArgs.includes('--quit-after')) {
         cliArgs.push('--quit');
       }
-      const timeoutMs = Math.min(300, Math.max(10, Number(args.timeout_sec) || 120)) * 1000;
+      const timeoutMs = syncToolTimeoutMs(args, 10);
       const res = await runCommand(godotBin, cliArgs, { cwd: projDir, timeoutMs });
-      return `Godot 无头检查完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\n目录: ${privacy.toVirtualPath(projDir, getAuthorizedLocalRoots())}\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+      return appendSyncTimedOutHint(`Godot 无头检查完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\n目录: ${privacy.toVirtualPath(projDir, getAuthorizedLocalRoots())}\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`, res.timedOut);
     }
 
     case 'godot_run_cli': {
@@ -1836,13 +1848,13 @@ async function executeTool(name, args = {}) {
       if (!rawArgs.length) throw new Error('请提供非空的 args 参数数组');
       const cliArgs = privacy.mapVirtualArgs(rawArgs, mapCliPathArg);
       const cwd = resolveAuthorizedCwd(args.cwd || '');
-      const timeoutMs = Math.min(600, Math.max(10, Number(args.timeout_sec) || 180)) * 1000;
+      const timeoutMs = syncToolTimeoutMs(args, 10);
       const res = await runCommand(godotBin, cliArgs, {
         cwd,
         timeoutMs,
         showWindow: Boolean(args.show_window),
       });
-      return `Godot CLI 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+      return appendSyncTimedOutHint(`Godot CLI 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`, res.timedOut);
     }
 
     case 'godot_capture_frames': {
@@ -1850,7 +1862,7 @@ async function executeTool(name, args = {}) {
       const projDir = resolveAuthorizedLocalPath(args.project_dir || '', { mustExist: true });
       const frames = Math.min(12, Math.max(1, Math.floor(Number(args.frames) || 4)));
       const skipFrames = args.skip_frames == null ? 2 : Number(args.skip_frames);
-      if (!Number.isInteger(skipFrames) || skipFrames < 0 || skipFrames > 600) throw new Error('skip_frames must be an integer from 0 to 600');
+      if (!Number.isInteger(skipFrames) || skipFrames < 0 || skipFrames > 3600) throw new Error('skip_frames must be an integer from 0 to 3600');
       if (args.extra_args != null && (!Array.isArray(args.extra_args) || !args.extra_args.every((a) => typeof a === 'string'))) throw new Error('extra_args must be an array of strings');
       if (args.save_video != null && typeof args.save_video !== 'boolean') throw new Error('save_video must be boolean');
       if (args.scene != null && (typeof args.scene !== 'string' || args.scene.startsWith('-'))) throw new Error('scene must be a scene path');
@@ -1981,13 +1993,13 @@ async function executeTool(name, args = {}) {
         mapCliPathArg
       );
       const cwd = resolveAuthorizedCwd(args.cwd || '');
-      const timeoutMs = Math.min(600, Math.max(10, Number(args.timeout_sec) || 120)) * 1000;
+      const timeoutMs = syncToolTimeoutMs(args, 10);
       const res = await runCommand(tool.exe, cliArgs, {
         cwd,
         timeoutMs,
         showWindow: Boolean(args.show_window),
       });
-      return `白名单工具 [${tool.name}] 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`;
+      return appendSyncTimedOutHint(`白名单工具 [${tool.name}] 执行完成 (exitCode=${res.exitCode}${res.timedOut ? ', TIMED_OUT' : ''})\nSTDOUT:\n${res.stdout.slice(-5000)}\nSTDERR:\n${res.stderr.slice(-3000)}`, res.timedOut);
     }
 
     case 'local_view_image': {
@@ -2062,7 +2074,7 @@ async function executeTool(name, args = {}) {
       if (kind === 'ffmpeg') cliArgs = assertSafeFfmpegArgs(cliArgs);
       if (kind === 'dotnet') cliArgs = assertSafeDotnetArgs(cliArgs);
       const cwd = resolveAuthorizedCwd(args.cwd || '');
-      const timeoutMs = Math.min(600, Math.max(5, Number(args.timeout_sec) || 120)) * 1000;
+      const timeoutMs = syncToolTimeoutMs(args, 5);
       const res = await runCommand(bin, cliArgs, {
         cwd, timeoutMs,
         extraEnv: { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
@@ -2074,7 +2086,7 @@ async function executeTool(name, args = {}) {
         'STDERR:',
         res.stderr.slice(-4000),
       ].join('\n');
-      return text;
+      return appendSyncTimedOutHint(text, res.timedOut);
     }
 
     case 'local_job_start': {
@@ -3326,6 +3338,11 @@ if (process.argv.includes('--stdio')) {
   server.keepAliveTimeout = 120000;
   server.headersTimeout = 125000;
   server.requestTimeout = 0;
+  server.on('connection', (socket) => {
+    try { socket.setKeepAlive(true, 15000); } catch { /* */ }
+    try { socket.setNoDelay(true); } catch { /* */ }
+    try { socket.setTimeout(0); } catch { /* */ }
+  });
 
   server.listen(PORT, BIND_HOST, () => {
     console.log(`[mac-industrial-mcp] Listening on http://${BIND_HOST}:${PORT}/mcp (3D Viewer: http://127.0.0.1:${PORT}/viewer)`);

@@ -25,9 +25,12 @@ let tunnelChild = null;
 let mcpTunnelChild = null;
 let mcpTunnelPort = 18765;
 let mcpTunnelError = '';
+let mcpTunnelWanted = false;
 let mcpReconnectTimer = null;
+let mcpReconnectDebounceTimer = null;
 let mcpReconnectStopped = false;
 let mcpReconnectOpts = null;
+let mcpReconnectBackoffMs = 1500;
 let sshBridgeChild = null;
 let sshBridgeRemotePort = 2222;
 let sshBridgeLocalPort = 22;
@@ -282,37 +285,97 @@ function killChild(child) {
   } catch { /* ignore */ }
 }
 
+function isSchemeAActive() {
+  try {
+    const uiPrefs = require('./ui-prefs');
+    const p = uiPrefs.load();
+    const lt = uiPrefs.normalizeLocalTools(p && p.localTools);
+    return ((lt && lt.activeScheme) || 'A') === 'A';
+  } catch {
+    return true;
+  }
+}
+
 function stopMcpReconnectWatchdog() {
   mcpReconnectStopped = true;
+  mcpTunnelWanted = false;
   if (mcpReconnectTimer) {
     try { clearInterval(mcpReconnectTimer); } catch { /* ignore */ }
     mcpReconnectTimer = null;
   }
+  if (mcpReconnectDebounceTimer) {
+    try { clearTimeout(mcpReconnectDebounceTimer); } catch { /* ignore */ }
+    mcpReconnectDebounceTimer = null;
+  }
   mcpReconnectOpts = null;
+  mcpReconnectBackoffMs = 1500;
+}
+
+/**
+ * Unexpected ssh -R 18765 exit → debounce 1.5s reconnect (exp backoff ≤15s).
+ * Cancelled by stopMcpReconnectWatchdog / scheme switch / stopManagedProcesses.
+ */
+function scheduleMcpFastReconnect(reason) {
+  if (mcpReconnectStopped || !mcpTunnelWanted) return;
+  if (!mcpReconnectOpts || !mcpReconnectOpts.connection) return;
+  if (mcpReconnectDebounceTimer) return; // single in-flight debounce
+  const delay = Math.min(15000, Math.max(1500, mcpReconnectBackoffMs || 1500));
+  mcpReconnectDebounceTimer = setTimeout(async () => {
+    mcpReconnectDebounceTimer = null;
+    if (mcpReconnectStopped || !mcpTunnelWanted) return;
+    if (!isSchemeAActive()) return;
+    if (isMcpTunnelAlive()) {
+      mcpReconnectBackoffMs = 1500;
+      return;
+    }
+    try {
+      const res = await ensureMcpReverseTunnel({
+        ...mcpReconnectOpts,
+        forceRestart: true,
+        enableReconnect: true,
+      });
+      if (res && res.ok) mcpReconnectBackoffMs = 1500;
+      else {
+        mcpReconnectBackoffMs = Math.min(15000, (mcpReconnectBackoffMs || 1500) * 2);
+        scheduleMcpFastReconnect('retry-fail');
+      }
+    } catch {
+      mcpReconnectBackoffMs = Math.min(15000, (mcpReconnectBackoffMs || 1500) * 2);
+      scheduleMcpFastReconnect('retry-err');
+    }
+  }, delay);
+  if (mcpReconnectDebounceTimer && typeof mcpReconnectDebounceTimer.unref === 'function') {
+    mcpReconnectDebounceTimer.unref();
+  }
 }
 
 function startMcpReconnectWatchdog(opts = {}) {
-  stopMcpReconnectWatchdog();
+  if (mcpReconnectDebounceTimer) {
+    try { clearTimeout(mcpReconnectDebounceTimer); } catch { /* ignore */ }
+    mcpReconnectDebounceTimer = null;
+  }
+  if (mcpReconnectTimer) {
+    try { clearInterval(mcpReconnectTimer); } catch { /* ignore */ }
+    mcpReconnectTimer = null;
+  }
   mcpReconnectStopped = false;
+  mcpTunnelWanted = true;
   mcpReconnectOpts = { ...opts };
-  // Lightweight reconnect: only when ui-prefs activeScheme === A and not manually stopped
-  mcpReconnectTimer = setInterval(async () => {
-    if (mcpReconnectStopped) return;
-    try {
-      let scheme = 'A';
-      try {
-        const uiPrefs = require('./ui-prefs');
-        const p = uiPrefs.load();
-        const lt = uiPrefs.normalizeLocalTools(p && p.localTools);
-        scheme = (lt && lt.activeScheme) || 'A';
-      } catch { scheme = 'A'; }
-      if (scheme !== 'A') return;
-      if (isMcpTunnelAlive()) return;
-      if (!mcpReconnectOpts || !mcpReconnectOpts.connection) return;
-      await ensureMcpReverseTunnel({ ...mcpReconnectOpts, forceRestart: true });
-    } catch { /* ignore reconnect errors */ }
-  }, 12000);
+  mcpReconnectBackoffMs = 1500;
+  // Slow safety net only — primary path is exit/close → scheduleMcpFastReconnect(1.5s).
+  mcpReconnectTimer = setInterval(() => {
+    if (mcpReconnectStopped || !mcpTunnelWanted) return;
+    if (!isSchemeAActive()) return;
+    if (isMcpTunnelAlive()) return;
+    scheduleMcpFastReconnect('watchdog');
+  }, 30000);
   if (mcpReconnectTimer && typeof mcpReconnectTimer.unref === 'function') mcpReconnectTimer.unref();
+}
+
+/** Used by server.js scheme A activation to arm fast reconnect after ssh -R 18765 is up. */
+function armSchemeAMcpTunnelReconnect(opts = {}) {
+  startMcpReconnectWatchdog(opts);
+  return { ok: true, armed: true };
 }
 
 function stopManagedProcesses() {
@@ -391,9 +454,11 @@ async function killLocalForwardTunnelSshAsync(remotePort) {
 }
 
 function stopMcpReverseTunnel() {
+  mcpTunnelWanted = false;
   stopMcpReconnectWatchdog();
-  killChild(mcpTunnelChild);
+  const old = mcpTunnelChild;
   mcpTunnelChild = null;
+  killChild(old);
   mcpTunnelError = '';
   return { ok: true };
 }
@@ -479,6 +544,18 @@ async function spawnReverseTunnelChild({ conn, remotePort, localPort, logName, l
   return { child, logPath };
 }
 
+function bindMcpTunnelExitHandlers(child) {
+  if (!child) return;
+  const onGone = (ev) => {
+    if (mcpTunnelChild !== child) return;
+    mcpTunnelChild = null;
+    if (!mcpTunnelWanted || mcpReconnectStopped) return;
+    scheduleMcpFastReconnect(ev);
+  };
+  child.on('exit', () => onGone('exit'));
+  child.on('close', () => onGone('close'));
+}
+
 /**
  * 启动/复用 SSH 反向隧道：VPS 127.0.0.1:<mcpPort> -> 本机 127.0.0.1:<mcpPort>
  * 仅监听 VPS 回环地址，绝不暴露公网，也不泄露本机公网 IP。
@@ -492,11 +569,14 @@ async function ensureMcpReverseTunnel(opts = {}) {
   if (!host || !wantsVpsConnection(conn, opts.route)) {
     return { ok: false, error: '尚未配置有效的 VPS SSH 连接' };
   }
+  mcpTunnelWanted = true;
   if (!opts.forceRestart && isMcpTunnelAlive()) {
+    if (opts.enableReconnect !== false) startMcpReconnectWatchdog({ connection: conn, route: opts.route, mcpPort });
     return { ok: true, already: true, pid: mcpTunnelChild.pid, port: mcpPort };
   }
-  killChild(mcpTunnelChild);
-  mcpTunnelChild = null;
+  const oldChild = mcpTunnelChild;
+  mcpTunnelChild = null; // detach before kill so exit handlers do not race-respawn mid-restart
+  killChild(oldChild);
   mcpTunnelError = '';
   await killLocalReverseTunnelSshAsync(mcpPort, mcpPort);
 
@@ -516,6 +596,7 @@ async function ensureMcpReverseTunnel(opts = {}) {
       return { ok: false, error: mcpTunnelError, forwardFailed: false };
     }
     mcpTunnelChild = spawned.child;
+    bindMcpTunnelExitHandlers(spawned.child);
 
     for (let i = 0; i < 10; i++) {
       await sleep(300);
@@ -1490,6 +1571,8 @@ module.exports = {
   stopMcpReverseTunnelAsync,
   startMcpReconnectWatchdog,
   stopMcpReconnectWatchdog,
+  armSchemeAMcpTunnelReconnect,
+  scheduleMcpFastReconnect,
   ensureSshReverseBridge,
   sshBridgeStatus,
   stopSshReverseBridge,

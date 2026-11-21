@@ -251,6 +251,7 @@ function createCloudCliQuotaProxy(opts) {
   const getClaudeUsage = opts && opts.getClaudeUsage;
   const getResetBrowserStatus = opts && typeof opts.getResetBrowserStatus === 'function' ? opts.getResetBrowserStatus : null;
   const openResetBrowser = opts && typeof opts.openResetBrowser === 'function' ? opts.openResetBrowser : null;
+  const checkResetCards = opts && typeof opts.checkResetCards === 'function' ? opts.checkResetCards : null;
   const getLocale = opts && typeof opts.getLocale === 'function' ? opts.getLocale : null;
   const getBridgeToken = opts && typeof opts.getBridgeToken === 'function' ? opts.getBridgeToken : null;
   const getRemoteAccessEnabled = opts && typeof opts.getRemoteAccessEnabled === 'function'
@@ -320,19 +321,58 @@ function createCloudCliQuotaProxy(opts) {
         .then(() => (getResetBrowserStatus ? getResetBrowserStatus() : null))
         .then((st) => {
           const base = st && typeof st === 'object' ? scrubSecrets(st, 0) : {};
-          sendJson(clientRes, 200, {
-            ok: true,
-            available: !!(getResetBrowserStatus && openResetBrowser),
-            ...base,
-            canLaunchOnHost: local && !!openResetBrowser,
-            remoteBlocked: !local,
-          });
+          // Attach latest resetCard from usage cache when status helper did not include it.
+          return Promise.resolve()
+            .then(() => (base.resetCard ? null : getClaudeUsage({ force: false })))
+            .then((usage) => {
+              const resetCard = base.resetCard
+                || (usage && usage.resetCard)
+                || { checked: false, available: false, count: null, source: 'unknown', note: '' };
+              sendJson(clientRes, 200, {
+                ok: true,
+                available: !!(getResetBrowserStatus && openResetBrowser),
+                ...base,
+                resetCard: scrubSecrets(resetCard, 0),
+                canLaunchOnHost: local && !!openResetBrowser,
+                remoteBlocked: !local,
+              });
+            });
         })
         .catch((e) => {
           sendJson(clientRes, 500, {
             ok: false,
             canLaunchOnHost: false,
             remoteBlocked: !local,
+            error: e && e.message ? e.message : String(e),
+          });
+        });
+      return;
+    }
+
+    if (
+      method === 'GET'
+      && (urlPath === '/__takt/reset-cards' || urlPath.startsWith('/__takt/reset-cards?')
+        || urlPath === '/__takt/check-reset-cards' || urlPath.startsWith('/__takt/check-reset-cards?'))
+    ) {
+      const u = new URL(urlPath, 'http://127.0.0.1');
+      const mode = String(u.searchParams.get('mode') || 'api').toLowerCase();
+      Promise.resolve()
+        .then(() => {
+          if (checkResetCards) return checkResetCards({ mode: mode === 'browser' ? 'browser' : 'api', force: true });
+          return getClaudeUsage({ force: true }).then((usage) => ({
+            ok: true,
+            resetCard: (usage && usage.resetCard) || { checked: false, available: false, count: null, source: 'unknown', note: '' },
+            fetchedAt: (usage && usage.fetchedAt) || new Date().toISOString(),
+          }));
+        })
+        .then((r) => {
+          const safe = scrubSecrets(r || {}, 0) || {};
+          sendJson(clientRes, safe.ok === false ? 502 : 200, safe);
+        })
+        .catch((e) => {
+          sendJson(clientRes, 500, {
+            ok: false,
+            resetCard: { checked: false, available: false, count: null, source: 'unknown', note: e && e.message ? e.message : String(e) },
             error: e && e.message ? e.message : String(e),
           });
         });
@@ -355,10 +395,14 @@ function createCloudCliQuotaProxy(opts) {
         return;
       }
       readJsonBody(clientReq)
-        .then((body) => openResetBrowser({ dryRun: body.dryRun === true }))
+        .then((body) => openResetBrowser({
+          dryRun: body.dryRun === true,
+          action: body.action || 'inspect',
+        }))
         .then((r) => {
           const safe = scrubSecrets(r || {}, 0) || {};
-          sendJson(clientRes, safe.ok === false ? 502 : 200, safe);
+          const status = safe.ok === false ? (safe.gated ? 403 : 502) : 200;
+          sendJson(clientRes, status, safe);
         })
         .catch((e) => {
           sendJson(clientRes, 500, { ok: false, error: e && e.message ? e.message : String(e) });

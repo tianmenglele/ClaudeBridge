@@ -104,10 +104,24 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     listenPort: publicPort,
     bindHost,
     getClaudeUsage: getClaudeUsageForProxy,
-    getResetBrowserStatus: () => vpsSafeBrowser.getStatus({ vpsWizard: require('./vps-wizard') }),
+    getResetBrowserStatus: () => {
+      const st = vpsSafeBrowser.getStatus({ vpsWizard: require('./vps-wizard') });
+      const cached = claudeUsage.peekCachedUsage();
+      return {
+        ...st,
+        resetCard: claudeUsage.normalizeResetCard(cached && cached.resetCard),
+      };
+    },
     openResetBrowser: (o) => vpsSafeBrowser.openResetUsageBrowser({
       dryRun: !!(o && o.dryRun === true),
+      action: (o && o.action) || 'inspect',
       vpsWizard: require('./vps-wizard'),
+    }),
+    checkResetCards: (o) => vpsSafeBrowser.checkResetCards({
+      mode: (o && o.mode) || 'api',
+      force: !(o && o.force === false),
+      vpsWizard: require('./vps-wizard'),
+      getChatsRoot: () => require('./claude-chats-mount').getChatsRoot(),
     }),
     getLocale: () => {
       try {

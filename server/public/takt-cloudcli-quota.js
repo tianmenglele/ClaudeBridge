@@ -162,6 +162,10 @@
     '.reset-card.warn { border-color: #e6c07b; background: rgba(230,192,123,.07); box-shadow: 0 0 0 1px rgba(230,192,123,.2) inset; }',
     '.reset-card b.rc-title { display: block; font-size: 12px; color: #f0ece2; margin-bottom: 6px; }',
     '.reset-card.warn b.rc-title { color: #f0d78c; }',
+    '.reset-card .rc-badge { font-size: 11.5px; margin: 0 0 6px; padding: 5px 8px; border-radius: 7px; border: 1px solid #3a3a3a; background: #1c1c1c; color: #9a958a; }',
+    '.reset-card .rc-badge[data-state="available"] { color: #7dcea0; border-color: rgba(125,206,160,.45); background: rgba(125,206,160,.08); }',
+    '.reset-card .rc-badge[data-state="empty"] { color: #9aa3b2; }',
+    '.reset-card .rc-badge[data-state="unchecked"] { color: #e6c07b; border-color: rgba(230,192,123,.4); background: rgba(230,192,123,.07); }',
     '.reset-card .rc-actions { display: flex; flex-wrap: wrap; gap: 6px; }',
     '.reset-card .rc-msg { font-size: 11px; color: #9a958a; margin: 6px 0 0; line-height: 1.45; word-break: break-all; }',
     '.reset-card .rc-msg:empty { display: none; }',
@@ -223,8 +227,10 @@
     '    <tbody id="tokBody"><tr><td colspan="6">—</td></tr></tbody></table>',
     '    <div class="reset-card" id="resetCardBox">',
     '      <b class="rc-title">🎟 使用重置卡</b>',
+    '      <div class="rc-badge" id="widgetResetBadge" data-state="unchecked">未查到重置卡数量，请先点击查询</div>',
     '      <div class="rc-actions">',
-    '        <button type="button" class="btn" id="btnWidgetOpenReset" hidden>🛡 VPS 隔离浏览器打开重置页</button>',
+    '        <button type="button" class="btn" id="btnWidgetCheckReset">查询重置卡</button>',
+    '        <button type="button" class="btn" id="btnWidgetOpenReset" hidden disabled title="请先查询并确认有可用重置卡">使用重置卡</button>',
     '        <button type="button" class="btn" id="btnWidgetCopyReset">复制 /limit-reset</button>',
     '      </div>',
     '      <div class="remote-guide" id="remoteResetGuide" role="note">',
@@ -251,10 +257,13 @@
   var remoteBanner = $('#remoteBanner', root);
   var btnAckRemote = $('#btnAckRemote', root);
   var resetCardBox = $('#resetCardBox', root);
+  var widgetResetBadge = $('#widgetResetBadge', root);
+  var btnWidgetCheckReset = $('#btnWidgetCheckReset', root);
   var btnWidgetOpenReset = $('#btnWidgetOpenReset', root);
   var btnWidgetCopyReset = $('#btnWidgetCopyReset', root);
   var remoteResetGuide = $('#remoteResetGuide', root);
   var widgetResetMsg = $('#widgetResetMsg', root);
+  var lastResetCard = { checked: false, available: false, count: null, source: 'unknown', note: '' };
   var cooldownTimer = null;
   var btnWidgetLocale = $('#btnWidgetLocale', root);
   function isMobileLayout() {
@@ -298,6 +307,35 @@
     return { left: left, top: top };
   }
   locale = readLocale();
+  function applyResetCardUi(rc) {
+    lastResetCard = rc && typeof rc === 'object'
+      ? rc
+      : { checked: false, available: false, count: null, source: 'unknown', note: '' };
+    var count = lastResetCard.count;
+    var checked = lastResetCard.checked === true;
+    var available = checked && count != null && Number(count) > 0;
+    var state = 'unchecked';
+    var label = tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first');
+    if (checked && count != null && Number(count) > 0) {
+      state = 'available';
+      label = tt('可用重置卡：', 'Reset cards: ') + Number(count) + tt(' 张', '');
+    } else if (checked && Number(count) === 0) {
+      state = 'empty';
+      label = tt('无可用重置卡（0 张）', 'No reset cards (0)');
+    }
+    if (widgetResetBadge) {
+      widgetResetBadge.setAttribute('data-state', state);
+      widgetResetBadge.textContent = label + (lastResetCard.note ? (' · ' + lastResetCard.note) : '');
+    }
+    if (btnWidgetOpenReset) {
+      btnWidgetOpenReset.disabled = !available;
+      btnWidgetOpenReset.title = available
+        ? tt('经 VPS 隔离浏览器使用重置卡', 'Use reset card via VPS isolated browser')
+        : (checked && Number(count) === 0
+          ? tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')
+          : tt('请先查询并确认有可用重置卡', 'Check reset cards first; use only when count > 0'));
+    }
+  }
   function applyStaticUi() {
     var rb = $('#remoteBanner', root);
     if (rb) {
@@ -331,7 +369,9 @@
     for (var i = 0; i < ths.length && i < thZh.length; i++) ths[i].textContent = tt(thZh[i], thEn[i]);
     var rcTitle = root.querySelector('#resetCardBox .rc-title');
     if (rcTitle) rcTitle.textContent = tt('🎟 使用重置卡', '🎟 Limit reset card');
-    if (btnWidgetOpenReset) btnWidgetOpenReset.textContent = tt('🛡 VPS 隔离浏览器打开重置页', '🛡 Open reset via VPS isolated browser');
+    if (btnWidgetCheckReset) btnWidgetCheckReset.textContent = tt('查询重置卡', 'Check reset cards');
+    if (btnWidgetOpenReset) btnWidgetOpenReset.textContent = tt('使用重置卡', 'Use reset card');
+    applyResetCardUi(lastResetCard);
     if (btnWidgetCopyReset) {
       var copyLabel = tt('复制 /limit-reset', 'Copy /limit-reset');
       var copiedZh = '已复制';
@@ -573,6 +613,7 @@
     }
     $('#tokBody', root).innerHTML = row(tt('近 5 小时','Last 5h'), t.fiveHour) + row(tt('今日 (UTC)','Today (UTC)'), t.today) + row(tt('近 7 天','Last 7d'), t.sevenDay);
     renderExtra(w.extraUsage);
+    if (lastUsage.resetCard) applyResetCardUi(lastUsage.resetCard);
     if (resetCardBox) resetCardBox.classList.toggle('warn', worstRemain < 20);
     updateRefreshBtn(lastUsage.cooldownRemainingSec || 0);
     layoutPanel();
@@ -612,6 +653,41 @@
     var remote = isNonLoopbackHost();
     if (btnWidgetOpenReset) btnWidgetOpenReset.hidden = remote;
     if (remoteResetGuide) remoteResetGuide.classList.toggle('show', remote);
+    applyResetCardUi(lastResetCard);
+
+    if (btnWidgetCheckReset) {
+      btnWidgetCheckReset.addEventListener('click', function () {
+        btnWidgetCheckReset.disabled = true;
+        setResetMsg(tt('正在经 VPS 查询重置卡数量…', 'Checking reset cards via VPS…'), '');
+        fetch('/__takt/reset-cards?mode=api', {
+          method: 'GET',
+          credentials: 'same-origin',
+          cache: 'no-store',
+        })
+          .then(function (r) {
+            return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, j: j }; });
+          })
+          .then(function (res) {
+            var j = res.j;
+            var rc = (j && j.resetCard) || null;
+            applyResetCardUi(rc);
+            if (j && j.ok === false) {
+              setResetMsg(tt('查询失败：', 'Check failed: ') + ((j && j.error) || ('HTTP ' + res.status)), 'err');
+            } else if (rc && rc.checked && Number(rc.count) > 0) {
+              setResetMsg(tt('已确认可用重置卡：', 'Confirmed reset cards: ') + Number(rc.count) + tt(' 张', '') + (rc.note ? (' · ' + rc.note) : ''), 'ok');
+            } else if (rc && rc.checked && Number(rc.count) === 0) {
+              setResetMsg(tt('当前无可用重置卡（0 张）', 'No reset cards available (0)') + (rc.note ? (' · ' + rc.note) : ''), '');
+            } else {
+              setResetMsg(tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first') + (rc && rc.note ? (' · ' + rc.note) : ''), 'err');
+            }
+          })
+          .catch(function (e) {
+            applyResetCardUi({ checked: false, available: false, count: null, source: 'unknown', note: e && e.message ? e.message : String(e) });
+            setResetMsg(tt('查询失败：', 'Check failed: ') + (e && e.message ? e.message : String(e)), 'err');
+          })
+          .then(function () { btnWidgetCheckReset.disabled = false; });
+      });
+    }
 
     if (btnWidgetCopyReset) {
       btnWidgetCopyReset.addEventListener('click', function () {
@@ -632,6 +708,16 @@
 
     if (btnWidgetOpenReset && !remote) {
       btnWidgetOpenReset.addEventListener('click', function () {
+        if (!(lastResetCard && lastResetCard.checked && Number(lastResetCard.count) > 0)) {
+          setResetMsg(
+            lastResetCard && lastResetCard.checked && Number(lastResetCard.count) === 0
+              ? tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')
+              : tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first'),
+            'err'
+          );
+          applyResetCardUi(lastResetCard);
+          return;
+        }
         btnWidgetOpenReset.disabled = true;
         setResetMsg(tt('正在建立 VPS SOCKS5 隔离隧道并启动隔离浏览器…', 'Opening VPS SOCKS5 isolation tunnel and isolated browser…'), '');
         fetch('/__takt/open-reset-browser', {
@@ -639,17 +725,20 @@
           credentials: 'same-origin',
           cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
-          body: '{}',
+          body: JSON.stringify({ action: 'use_card' }),
         })
           .then(function (r) {
             return r.json().catch(function () { return null; }).then(function (j) { return { status: r.status, j: j }; });
           })
           .then(function (res) {
             var j = res.j;
+            if (j && j.resetCard) applyResetCardUi(j.resetCard);
             if (j && j.ok) {
               setResetMsg(tt('已打开', 'Opened') + ((j.browser && j.browser.name) ? (' ' + j.browser.name) : tt('隔离浏览器', 'isolated browser'))
                 + ' · SOCKS5 127.0.0.1:' + j.socksPort + (j.tunnelReused ? tt('（复用隧道）', ' (reused tunnel)') : '')
                 + tt('。在页面点 Reset for free 后，回来点「刷新额度」核对清零。', '. After Reset for free, tap Refresh quota here to verify.'), 'ok');
+            } else if (j && j.gated) {
+              setResetMsg(tt('已拒绝使用：', 'Use blocked: ') + (j.error || tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')), 'err');
             } else if (j && j.remoteBlocked) {
               setResetMsg(tt('已拒绝：仅主控电脑本机可启动隔离浏览器。', 'Blocked: isolated browser only on the host PC.') + (j.error ? (' ' + j.error) : ''), 'err');
             } else if (j && j.failClosed) {
@@ -661,7 +750,7 @@
           .catch(function (e) {
             setResetMsg(tt('打开失败：', 'Open failed: ') + (e && e.message ? e.message : String(e)), 'err');
           })
-          .then(function () { btnWidgetOpenReset.disabled = false; });
+          .then(function () { applyResetCardUi(lastResetCard); });
       });
     }
   })();

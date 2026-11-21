@@ -315,9 +315,14 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
 #quotaResetCardBox ol{margin:0 0 6px;padding-left:18px;font-size:11.5px;color:var(--muted);line-height:1.55}
 #quotaResetCardBox ol b{color:#d5deec;font-weight:650}
 #quotaResetCardBox .rc-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#quotaResetCardBox .rc-badge{font-size:12px;margin:0 0 6px;padding:5px 8px;border-radius:7px;border:1px solid var(--line);background:#121820;color:var(--muted)}
+#quotaResetCardBox .rc-badge[data-state="available"]{color:#7dcea0;border-color:rgba(125,206,160,.45);background:rgba(125,206,160,.08)}
+#quotaResetCardBox .rc-badge[data-state="empty"]{color:#9aa3b2;border-color:var(--line)}
+#quotaResetCardBox .rc-badge[data-state="unchecked"]{color:#e6c07b;border-color:rgba(230,192,123,.4);background:rgba(230,192,123,.07)}
 #quotaResetCardBox .rc-feedback{font-size:11px;color:var(--hint);margin:6px 0 0;min-height:1em;word-break:break-all}
 #quotaResetCardBox .rc-feedback.ok{color:var(--ok)}
 #quotaResetCardBox .rc-feedback.err{color:#ff8a8a}
+#quotaResetCardBox button:disabled{opacity:.55;cursor:not-allowed}
 .quota-grid{display:grid;gap:8px;margin:8px 0}
 .quota-item{background:#0d121c;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .quota-item b{display:block;font-size:12px;color:#9ec7ff;margin-bottom:2px}
@@ -719,12 +724,16 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   <p class="quota-extra-line" id="quotaExtraLine">按量后备额度（Extra Usage）：读取中…</p>
   <div id="quotaResetCardBox">
     <b class="rc-title">🎟 使用 Claude 重置卡（Limit Resets）</b>
+    <p class="rc-badge" id="resetCardBadge" data-state="unchecked">未查到重置卡数量，请先点击查询</p>
     <ol>
+      <li><b>先查询</b>：经 VPS 调用 Anthropic 用量接口核验重置卡张数（含 0）。查到 <b>N&gt;0</b> 后才允许使用。</li>
       <li><b>渠道一</b>：用 VPS 隔离浏览器访问 <code>claude.ai/settings/usage</code>，点击 <b>Reset for free</b>。严禁用本机普通浏览器直开，以防风控。</li>
       <li><b>渠道二</b>：在对话或终端里运行 <code>/limit-reset</code>，快速重置 5 小时窗口。</li>
     </ol>
     <div class="rc-actions">
-      <button type="button" class="sm" id="btnOpenResetBrowser">🛡 VPS 隔离浏览器打开重置页</button>
+      <button type="button" class="sm" id="btnCheckResetCards">查询重置卡</button>
+      <button type="button" class="sm" id="btnOpenResetBrowser" disabled title="请先查询并确认有可用重置卡">使用重置卡</button>
+      <button type="button" class="sm" id="btnInspectResetBrowser">安全浏览器只读核验</button>
       <button type="button" class="sm" id="btnStopResetSocks" style="display:none">关闭隔离隧道</button>
       <button type="button" class="sm" id="btnCopyLimitResetCmd">复制 /limit-reset</button>
     </div>
@@ -1115,6 +1124,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       ].join('');
     }
     renderQuotaExtraLine((u.windows || {}).extraUsage);
+    if (u.resetCard) applyResetCardUi(u.resetCard);
     var w5 = Number(((u.windows || {}).fiveHour || {}).utilization);
     var w7 = Number(((u.windows || {}).sevenDay || {}).utilization);
     var card = document.getElementById('quotaResetCardBox');
@@ -1153,16 +1163,49 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     el.className = 'quota-extra-line on';
     el.textContent = parts.join(' · ');
   }
+  var lastResetCard = { checked: false, available: false, count: null, source: 'unknown', note: '' };
   function setResetFeedback(msg, kind){
     var el = document.getElementById('resetBrowserFeedback');
     if (!el) return;
     el.textContent = msg || '';
     el.className = 'rc-feedback' + (kind ? (' ' + kind) : '');
   }
+  function applyResetCardUi(rc){
+    lastResetCard = rc && typeof rc === 'object'
+      ? rc
+      : { checked: false, available: false, count: null, source: 'unknown', note: '' };
+    var badge = document.getElementById('resetCardBadge');
+    var useBtn = document.getElementById('btnOpenResetBrowser');
+    var count = lastResetCard.count;
+    var checked = lastResetCard.checked === true;
+    var available = checked && count != null && Number(count) > 0;
+    var state = 'unchecked';
+    var label = tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first');
+    if (checked && count != null && Number(count) > 0) {
+      state = 'available';
+      label = tt('可用重置卡：', 'Reset cards: ') + Number(count) + tt(' 张', '');
+    } else if (checked && Number(count) === 0) {
+      state = 'empty';
+      label = tt('无可用重置卡（0 张）', 'No reset cards (0)');
+    }
+    if (badge) {
+      badge.setAttribute('data-state', state);
+      badge.textContent = label + (lastResetCard.note ? (' · ' + lastResetCard.note) : '');
+    }
+    if (useBtn) {
+      useBtn.disabled = !available;
+      useBtn.title = available
+        ? tt('经 VPS 隔离浏览器使用重置卡', 'Use reset card via VPS isolated browser')
+        : (checked && Number(count) === 0
+          ? tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')
+          : tt('请先查询并确认有可用重置卡', 'Check reset cards first; use only when count > 0'));
+    }
+  }
   function applyResetBrowserStatus(st){
     var stop = document.getElementById('btnStopResetSocks');
     var active = !!(st && st.tunnel && st.tunnel.active);
     if (stop) stop.style.display = active ? '' : 'none';
+    if (st && st.resetCard) applyResetCardUi(st.resetCard);
     return active;
   }
   async function refreshResetBrowserStatus(){
@@ -1172,15 +1215,46 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       if (!st) return;
       var active = applyResetBrowserStatus(st);
       if (active) {
-        setResetFeedback('隔离隧道运行中 · SOCKS5 127.0.0.1:' + st.tunnel.socksPort + ' · 用完可点「关闭隔离隧道」', 'ok');
+        setResetFeedback(tt('隔离隧道运行中 · SOCKS5 127.0.0.1:','Isolation tunnel up · SOCKS5 127.0.0.1:') + st.tunnel.socksPort + tt(' · 用完可点「关闭隔离隧道」',' · stop when done'), 'ok');
       } else if (st.browser && st.browser.found === false) {
-        setResetFeedback('未检测到本机 Chrome / Edge，无法使用隔离浏览器；可改用渠道二 /limit-reset。', 'err');
+        setResetFeedback(tt('未检测到本机 Chrome / Edge，无法使用隔离浏览器；可改用渠道二 /limit-reset。','Chrome / Edge not found locally; use Option 2 (/limit-reset) instead.'), 'err');
       } else if (st.vpsConfigured === false) {
-        setResetFeedback('尚未配置 VPS 连接，隔离浏览器不可用。', 'err');
+        setResetFeedback(tt('尚未配置 VPS 连接，隔离浏览器不可用。','VPS not configured; safe browser unavailable.'), 'err');
       } else {
-        setResetFeedback('隔离浏览器就绪：' + ((st.browser && st.browser.name) || '浏览器') + ' · 全程走 VPS 出口', '');
+        setResetFeedback(tt('隔离浏览器就绪：','Safe browser ready: ') + ((st.browser && st.browser.name) || tt('浏览器','browser')) + tt(' · 全程走 VPS 出口',' · VPS egress only'), '');
       }
     } catch (_e) { /* soft fail */ }
+  }
+  async function checkResetCardsHome(mode){
+    var m = mode === 'browser' ? 'browser' : 'api';
+    setResetFeedback(m === 'browser'
+      ? tt('正在经 VPS 查询并打开安全浏览器只读核验…','Checking via VPS and opening safe browser for read-only verify…')
+      : tt('正在经 VPS 查询重置卡数量…','Checking reset cards via VPS…'), '');
+    try {
+      var r = await fetch('/api/claude/reset-browser/check-cards' + (m === 'browser' ? '?mode=browser' : ''), {
+        method: m === 'browser' ? 'POST' : 'GET',
+        headers: m === 'browser'
+          ? { 'Content-Type': 'application/json', Origin: location.origin }
+          : { Origin: location.origin },
+        body: m === 'browser' ? JSON.stringify({ mode: 'browser' }) : undefined
+      });
+      var j = await r.json().catch(function(){ return null; });
+      var rc = (j && j.resetCard) || null;
+      applyResetCardUi(rc);
+      if (j && j.ok === false) {
+        setResetFeedback(tt('查询失败：','Check failed: ') + ((j && j.error) || ('HTTP ' + r.status)), 'err');
+      } else if (rc && rc.checked && Number(rc.count) > 0) {
+        setResetFeedback(tt('已确认可用重置卡：','Confirmed reset cards: ') + Number(rc.count) + tt(' 张','') + (rc.note ? (' · ' + rc.note) : ''), 'ok');
+      } else if (rc && rc.checked && Number(rc.count) === 0) {
+        setResetFeedback(tt('当前无可用重置卡（0 张）', 'No reset cards available (0)') + (rc.note ? (' · ' + rc.note) : ''), '');
+      } else {
+        setResetFeedback(tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first') + (rc && rc.note ? (' · ' + rc.note) : ''), 'err');
+      }
+      if (m === 'browser' && j && j.browser) applyResetBrowserStatus({ tunnel: j.browser.tunnel || (j.browser.ok ? { active: true, socksPort: j.browser.socksPort } : null), resetCard: rc });
+    } catch (e) {
+      applyResetCardUi({ checked: false, available: false, count: null, source: 'unknown', note: e.message || String(e) });
+      setResetFeedback(tt('查询失败：','Check failed: ') + (e.message || e), 'err');
+    }
   }
   function updateRefreshQuotaBtn(remain){
     var btn = document.getElementById('btnRefreshClaudeQuota');
@@ -1550,37 +1624,56 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     loadClaudeUsage(false);
     refreshResetBrowserStatus();
   };
+  var btnCheckResetCards = document.getElementById('btnCheckResetCards');
+  if (btnCheckResetCards) btnCheckResetCards.onclick = function(){ checkResetCardsHome('api'); };
+  var btnInspectResetBrowser = document.getElementById('btnInspectResetBrowser');
+  if (btnInspectResetBrowser) btnInspectResetBrowser.onclick = function(){ checkResetCardsHome('browser'); };
   var btnOpenResetBrowser = document.getElementById('btnOpenResetBrowser');
   if (btnOpenResetBrowser) btnOpenResetBrowser.onclick = async function(){
     var btn = this;
+    if (!(lastResetCard && lastResetCard.checked && Number(lastResetCard.count) > 0)) {
+      setResetFeedback(
+        lastResetCard && lastResetCard.checked && Number(lastResetCard.count) === 0
+          ? tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')
+          : tt('未查到重置卡数量，请先点击查询', 'Not checked yet — tap Check reset cards first'),
+        'err'
+      );
+      applyResetCardUi(lastResetCard);
+      return;
+    }
     btn.disabled = true;
-    setResetFeedback('正在建立 VPS SOCKS5 隔离隧道并启动隔离浏览器…', '');
+    setResetFeedback(tt('正在建立 VPS SOCKS5 隔离隧道并启动隔离浏览器…', 'Opening VPS SOCKS5 isolation tunnel and isolated browser…'), '');
     try {
       var r = await fetch('/api/claude/reset-browser/open', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: location.origin },
-        body: '{}'
+        body: JSON.stringify({ action: 'use_card' })
       });
       var j = await r.json().catch(function(){ return null; });
+      if (j && j.resetCard) applyResetCardUi(j.resetCard);
       if (j && j.ok) {
-        setResetFeedback('已打开：' + ((j.browser && j.browser.name) || '隔离浏览器')
-          + ' · SOCKS5 127.0.0.1:' + j.socksPort + (j.tunnelReused ? '（复用隧道）' : '')
-          + ' · 防泄漏：独立配置 + 禁 WebRTC 直连 + DNS 走代理。在页面点 Reset for free 后，回来点「刷新额度」核对清零。', 'ok');
+        setResetFeedback(tt('已打开：', 'Opened: ') + ((j.browser && j.browser.name) || tt('隔离浏览器', 'isolated browser'))
+          + ' · SOCKS5 127.0.0.1:' + j.socksPort + (j.tunnelReused ? tt('（复用隧道）', ' (reused tunnel)') : '')
+          + tt(' · 防泄漏：独立配置 + 禁 WebRTC 直连 + DNS 走代理。在页面点 Reset for free 后，回来点「刷新额度」核对清零。',
+            ' · Anti-leak profile. After Reset for free, Refresh quota to verify.'), 'ok');
+      } else if (j && j.gated) {
+        setResetFeedback(tt('已拒绝使用：', 'Use blocked: ') + (j.error || tt('当前无可用重置卡（0 张）', 'No reset cards available (0)')), 'err');
       } else if (j && j.failClosed) {
-        setResetFeedback('已安全拒绝打开（failClosed）：' + (j.error || 'VPS 隧道不可用') + '。未走本机直连，请检查 VPS 连接后重试。', 'err');
+        setResetFeedback(tt('已安全拒绝打开（failClosed）：', 'Safe reject (failClosed): ') + (j.error || tt('VPS 隧道不可用', 'VPS tunnel unavailable')) + tt('。未走本机直连，请检查 VPS 连接后重试。', '. No local direct path; check VPS and retry.'), 'err');
       } else {
-        setResetFeedback('打开失败：' + ((j && j.error) || ('HTTP ' + r.status)), 'err');
+        setResetFeedback(tt('打开失败：', 'Open failed: ') + ((j && j.error) || ('HTTP ' + r.status)), 'err');
       }
     } catch (e) {
-      setResetFeedback('打开失败：' + (e.message || e), 'err');
+      setResetFeedback(tt('打开失败：', 'Open failed: ') + (e.message || e), 'err');
     } finally {
-      btn.disabled = false;
+      applyResetCardUi(lastResetCard);
       try {
         var sr = await fetch('/api/claude/reset-browser/status', { headers: { Origin: location.origin } });
         applyResetBrowserStatus(await sr.json());
       } catch (_e) { /* soft fail */ }
     }
   };
+  applyResetCardUi(lastResetCard);
   var btnStopResetSocks = document.getElementById('btnStopResetSocks');
   if (btnStopResetSocks) btnStopResetSocks.onclick = async function(){
     var btn = this;

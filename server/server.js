@@ -4609,7 +4609,9 @@ const server = http.createServer(async (req, res) => {
         || u.pathname === '/__takt/local-media.js'
         || u.pathname === '/__takt_local_media_ui.js'
         || u.pathname === '/__takt/quota-widget.js'
-        || u.pathname === '/__takt/claude-usage')
+        || u.pathname === '/__takt/claude-usage'
+        || u.pathname === '/__takt/reset-cards'
+        || u.pathname === '/__takt/check-reset-cards')
     ) {
       const mediaAuth = require('./media-auth');
       const localMedia = require('./local-media-serve');
@@ -4660,6 +4662,7 @@ const server = http.createServer(async (req, res) => {
             account: null,
             windows: {},
             tokens: null,
+            resetCard: claudeUsage.emptyResetCard('empty'),
           };
           sendJson(res, 200, safe);
         } catch (e) {
@@ -4673,6 +4676,36 @@ const server = http.createServer(async (req, res) => {
             account: null,
             windows: {},
             tokens: null,
+            resetCard: claudeUsage.emptyResetCard(e && e.message ? e.message : String(e)),
+          });
+        }
+        return;
+      }
+      if (u.pathname === '/__takt/reset-cards' || u.pathname === '/__takt/check-reset-cards') {
+        const mode = String(u.searchParams.get('mode') || 'api').toLowerCase();
+        try {
+          const { scrubSecrets } = require('./cloudcli-quota-proxy');
+          // Mobile/VPS bridge is read-only: always API mode (never launch host browser).
+          const r = await vpsSafeBrowser.checkResetCards({
+            vpsWizard,
+            force: true,
+            mode: 'api',
+            getChatsRoot: () => claudeChatsMount.getChatsRoot(),
+          });
+          const safe = scrubSecrets(r || {}, 0) || {
+            ok: false,
+            resetCard: claudeUsage.emptyResetCard('empty'),
+          };
+          if (mode === 'browser') {
+            safe.note = (safe.note || '') + (safe.note ? ' · ' : '')
+              + '跨设备桥接仅支持 API 只读查询，隔离浏览器请在主控电脑操作';
+          }
+          sendJson(res, safe.ok === false ? 502 : 200, safe);
+        } catch (e) {
+          sendJson(res, 500, {
+            ok: false,
+            resetCard: claudeUsage.emptyResetCard(e && e.message ? e.message : String(e)),
+            error: e && e.message ? e.message : String(e),
           });
         }
         return;
@@ -7157,9 +7190,40 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
 
     if (req.method === 'GET' && u.pathname === '/api/claude/reset-browser/status') {
       try {
-        sendJson(res, 200, { ...vpsSafeBrowser.getStatus({ vpsWizard }), canLaunchOnHost: true, remoteBlocked: false });
+        const st = { ...vpsSafeBrowser.getStatus({ vpsWizard }), canLaunchOnHost: true, remoteBlocked: false };
+        const cached = claudeUsage.peekCachedUsage();
+        st.resetCard = claudeUsage.normalizeResetCard(cached && cached.resetCard);
+        sendJson(res, 200, st);
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
+    if (
+      (req.method === 'GET' || req.method === 'POST')
+      && (u.pathname === '/api/claude/reset-browser/check-cards'
+        || u.pathname === '/api/claude/reset-cards')
+    ) {
+      let body = {};
+      if (req.method === 'POST') {
+        try { body = await readJsonBody(req); } catch { body = {}; }
+      }
+      const mode = String((body && body.mode) || u.searchParams.get('mode') || 'api').toLowerCase();
+      try {
+        const r = await vpsSafeBrowser.checkResetCards({
+          vpsWizard,
+          force: true,
+          mode: mode === 'browser' ? 'browser' : 'api',
+          getChatsRoot: () => claudeChatsMount.getChatsRoot(),
+        });
+        sendJson(res, r && r.ok === false ? 502 : 200, r);
+      } catch (e) {
+        sendJson(res, 500, {
+          ok: false,
+          resetCard: claudeUsage.emptyResetCard(e && e.message ? e.message : String(e)),
+          error: e && e.message ? e.message : String(e),
+        });
       }
       return;
     }
@@ -7167,8 +7231,14 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     if (req.method === 'POST' && u.pathname === '/api/claude/reset-browser/open') {
       const body = await readJsonBody(req);
       try {
-        const r = await vpsSafeBrowser.openResetUsageBrowser({ dryRun: !!(body && body.dryRun === true), vpsWizard });
-        sendJson(res, r && r.ok === false ? 502 : 200, r);
+        const action = String((body && body.action) || 'inspect').toLowerCase();
+        const r = await vpsSafeBrowser.openResetUsageBrowser({
+          dryRun: !!(body && body.dryRun === true),
+          vpsWizard,
+          action,
+        });
+        const status = r && r.ok === false ? (r.gated ? 403 : 502) : 200;
+        sendJson(res, status, r);
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
       }

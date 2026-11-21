@@ -64,7 +64,9 @@ function isBridgePath(urlPath) {
     || p === '/__takt/local-media.js'
     || p === '/__takt_local_media_ui.js'
     || p === '/__takt/quota-widget.js'
-    || p === '/__takt/claude-usage';
+    || p === '/__takt/claude-usage'
+    || p === '/__takt/reset-cards'
+    || p === '/__takt/check-reset-cards';
 }
 
 function resolveUiPort(ctx) {

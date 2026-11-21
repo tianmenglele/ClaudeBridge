@@ -93,7 +93,10 @@ function isMediaUiPath(p) {
 }
 
 function isMediaDataPath(p) {
-  return p === '/__takt_local_media__' || p === '/__takt/claude-usage';
+  return p === '/__takt_local_media__'
+    || p === '/__takt/claude-usage'
+    || p === '/__takt/reset-cards'
+    || p === '/__takt/check-reset-cards';
 }
 
 function hasBearer(req) {
@@ -224,8 +227,8 @@ function handler(req, res) {
     if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
     if (isCrossSite(req)) return sendJson(res, 403, { ok: false, error: 'cross-site media denied' });
     if (isMediaDataPath(p) && !hasLoginCookie(req)) {
-      const err = p === '/__takt/claude-usage'
-        ? { ok: false, error: 'login required for claude usage' }
+      const err = (p === '/__takt/claude-usage' || p === '/__takt/reset-cards' || p === '/__takt/check-reset-cards')
+        ? { ok: false, error: 'login required for claude usage', resetCard: { checked: false, available: false, count: null, source: 'unknown', note: 'login required' } }
         : { ok: false, exists: false, error: 'login required for local media' };
       return sendJson(res, 403, err);
     }

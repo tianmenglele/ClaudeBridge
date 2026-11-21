@@ -248,17 +248,110 @@ def pick_extra(u):
         "resets_at": v.get("resets_at") or v.get("resetsAt"),
     }
 
+def pick_reset_card(u):
+    """Parse limit-reset / cedar_ember grants. Never invent counts."""
+    if not isinstance(u, dict):
+        return {
+            "checked": False, "available": False, "count": None,
+            "source": "unknown", "note": "用量接口无有效载荷，未核验重置卡",
+            "eligible": None, "ineligibleReason": None,
+        }
+    # Legacy / alternate top-level numeric fields (explicit numbers only)
+    for key in ("reset_card_count", "available_reset_cards", "extra_resets", "limit_resets", "reset_cards"):
+        if key not in u:
+            continue
+        raw = u.get(key)
+        if isinstance(raw, (int, float)) and not isinstance(raw, bool):
+            n = int(raw)
+            return {
+                "checked": True, "available": n > 0, "count": max(0, n),
+                "source": "api", "note": "来自字段 " + key,
+                "eligible": True if n > 0 else None, "ineligibleReason": None,
+            }
+        if isinstance(raw, list):
+            n = len(raw)
+            return {
+                "checked": True, "available": n > 0, "count": n,
+                "source": "api", "note": "来自字段 " + key + "（列表长度）",
+                "eligible": True if n > 0 else None, "ineligibleReason": None,
+            }
+    # Official Claude Code surface: cedar_ember (requires ?cedar_ember=1 + claude-cli UA)
+    if "cedar_ember" not in u:
+        return {
+            "checked": False, "available": False, "count": None,
+            "source": "unknown",
+            "note": "用量响应未含 cedar_ember，未核验重置卡数量",
+            "eligible": None, "ineligibleReason": None,
+        }
+    cedar = u.get("cedar_ember")
+    if cedar is None:
+        return {
+            "checked": True, "available": False, "count": 0,
+            "source": "api",
+            "note": "cedar_ember 为空：当前账号无可用重置卡额度",
+            "eligible": False, "ineligibleReason": None,
+        }
+    if not isinstance(cedar, dict):
+        return {
+            "checked": False, "available": False, "count": None,
+            "source": "unknown",
+            "note": "cedar_ember 字段类型异常，未核验",
+            "eligible": None, "ineligibleReason": None,
+        }
+    eligible = cedar.get("eligible")
+    reason = cedar.get("ineligible_reason") or cedar.get("ineligibleReason")
+    grants = cedar.get("grants") if isinstance(cedar.get("grants"), list) else []
+    usable_left = 0
+    total_left = 0
+    for g in grants:
+        if not isinstance(g, dict):
+            continue
+        left = g.get("resets_left")
+        if left is None:
+            left = g.get("resetsLeft")
+        try:
+            left_n = int(left)
+        except Exception:
+            left_n = 0
+        if left_n < 0:
+            left_n = 0
+        total_left += left_n
+        if g.get("paused") is True:
+            continue
+        if g.get("usable_now") is False or g.get("usableNow") is False:
+            continue
+        usable_left += left_n
+    note = ""
+    if eligible is False:
+        note = "API 判定当前表面不可用重置卡" + (("：" + str(reason)) if reason else "")
+    elif usable_left > 0:
+        note = "可用重置卡 " + str(usable_left) + " 张"
+    elif total_left > 0:
+        note = "有额度但暂不可用（paused/未到可用时间），合计 resets_left=" + str(total_left)
+    else:
+        note = "无可用重置卡（0 张）"
+    return {
+        "checked": True,
+        "available": usable_left > 0,
+        "count": usable_left,
+        "source": "api",
+        "note": note,
+        "eligible": bool(eligible) if isinstance(eligible, bool) else None,
+        "ineligibleReason": str(reason) if reason else None,
+    }
+
 u = None
 if live:
     try:
         import urllib.request
+        # cedar_ember=1 + claude-cli UA required for reset-card grants (surface gate)
         req = urllib.request.Request(
-            "https://api.anthropic.com/api/oauth/usage",
+            "https://api.anthropic.com/api/oauth/usage?cedar_ember=1",
             headers={
                 "Authorization": "Bearer " + tok,
                 "anthropic-beta": "oauth-2025-04-20",
                 "anthropic-version": "2023-06-01",
-                "User-Agent": "claude-code/" + ua_ver,
+                "User-Agent": "claude-cli/" + ua_ver + " (external, cli)",
                 "Accept": "application/json",
             },
         )
@@ -284,12 +377,18 @@ if not isinstance(u, dict):
         elif source == "oauth-error":
             source = "cache-fallback"
 
+reset_card = {
+    "checked": False, "available": False, "count": None,
+    "source": "unknown", "note": "尚未查询重置卡",
+    "eligible": None, "ineligibleReason": None,
+}
 if isinstance(u, dict):
     windows["fiveHour"] = pick(u, "five_hour")
     windows["sevenDay"] = pick(u, "seven_day")
     windows["sonnet"] = pick(u, "seven_day_sonnet")
     windows["opus"] = pick(u, "seven_day_opus")
     windows["extraUsage"] = pick_extra(u)
+    reset_card = pick_reset_card(u)
 
 # Token stats from ~/.claude/projects/**/*.jsonl
 def empty():
@@ -377,10 +476,45 @@ out({
     "oauthNote": oauth_note,
     "account": account,
     "windows": windows,
+    "resetCard": reset_card,
     "tokens": {"fiveHour": five, "today": today, "sevenDay": seven},
     "fetchedAt": datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),
 })
 `.trim();
+}
+
+function emptyResetCard(note) {
+  return {
+    checked: false,
+    available: false,
+    count: null,
+    source: 'unknown',
+    note: note || '',
+    eligible: null,
+    ineligibleReason: null,
+  };
+}
+
+function normalizeResetCard(raw) {
+  if (!raw || typeof raw !== 'object') return emptyResetCard('未核验重置卡');
+  const checked = raw.checked === true;
+  let count = null;
+  if (raw.count != null && Number.isFinite(Number(raw.count))) {
+    count = Math.max(0, Math.floor(Number(raw.count)));
+  } else if (checked) {
+    count = 0;
+  }
+  const available = checked && count != null && count > 0;
+  return {
+    checked,
+    available,
+    count: checked ? count : null,
+    source: raw.source === 'api' || raw.source === 'browser' ? raw.source : (checked ? 'api' : 'unknown'),
+    note: String(raw.note || ''),
+    eligible: typeof raw.eligible === 'boolean' ? raw.eligible : null,
+    ineligibleReason: raw.ineligibleReason != null ? String(raw.ineligibleReason)
+      : (raw.ineligible_reason != null ? String(raw.ineligible_reason) : null),
+  };
 }
 
 function enrichWindows(windows) {
@@ -467,6 +601,7 @@ async function fetchClaudeUsage(deps, opts = {}) {
       oauthNote: `刷新冷却中，请 ${remain} 秒后再试。`,
       account: null,
       windows: {},
+      resetCard: emptyResetCard('刷新冷却中，请稍后再查询重置卡'),
       tokens: { fiveHour: emptyTokenBucket(), today: emptyTokenBucket(), sevenDay: emptyTokenBucket() },
     };
   }
@@ -511,6 +646,13 @@ async function fetchClaudeUsage(deps, opts = {}) {
     return r || l || emptyTokenBucket();
   };
 
+  const resetCard = normalizeResetCard(
+    (remote && remote.resetCard)
+      || (oauthNote
+        ? emptyResetCard('无法经 VPS 核验重置卡：' + oauthNote)
+        : emptyResetCard('尚未核验重置卡'))
+  );
+
   const result = {
     ok: true,
     source: (remote && remote.source) || (oauthNote ? 'local-fallback' : 'offline'),
@@ -528,6 +670,7 @@ async function fetchClaudeUsage(deps, opts = {}) {
       tokenExpiresAt: null,
     },
     windows,
+    resetCard,
     tokens: {
       fiveHour: pickTok('fiveHour'),
       today: pickTok('today'),
@@ -544,12 +687,31 @@ async function fetchClaudeUsage(deps, opts = {}) {
   return result;
 }
 
+/**
+ * Force a VPS-side usage probe and return only the resetCard gate structure.
+ * Never invents counts; never dials Anthropic from the Windows host.
+ */
+async function checkResetCards(deps, opts = {}) {
+  const usage = await fetchClaudeUsage(deps, { force: !!(opts && opts.force !== false) });
+  const resetCard = normalizeResetCard(usage && usage.resetCard);
+  return {
+    ok: true,
+    resetCard,
+    fetchedAt: (usage && usage.fetchedAt) || new Date().toISOString(),
+    source: (usage && usage.source) || 'unknown',
+    oauthNote: (usage && usage.oauthNote) || '',
+  };
+}
+
 module.exports = {
   USAGE_TTL_MS,
   FORCE_COOLDOWN_MS,
   getCachedUsage,
   peekCachedUsage,
   fetchClaudeUsage,
+  checkResetCards,
+  emptyResetCard,
+  normalizeResetCard,
   maskEmail,
   resetInText,
   countLocalTokens,

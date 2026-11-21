@@ -310,10 +310,91 @@ function getStatus(deps) {
 }
 
 /**
- * @param {{ dryRun?: boolean, vpsWizard?: object }} [opts]
+ * Read-only reset-card inventory via VPS OAuth usage (cedar_ember).
+ * Optional mode=browser opens the usage page for human visual verify — never scrapes
+ * or bypasses CAPTCHA / login walls.
+ *
+ * @param {{ vpsWizard?: object, force?: boolean, mode?: 'api'|'browser', getChatsRoot?: function }} [opts]
+ */
+async function checkResetCards(opts = {}) {
+  const claudeUsage = require('./claude-usage');
+  const claudeChatsMount = require('./claude-chats-mount');
+  const mode = String(opts.mode || 'api').toLowerCase() === 'browser' ? 'browser' : 'api';
+  const deps = {
+    vpsWizard: opts.vpsWizard || require('./vps-wizard'),
+    getChatsRoot: typeof opts.getChatsRoot === 'function'
+      ? opts.getChatsRoot
+      : () => claudeChatsMount.getChatsRoot(),
+  };
+  let apiResult;
+  try {
+    apiResult = await claudeUsage.checkResetCards(deps, { force: opts.force !== false });
+  } catch (e) {
+    return {
+      ok: false,
+      resetCard: claudeUsage.emptyResetCard('查询失败：' + (e && e.message ? e.message : String(e))),
+      error: e && e.message ? e.message : String(e),
+    };
+  }
+  const resetCard = claudeUsage.normalizeResetCard(apiResult && apiResult.resetCard);
+  if (mode === 'browser') {
+    // Human-only visual verify through VPS SOCKS; do not claim API scrape success.
+    const opened = await openResetUsageBrowser({
+      dryRun: false,
+      vpsWizard: deps.vpsWizard,
+      action: 'inspect',
+    });
+    const noteParts = [
+      resetCard.note || '',
+      opened && opened.ok
+        ? '已打开 VPS 隔离浏览器供只读核验；若遇登录墙或人机验证请人工处理，本程序不会绕过。'
+        : ('隔离浏览器未打开：' + ((opened && opened.error) || '未知原因')),
+    ].filter(Boolean);
+    return {
+      ok: true,
+      resetCard: {
+        ...resetCard,
+        // Keep API count if already checked; never invent browser-scraped counts.
+        source: resetCard.checked ? resetCard.source : 'browser',
+        note: noteParts.join(' · '),
+      },
+      browser: opened,
+      fetchedAt: (apiResult && apiResult.fetchedAt) || new Date().toISOString(),
+    };
+  }
+  return {
+    ok: true,
+    resetCard,
+    fetchedAt: (apiResult && apiResult.fetchedAt) || new Date().toISOString(),
+    source: (apiResult && apiResult.source) || 'unknown',
+    oauthNote: (apiResult && apiResult.oauthNote) || '',
+  };
+}
+
+/**
+ * @param {{ dryRun?: boolean, vpsWizard?: object, action?: string }} [opts]
  */
 async function openResetUsageBrowser(opts = {}) {
   const dryRun = opts.dryRun === true;
+  const action = String(opts.action || 'inspect').toLowerCase();
+  // Strict gate: using a reset card requires a prior checked count > 0.
+  if (action === 'use_card') {
+    const claudeUsage = require('./claude-usage');
+    const cached = claudeUsage.peekCachedUsage();
+    const rc = claudeUsage.normalizeResetCard(cached && cached.resetCard);
+    if (!rc.checked || !(Number(rc.count) > 0)) {
+      const msg = rc.checked && Number(rc.count) === 0
+        ? '当前无可用重置卡（0 张）'
+        : '未查到重置卡数量，请先点击「查询重置卡」';
+      return {
+        ok: false,
+        targetUrl: TARGET_URL,
+        gated: true,
+        resetCard: rc,
+        error: msg,
+      };
+    }
+  }
   const browser = detectBrowser();
   if (!browser) {
     return {
@@ -365,6 +446,7 @@ module.exports = {
   PROFILE_DIR,
   getStatus,
   openResetUsageBrowser,
+  checkResetCards,
   stopSocksTunnel,
   detectBrowser,
   buildBrowserArgs,

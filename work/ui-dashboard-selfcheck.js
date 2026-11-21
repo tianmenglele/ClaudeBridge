@@ -949,12 +949,63 @@ check(
   'serverResetBrowserRoutes',
   /\/api\/claude\/reset-browser\/status/.test(serverJs) &&
     /\/api\/claude\/reset-browser\/open/.test(serverJs) &&
-    /\/api\/claude\/reset-browser\/stop/.test(serverJs)
+    /\/api\/claude\/reset-browser\/stop/.test(serverJs) &&
+    /\/api\/claude\/reset-browser\/check-cards/.test(serverJs) &&
+    /action === 'use_card'/.test(fs.readFileSync(path.join(root, 'server/vps-safe-browser.js'), 'utf8')) &&
+    /当前无可用重置卡（0 张）/.test(fs.readFileSync(path.join(root, 'server/vps-safe-browser.js'), 'utf8'))
+);
+check(
+  'resetCardDataShape',
+  /function normalizeResetCard/.test(claudeUsageJs) &&
+    /function emptyResetCard/.test(claudeUsageJs) &&
+    /def pick_reset_card/.test(claudeUsageJs) &&
+    /cedar_ember=1/.test(claudeUsageJs) &&
+    /resets_left/.test(claudeUsageJs) &&
+    /checked:\s*false[\s\S]*available:\s*false[\s\S]*count:\s*null/.test(claudeUsageJs)
+);
+(function checkResetCardNormalizeRuntime() {
+  const cu = require(path.join(root, 'server/claude-usage.js'));
+  const empty = cu.emptyResetCard('x');
+  const zero = cu.normalizeResetCard({ checked: true, available: false, count: 0, source: 'api', note: 'none' });
+  const some = cu.normalizeResetCard({ checked: true, available: true, count: 2, source: 'api', note: 'ok' });
+  const unchecked = cu.normalizeResetCard({ checked: false, count: null });
+  check(
+    'resetCardNormalizeRuntime',
+    empty.checked === false && empty.available === false && empty.count === null
+      && zero.checked === true && zero.available === false && zero.count === 0
+      && some.checked === true && some.available === true && some.count === 2
+      && unchecked.checked === false && unchecked.available === false && unchecked.count === null
+  );
+})();
+const useCardGateChecks = (async function checkUseCardGateRuntime() {
+  const safe = require(path.join(root, 'server/vps-safe-browser.js'));
+  // Empty / unchecked cache must reject use_card (never launch browser).
+  const unchecked = await safe.openResetUsageBrowser({ dryRun: true, action: 'use_card' });
+  check(
+    'useCardGateRejectsUnchecked',
+    unchecked && unchecked.ok === false && unchecked.gated === true && /重置卡|查询/.test(String(unchecked.error || ''))
+  );
+  // Simulate count===0 via normalize shape assertion (open gate reads peekCachedUsage).
+  const cu = require(path.join(root, 'server/claude-usage.js'));
+  const zero = cu.normalizeResetCard({ checked: true, count: 0, source: 'api' });
+  check('useCardGateZeroShape', zero.available === false && zero.count === 0 && zero.checked === true);
+})().catch((e) => check('useCardGateRejectsUnchecked', false, e && e.message ? e.message : String(e)));
+check(
+  'bridgeResetCardsPassthrough',
+  /\/__takt\/reset-cards/.test(serverJs) &&
+    /\/__takt\/check-reset-cards/.test(serverJs) &&
+    /\/__takt\/reset-cards/.test(fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8')) &&
+    /\/__takt\/reset-cards/.test(fs.readFileSync(path.join(root, 'server/vps-public-direct.js'), 'utf8')) &&
+    /\/__takt\/reset-cards/.test(quotaProxyJs) &&
+    /checkResetCards/.test(quotaProxyJs)
 );
 check(
   'homeResetCardUi',
   /id="quotaResetCardBox"/.test(home) &&
+    /id="resetCardBadge"/.test(home) &&
+    /id="btnCheckResetCards"/.test(home) &&
     /id="btnOpenResetBrowser"/.test(home) &&
+    /id="btnInspectResetBrowser"/.test(home) &&
     /id="btnStopResetSocks"/.test(home) &&
     /id="btnCopyLimitResetCmd"/.test(home) &&
     /id="quotaExtraLine"/.test(home) &&
@@ -962,6 +1013,10 @@ check(
     /#quotaResetCardBox\.warn/.test(home) &&
     /#dlgClaudeQuota\{max-width:560px;max-height:min\(720px,calc\(100vh - 32px\)\);overflow:auto\}/.test(home) &&
     /\/api\/claude\/reset-browser\/open/.test(home) &&
+    /\/api\/claude\/reset-browser\/check-cards/.test(home) &&
+    /action:\s*'use_card'/.test(home) &&
+    /applyResetCardUi/.test(home) &&
+    /useBtn\.disabled = !available/.test(home) &&
     /\/api\/claude\/reset-browser\/stop/.test(home) &&
     /\/api\/claude\/reset-browser\/status/.test(home)
 );
@@ -969,12 +1024,26 @@ check(
   'widgetResetCardUi',
   /id="btnWidgetCopyReset"/.test(taktCloudcliQuota) &&
     /id="btnWidgetOpenReset"/.test(taktCloudcliQuota) &&
+    /id="btnWidgetCheckReset"/.test(taktCloudcliQuota) &&
+    /id="widgetResetBadge"/.test(taktCloudcliQuota) &&
     /id="remoteResetGuide"/.test(taktCloudcliQuota) &&
     /id="resetCardBox"/.test(taktCloudcliQuota) &&
     /\/__takt\/open-reset-browser/.test(taktCloudcliQuota) &&
+    /\/__takt\/reset-cards/.test(taktCloudcliQuota) &&
+    /action:\s*'use_card'/.test(taktCloudcliQuota) &&
+    /applyResetCardUi/.test(taktCloudcliQuota) &&
+    /btnWidgetOpenReset\.disabled = !available/.test(taktCloudcliQuota) &&
     /btnWidgetOpenReset\.hidden = remote/.test(taktCloudcliQuota) &&
     /attachShadow/.test(taktCloudcliQuota) &&
     /@media \(max-width: 640px\)/.test(taktCloudcliQuota)
+);
+check(
+  'i18nResetCardStrings',
+  /'查询重置卡'/.test(i18nJs) &&
+    /'使用重置卡'/.test(i18nJs) &&
+    /'无可用重置卡（0 张）'/.test(i18nJs) &&
+    /'未查到重置卡数量，请先点击查询'/.test(i18nJs) &&
+    /'安全浏览器只读核验'/.test(i18nJs)
 );
 
 
@@ -1306,6 +1375,7 @@ async function doneBoot() {
     await p0SecurityChecks;
     await localJobChecks;
     await localMediaHttpChecks;
+    await useCardGateChecks;
     const base = `http://127.0.0.1:${port}`;
     const plat = await (await fetch(`${base}/api/platform`)).json();
     check('platformOk', !!plat.ok, plat.uiAssetsVersion);

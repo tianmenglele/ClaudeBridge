@@ -563,6 +563,46 @@ check(
     /runRgSearch/.test(privacyShield)
 );
 check(
+  'mcpSearchRegexSoftFail',
+  /function normalizeSearchRegexQuery/.test(privacyShield) &&
+    /fallback: auto-escaped invalid regex/.test(privacyShield) &&
+    /normalizeSearchRegexQuery/.test(mcpSrv) &&
+    !/throw new Error\(`正则表达式无效/.test(mcpSrv)
+);
+(function checkSearchRegexSoftFailRuntime() {
+  const privacy = require(path.join(root, 'mcp-server/privacy-shield'));
+  const badOr = 'generation_runtime.gd).new|GenerationRuntime.new|var gen';
+  const n = privacy.normalizeSearchRegexQuery(badOr, { caseSensitive: false });
+  let compiledOk = false;
+  try {
+    compiledOk = !!(n.isRegex && n.regex && n.regex.test('GenerationRuntime.new'));
+  } catch {
+    compiledOk = false;
+  }
+  const branchEscaped = n.isRegex && String(n.query).includes('generation_runtime\\.gd\\)\\.new');
+  const noteOk = n.note === 'fallback: auto-escaped invalid regex';
+  const unmatchedParen = privacy.normalizeSearchRegexQuery('foo(bar', { caseSensitive: true });
+  const literalOk = unmatchedParen.literalFallback === true
+    && unmatchedParen.isRegex === false
+    && unmatchedParen.note === 'fallback: auto-escaped invalid regex'
+    && unmatchedParen.regex
+    && unmatchedParen.regex.test('xx foo(bar yy');
+  check(
+    'mcpSearchRegexSoftFailRuntime',
+    n.repaired === true && noteOk && compiledOk && branchEscaped && literalOk,
+    JSON.stringify({
+      repaired: n.repaired,
+      isRegex: n.isRegex,
+      query: n.query,
+      note: n.note,
+      literal: {
+        literalFallback: unmatchedParen.literalFallback,
+        isRegex: unmatchedParen.isRegex,
+      },
+    })
+  );
+})();
+check(
   'mcpPrivacyVisualDevTools',
   /stripImageMetadata/.test(privacyShield) &&
     /mapVirtualArgs/.test(privacyShield) &&

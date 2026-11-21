@@ -276,6 +276,89 @@ function escapeRegExp(s) {
   return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
+function tryCompileRegExp(pattern, flags) {
+  try {
+    return new RegExp(String(pattern), flags || '');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Soften model-supplied regex that fails to compile (unescaped ) ] etc).
+ * 1) If pattern has `|`, compile each branch; escape only invalid branches; rejoin.
+ * 2) If still invalid / no `|`, fall back to literal (-F / escapeRegExp).
+ *
+ * @param {string} query
+ * @param {{ caseSensitive?: boolean }} [opts]
+ * @returns {{
+ *   query: string,
+ *   isRegex: boolean,
+ *   note: string|null,
+ *   regex: RegExp|null,
+ *   repaired: boolean,
+ *   literalFallback: boolean,
+ * }}
+ */
+function normalizeSearchRegexQuery(query, opts = {}) {
+  const flags = opts && opts.caseSensitive === true ? '' : 'i';
+  const raw = String(query == null ? '' : query);
+  if (!raw) {
+    return {
+      query: '',
+      isRegex: false,
+      note: null,
+      regex: null,
+      repaired: false,
+      literalFallback: false,
+    };
+  }
+
+  let re = tryCompileRegExp(raw, flags);
+  if (re) {
+    return {
+      query: raw,
+      isRegex: true,
+      note: null,
+      regex: re,
+      repaired: false,
+      literalFallback: false,
+    };
+  }
+
+  const note = 'fallback: auto-escaped invalid regex';
+
+  if (raw.includes('|')) {
+    const parts = raw.split('|');
+    const fixed = parts.map((part) => (
+      tryCompileRegExp(part, flags) ? part : escapeRegExp(part)
+    ));
+    const repaired = fixed.join('|');
+    re = tryCompileRegExp(repaired, flags);
+    if (re) {
+      return {
+        query: repaired,
+        isRegex: true,
+        note,
+        regex: re,
+        repaired: true,
+        literalFallback: false,
+      };
+    }
+  }
+
+  // Full literal fallback: caller should pass -F with original text for rg;
+  // regex field is escapeRegExp for JS line matching.
+  return {
+    query: raw,
+    isRegex: false,
+    note,
+    regex: tryCompileRegExp(escapeRegExp(raw), flags),
+    repaired: false,
+    literalFallback: true,
+  };
+}
+
 /**
  * @param {string} text
  * @param {Array} roots
@@ -541,10 +624,26 @@ function resolveRgBin() {
 
 function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxResults, namePattern }) {
   return new Promise((resolve) => {
+    let effectiveIsRegex = isRegex === true;
+    let effectiveQuery = String(query || '');
+    let regexNote = null;
+    if (effectiveIsRegex && effectiveQuery) {
+      const norm = normalizeSearchRegexQuery(effectiveQuery, { caseSensitive: caseSensitive === true });
+      regexNote = norm.note;
+      if (norm.isRegex) {
+        effectiveQuery = norm.query;
+        effectiveIsRegex = true;
+      } else {
+        // Literal fallback: -F with original text (keeps | ) as plain chars).
+        effectiveQuery = String(query || '');
+        effectiveIsRegex = false;
+      }
+    }
+
     const rg = resolveRgBin();
     const args = ['--json', '--heading', '--line-number', '--max-count', '3', '--max-filesize', '2M'];
     if (!caseSensitive) args.push('-i');
-    if (!isRegex) args.push('-F');
+    if (!effectiveIsRegex) args.push('-F');
     if (Array.isArray(includeExts) && includeExts.length) {
       for (const e of includeExts) {
         const ext = String(e || '').replace(/^\./, '');
@@ -556,7 +655,7 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
       const g = namePattern.includes('*') ? namePattern : `*${namePattern}*`;
       args.push('--glob', g);
     }
-    args.push('--', String(query || ''), String(rootDir));
+    args.push('--', effectiveQuery, String(rootDir));
     let stdout = '';
     let stderr = '';
     let child;
@@ -568,7 +667,7 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (e) {
-      resolve({ ok: false, error: e.message, hits: [] });
+      resolve({ ok: false, error: e.message, hits: [], note: regexNote });
       return;
     }
     const timer = setTimeout(() => {
@@ -578,12 +677,20 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
     child.stderr.on('data', (d) => { stderr += d.toString(); });
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ ok: false, error: err.message, hits: [] });
+      resolve({ ok: false, error: err.message, hits: [], note: regexNote });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      if (code !== 0 && code !== 1 && !stdout) {
-        resolve({ ok: false, error: stderr.slice(0, 200) || `rg exit ${code}`, hits: [] });
+      // ripgrep may still reject repaired patterns in edge cases — treat as soft miss for JS fallback.
+      const regexHardFail = /regex parse error|invalid regex|error parsing/i.test(stderr || '');
+      if ((code !== 0 && code !== 1 && !stdout) || regexHardFail) {
+        resolve({
+          ok: false,
+          error: stderr.slice(0, 200) || `rg exit ${code}`,
+          hits: [],
+          note: regexNote,
+          regexHardFail,
+        });
         return;
       }
       const hits = [];
@@ -599,7 +706,13 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
           hits.push(`${rel}:${ln}: ${text}`);
         } catch { /* skip */ }
       }
-      resolve({ ok: true, hits, truncated: hits.length >= maxResults });
+      resolve({
+        ok: true,
+        hits,
+        truncated: hits.length >= maxResults,
+        note: regexNote,
+        usedRegex: effectiveIsRegex,
+      });
     });
   });
 }
@@ -857,6 +970,8 @@ module.exports = {
   privacyHealthPayload,
   privacyStatusSummary,
   runRgSearch,
+  escapeRegExp,
+  normalizeSearchRegexQuery,
   executeLocalChatsTool,
   getChatsRoot,
   aliasFromPath,

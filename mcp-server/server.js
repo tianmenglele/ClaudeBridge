@@ -1598,11 +1598,32 @@ async function executeTool(name, args = {}) {
           }).filter(Boolean))
         : null;
 
+      let regexNote = null;
+      let contentRegex = null;
+      let useRegex = isRegex === true;
+      let queryNeedle = '';
+
+      if (query && useRegex) {
+        const norm = privacy.normalizeSearchRegexQuery(query, { caseSensitive });
+        regexNote = norm.note;
+        if (norm.isRegex && norm.regex) {
+          contentRegex = norm.regex;
+          useRegex = true;
+        } else {
+          // Literal fallback — never throw「正则表达式无效」red-box for model typos.
+          useRegex = false;
+          contentRegex = null;
+          queryNeedle = caseSensitive ? String(query) : String(query).toLowerCase();
+        }
+      } else if (query) {
+        queryNeedle = caseSensitive ? String(query) : String(query).toLowerCase();
+      }
+
       if (query) {
         const rg = await privacy.runRgSearch({
           rootDir: rootTarget,
           query,
-          isRegex,
+          isRegex: useRegex,
           caseSensitive,
           includeExts: includeExtsArr,
           maxResults,
@@ -1610,25 +1631,17 @@ async function executeTool(name, args = {}) {
         });
         if (rg.ok) {
           const virtRoot = privacy.toVirtualPath(rootTarget, getAuthorizedLocalRoots());
-          return [
+          const note = regexNote || rg.note || null;
+          const head = [
             `Search root: ${virtRoot}`,
             'engine: ripgrep',
             `hits: ${rg.hits.length}${rg.truncated ? ' (truncated)' : ''}`,
-            '',
-            ...rg.hits,
-          ].join('\n');
+          ];
+          if (note) head.push(note);
+          return [...head, '', ...rg.hits].join('\n');
         }
       }
 
-      let contentRegex = null;
-      if (query && isRegex) {
-        try {
-          contentRegex = new RegExp(query, caseSensitive ? '' : 'i');
-        } catch (err) {
-          throw new Error(`正则表达式无效：${err.message}`);
-        }
-      }
-      const queryNeedle = (query && !isRegex) ? (caseSensitive ? query : query.toLowerCase()) : '';
       const matchName = buildNameMatcher(namePattern, caseSensitive);
 
       const started = Date.now();
@@ -1719,7 +1732,10 @@ async function executeTool(name, args = {}) {
       }
       const elapsed = Date.now() - started;
       const virtRootFb = privacy.toVirtualPath(rootTarget, getAuthorizedLocalRoots());
-      const header = `Searched ${virtRootFb} in ${elapsed}ms (engine: node-fallback, scanned ${scannedFiles} files, hits=${hits.length}, truncated=${truncated})`;
+      const header = [
+        `Searched ${virtRootFb} in ${elapsed}ms (engine: node-fallback, scanned ${scannedFiles} files, hits=${hits.length}, truncated=${truncated})`,
+        regexNote || null,
+      ].filter(Boolean).join('\n');
       return hits.length ? `${header}\n${hits.join('\n')}` : `${header}\n(无匹配结果)`;
     }
 

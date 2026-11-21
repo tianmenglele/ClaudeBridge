@@ -40,18 +40,25 @@
     return true;
   }
 
-  function levelClass(pct) {
-    var n = Number(pct);
+  /** Color by remaining %: >=30 ok, 15–29 warn, <15 bad. */
+  function levelClassFromRemain(remainPct) {
+    var n = Number(remainPct);
     if (!isFinite(n)) return '';
-    if (n >= 90) return 'bad';
-    if (n >= 70) return 'warn';
-    return 'ok';
+    if (n >= 30) return 'ok';
+    if (n >= 15) return 'warn';
+    return 'bad';
   }
 
   function fmtPct(pct) {
     var n = Number(pct);
     if (!isFinite(n)) return '—';
     return (Math.round(n * 10) / 10) + '%';
+  }
+
+  function remainFromUsed(usedPct) {
+    var n = Number(usedPct);
+    if (!isFinite(n)) return NaN;
+    return Math.max(0, Math.min(100, 100 - n));
   }
 
   function loadPos() {
@@ -77,14 +84,14 @@
   var host = document.createElement('div');
   host.id = 'takt-cloudcli-quota-host';
   host.setAttribute('data-takt', 'quota');
-  host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;top:8px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:calc(100vw - 16px);';
+  host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;top:8px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:none;touch-action:none;user-select:none;-webkit-user-select:none;';
   document.documentElement.appendChild(host);
   var root = host.attachShadow({ mode: 'open' });
 
   root.innerHTML = [
     '<style>',
     ':host, * { box-sizing: border-box; font-family: "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif; }',
-    '.wrap { pointer-events: auto; color: #e6e2d8; max-width: min(420px, calc(100vw - 16px)); }',
+    '.wrap { pointer-events: auto; color: #e6e2d8; max-width: min(420px, calc(100vw - 16px)); touch-action: none; }',
     '.remote-banner {',
     '  display: none; margin: 0 0 8px; padding: 9px 11px; border-radius: 10px;',
     '  background: linear-gradient(180deg,#2a2418,#1e1e1e); border: 1px solid #5a4a2a;',
@@ -100,10 +107,12 @@
     '.pill {',
     '  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;',
     '  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 999px;',
-    '  box-shadow: 0 6px 22px rgba(0,0,0,.45); cursor: grab; user-select: none;',
+    '  box-shadow: 0 6px 22px rgba(0,0,0,.45); cursor: grab;',
+    '  user-select: none; -webkit-user-select: none; touch-action: none;',
     '  font-size: 12px; line-height: 1.2; white-space: nowrap; max-width: 100%;',
     '}',
     '.pill:active { cursor: grabbing; }',
+    '.pill .pill-seg { font-variant-numeric: tabular-nums; }',
     '.dot { width: 7px; height: 7px; border-radius: 50%; background: #7dcea0; flex: 0 0 auto; }',
     '.dot.warn { background: #e6c07b; } .dot.bad { background: #e06c75; }',
     '.muted { color: #9a958a; }',
@@ -113,8 +122,9 @@
     '  margin-top: 8px; width: min(392px, calc(100vw - 24px)); padding: 10px 13px;',
     '  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 12px;',
     '  box-shadow: 0 14px 40px rgba(0,0,0,.55); display: none; max-height: calc(100vh - 150px); overflow-y: auto;',
-    '  scrollbar-width: thin; scrollbar-color: #4a4a4a transparent;',
+    '  scrollbar-width: thin; scrollbar-color: #4a4a4a transparent; touch-action: pan-y;',
     '}',
+    '.panel.docked { position: fixed; margin-top: 0; z-index: 2147483647; }',
     '.panel::-webkit-scrollbar { width: 5px; }',
     '.panel::-webkit-scrollbar-track { background: transparent; }',
     '.panel::-webkit-scrollbar-thumb { background: #454545; border-radius: 999px; }',
@@ -163,10 +173,9 @@
     '@media (max-width: 640px) {',
     '  .wrap { max-width: min(calc(100vw - 24px), 360px); }',
     '  .pill { gap: 5px; padding: 7px 11px; font-size: 11.5px; flex-wrap: nowrap; white-space: nowrap;',
-    '    max-width: min(calc(100vw - 24px), 360px); overflow: hidden; }',
-    '  .pill .pill-detail { font-variant-numeric: tabular-nums; }',
-    '  .panel {',
-    '    position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px));',
+    '    max-width: min(calc(100vw - 24px), 360px); overflow: hidden; touch-action: none; }',
+    '  .panel, .panel.docked {',
+    '    position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom, 0px)); top: auto;',
     '    transform: translateX(-50%); margin-top: 0; width: min(calc(100vw - 24px), 360px);',
     '    padding: 12px 14px; max-height: min(calc(100dvh - 96px), 72vh);',
     '    overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 16px;',
@@ -190,9 +199,9 @@
     '    <span class="dot" id="dot"></span>',
     '    <span id="pillSub">Claude</span>',
     '    <span class="muted">·</span>',
-    '    <span class="pill-detail">5h <span class="pct" id="p5rem">—</span>/<span class="pct" id="p5">—</span></span>',
+    '    <span class="pill-seg pct" id="pill5">5h —</span>',
     '    <span class="muted">·</span>',
-    '    <span class="pill-detail">7d <span class="pct" id="p7">—</span></span>',
+    '    <span class="pill-seg pct" id="pill7">7d —</span>',
     '    <button type="button" class="toggle" id="btnToggle" aria-label="折叠">▾</button>',
     '  </div>',
     '  <div class="panel" id="panel">',
@@ -259,9 +268,13 @@
     } catch (e2) { return 0; }
   }
   function fmtRemainPct(usedPct) {
-    var n = Number(usedPct);
-    if (!isFinite(n)) return '—';
-    return fmtPct(Math.max(0, Math.min(100, 100 - n)));
+    var rem = remainFromUsed(usedPct);
+    if (!isFinite(rem)) return '—';
+    return fmtPct(rem);
+  }
+  function pillRemainLabel(usedPct) {
+    var rem = fmtRemainPct(usedPct);
+    return locale === 'en' ? rem : ('剩' + rem);
   }
   function fmtClock(isoOrMs) {
     if (isoOrMs == null || isoOrMs === '') return null;
@@ -381,34 +394,69 @@
     });
   }
 
+  function pillSize() {
+    var r = pill.getBoundingClientRect();
+    return {
+      w: Math.max(48, r.width || wrap.getBoundingClientRect().width || 160),
+      h: Math.max(28, r.height || 36),
+    };
+  }
+  function clampPos(left, top) {
+    var sz = pillSize();
+    var vw = window.innerWidth || 360;
+    var vh = window.innerHeight || 640;
+    var minL = 6;
+    var minT = 6;
+    var maxL = Math.max(minL, vw - sz.w - 6);
+    var maxT = Math.max(minT, vh - sz.h - 6);
+    return {
+      left: Math.max(minL, Math.min(maxL, left)),
+      top: Math.max(minT, Math.min(maxT, top)),
+    };
+  }
   function applyPos(pos) {
+    host.style.right = 'auto';
+    host.style.bottom = 'auto';
+    host.style.transform = 'none';
     if (!pos) {
       if (isMobileLayout()) {
-        var mp = defaultMobilePos();
+        var mp = clampPos(defaultMobilePos().left, defaultMobilePos().top);
         host.style.left = mp.left + 'px';
         host.style.top = mp.top + 'px';
-        host.style.right = 'auto';
-        host.style.bottom = 'auto';
-        host.style.transform = 'none';
         return;
       }
       host.style.left = '50%';
       host.style.top = '8px';
-      host.style.right = 'auto';
-      host.style.bottom = 'auto';
       host.style.transform = 'translateX(-50%)';
       return;
     }
-    host.style.left = Math.max(4, pos.left) + 'px';
-    host.style.top = Math.max(4, pos.top) + 'px';
-    host.style.right = 'auto';
-    host.style.bottom = 'auto';
+    var c = clampPos(pos.left, pos.top);
+    host.style.left = c.left + 'px';
+    host.style.top = c.top + 'px';
+  }
+  function clampSavedPosToViewport() {
+    var saved = loadPos();
+    if (!saved) {
+      if (isMobileLayout()) applyPos(null);
+      return;
+    }
+    var c = clampPos(saved.left, saved.top);
     host.style.transform = 'none';
+    host.style.left = c.left + 'px';
+    host.style.top = c.top + 'px';
+    if (c.left !== saved.left || c.top !== saved.top) savePos(c.left, c.top);
   }
   applyPos(loadPos());
   window.addEventListener('resize', function () {
     if (dragging) return;
-    if (!loadPos() && isMobileLayout()) applyPos(null);
+    clampSavedPosToViewport();
+    layoutPanel();
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () {
+      clampSavedPosToViewport();
+      layoutPanel();
+    }, 120);
   });
 
   if (isCollapsed()) {
@@ -417,18 +465,16 @@
   }
 
   function setBar(barEl, fillEl, pctEl, metaEl, win) {
-    var pct = win && win.utilization;
-    var n = Number(pct);
-    var ok = isFinite(n);
-    var lv = ok ? levelClass(n) : '';
+    var used = win && win.utilization;
+    var rem = remainFromUsed(used);
+    var ok = isFinite(rem);
+    var lv = ok ? levelClassFromRemain(rem) : '';
     if (pctEl) {
-      pctEl.textContent = ok
-        ? (tt('已用 ', 'Used ') + fmtPct(n) + ' · ' + tt('还剩 ', 'Left ') + fmtRemainPct(n))
-        : '—';
+      pctEl.textContent = ok ? (tt('剩余 ', 'Left ') + fmtPct(rem)) : '—';
       pctEl.className = 'pct' + (lv ? (' ' + lv) : '');
     }
     if (barEl) barEl.className = 'bar' + (lv ? (' ' + lv) : '');
-    if (fillEl) fillEl.style.width = (ok ? Math.max(0, Math.min(100, n)) : 0) + '%';
+    if (fillEl) fillEl.style.width = (ok ? Math.max(0, Math.min(100, rem)) : 0) + '%';
     if (metaEl) {
       var parts = [];
       var clock = fmtClock(win && (win.resets_at || win.resetsAt));
@@ -436,6 +482,38 @@
       if (win && win.resetInText) parts.push(tt('倒计时 ', 'In ') + win.resetInText);
       metaEl.textContent = parts.join(' · ');
     }
+  }
+
+  function layoutPanel() {
+    if (!panel || !expanded) return;
+    if (isMobileLayout()) {
+      panel.classList.add('docked');
+      panel.style.left = '50%';
+      panel.style.right = 'auto';
+      panel.style.top = 'auto';
+      panel.style.bottom = 'max(12px, env(safe-area-inset-bottom, 0px))';
+      panel.style.transform = 'translateX(-50%)';
+      panel.style.width = 'min(calc(100vw - 24px), 360px)';
+      return;
+    }
+    // Desktop: dock near pill, clamp inside viewport so it is not clipped.
+    panel.classList.add('docked');
+    var hr = host.getBoundingClientRect();
+    var pw = Math.min(392, Math.max(280, (window.innerWidth || 800) - 24));
+    var ph = Math.min(panel.scrollHeight || 320, (window.innerHeight || 800) - 24);
+    var left = hr.left;
+    var top = hr.bottom + 8;
+    if (left + pw > (window.innerWidth || 800) - 6) left = Math.max(6, (window.innerWidth || 800) - pw - 6);
+    if (left < 6) left = 6;
+    if (top + Math.min(ph, 280) > (window.innerHeight || 800) - 6) {
+      top = Math.max(6, hr.top - 8 - Math.min(ph, (window.innerHeight || 800) * 0.7));
+    }
+    panel.style.transform = 'none';
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+    panel.style.bottom = 'auto';
+    panel.style.right = 'auto';
+    panel.style.width = pw + 'px';
   }
 
   function render(u) {
@@ -447,26 +525,30 @@
     $('#pillSub', root).textContent = sub;
     var u5 = w.fiveHour && w.fiveHour.utilization;
     var u7 = w.sevenDay && w.sevenDay.utilization;
-    var p5 = $('#p5', root);
-    var p5rem = $('#p5rem', root);
-    var p7 = $('#p7', root);
-    if (p5rem) {
-      p5rem.textContent = fmtRemainPct(u5);
-      p5rem.className = 'pct ' + levelClass(u5);
+    var r5 = remainFromUsed(u5);
+    var r7 = remainFromUsed(u7);
+    var pill5 = $('#pill5', root);
+    var pill7 = $('#pill7', root);
+    if (pill5) {
+      pill5.textContent = '5h ' + pillRemainLabel(u5);
+      pill5.className = 'pill-seg pct ' + levelClassFromRemain(r5);
     }
-    p5.textContent = fmtPct(u5);
-    p7.textContent = fmtPct(u7);
-    p5.className = 'pct ' + levelClass(u5);
-    p7.className = 'pct ' + levelClass(u7);
+    if (pill7) {
+      pill7.textContent = '7d ' + pillRemainLabel(u7);
+      pill7.className = 'pill-seg pct ' + levelClassFromRemain(r7);
+    }
     if (pill) {
       pill.title = tt(
-        '5h 剩余 ' + fmtRemainPct(u5) + ' / 已用 ' + fmtPct(u5) + ' · 7d 已用 ' + fmtPct(u7) + '（拖拽移动 · 点击展开）',
-        '5h left ' + fmtRemainPct(u5) + ' / used ' + fmtPct(u5) + ' · 7d used ' + fmtPct(u7) + ' (drag · tap to expand)'
+        '5h 剩余 ' + fmtRemainPct(u5) + ' · 7d 剩余 ' + fmtRemainPct(u7) + '（拖拽移动 · 点击展开）',
+        '5h ' + fmtRemainPct(u5) + ' · 7d ' + fmtRemainPct(u7) + ' left (drag · tap to expand)'
       );
     }
-    var worst = Math.max(isFinite(Number(u5)) ? Number(u5) : 0, isFinite(Number(u7)) ? Number(u7) : 0);
+    var worstRemain = Math.min(
+      isFinite(r5) ? r5 : 100,
+      isFinite(r7) ? r7 : 100
+    );
     var dot = $('#dot', root);
-    dot.className = 'dot ' + levelClass(worst);
+    dot.className = 'dot ' + levelClassFromRemain(worstRemain);
 
     var line = [];
     if (sub) line.push(sub);
@@ -491,8 +573,9 @@
     }
     $('#tokBody', root).innerHTML = row(tt('近 5 小时','Last 5h'), t.fiveHour) + row(tt('今日 (UTC)','Today (UTC)'), t.today) + row(tt('近 7 天','Last 7d'), t.sevenDay);
     renderExtra(w.extraUsage);
-    if (resetCardBox) resetCardBox.classList.toggle('warn', worst >= 80);
+    if (resetCardBox) resetCardBox.classList.toggle('warn', worstRemain < 20);
     updateRefreshBtn(lastUsage.cooldownRemainingSec || 0);
+    layoutPanel();
   }
 
   function renderExtra(ex) {
@@ -641,64 +724,71 @@
     }, POLL_MS);
   }
 
-  // Drag
-  var startX = 0, startY = 0, origLeft = 0, origTop = 0;
-  pill.addEventListener('pointerdown', function (ev) {
+  // Full-viewport free drag (Pointer Events). <6px = tap; >=6px = drag.
+  var startX = 0, startY = 0, origLeft = 0, origTop = 0, activePointerId = null;
+  function onPillPointerDown(ev) {
     if (ev.button != null && ev.button !== 0) return;
-    if (ev.target === btnToggle) return;
+    if (ev.target === btnToggle || (btnToggle && btnToggle.contains && btnToggle.contains(ev.target))) return;
     dragging = true;
     dragMoved = false;
-    pill.setPointerCapture(ev.pointerId);
+    activePointerId = ev.pointerId;
+    try { pill.setPointerCapture(ev.pointerId); } catch (e0) { /* ignore */ }
+    try { ev.preventDefault(); } catch (e1) { /* ignore */ }
     var rect = host.getBoundingClientRect();
-    // Switch from centered transform to absolute coords
     host.style.transform = 'none';
     host.style.left = rect.left + 'px';
     host.style.top = rect.top + 'px';
     startX = ev.clientX; startY = ev.clientY;
     origLeft = rect.left; origTop = rect.top;
-  });
-  pill.addEventListener('pointermove', function (ev) {
-    if (!dragging) return;
+  }
+  function onPillPointerMove(ev) {
+    if (!dragging || (activePointerId != null && ev.pointerId !== activePointerId)) return;
+    try { ev.preventDefault(); } catch (e2) { /* ignore */ }
     var dx = ev.clientX - startX;
     var dy = ev.clientY - startY;
-    if (Math.abs(dx) + Math.abs(dy) > 3) dragMoved = true;
-    var left = Math.max(4, Math.min(window.innerWidth - 40, origLeft + dx));
-    var top = Math.max(4, Math.min(window.innerHeight - 24, origTop + dy));
-    host.style.left = left + 'px';
-    host.style.top = top + 'px';
-  });
-  function endDrag(ev) {
-    if (!dragging) return;
+    if (Math.abs(dx) >= 6 || Math.abs(dy) >= 6) dragMoved = true;
+    if (!dragMoved) return;
+    var c = clampPos(origLeft + dx, origTop + dy);
+    host.style.left = c.left + 'px';
+    host.style.top = c.top + 'px';
+    if (expanded) layoutPanel();
+  }
+  function onPillPointerUp(ev) {
+    if (!dragging || (activePointerId != null && ev.pointerId !== activePointerId)) return;
     dragging = false;
-    try { pill.releasePointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
+    activePointerId = null;
+    try { pill.releasePointerCapture(ev.pointerId); } catch (e3) { /* ignore */ }
     var left = parseFloat(host.style.left) || 0;
     var top = parseFloat(host.style.top) || 0;
-    if (isMobileLayout()) {
-      var vw = window.innerWidth || 360;
-      var vh = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 640;
-      var edgePad = 10 + safeInset('right');
-      var hostW = Math.min(host.getBoundingClientRect().width || 200, vw - 20);
-      // Snap horizontally to nearest edge; keep clear of top title and bottom input/IME.
-      if (left + hostW / 2 > vw / 2) left = Math.max(edgePad, vw - hostW - edgePad);
-      else left = Math.max(edgePad, Math.min(left, vw / 2 - hostW));
-      var topMin = 48 + safeInset('top');
-      var topMax = Math.max(topMin, vh - 72 - safeInset('bottom'));
-      top = Math.max(topMin, Math.min(topMax, top));
-      host.style.left = left + 'px';
-      host.style.top = top + 'px';
-    }
-    savePos(left, top);
+    var c = clampPos(left, top);
+    host.style.left = c.left + 'px';
+    host.style.top = c.top + 'px';
+    savePos(c.left, c.top);
+    if (expanded) layoutPanel();
   }
-  pill.addEventListener('pointerup', endDrag);
-  pill.addEventListener('pointercancel', endDrag);
+  pill.addEventListener('pointerdown', onPillPointerDown);
+  pill.addEventListener('pointermove', onPillPointerMove);
+  pill.addEventListener('pointerup', onPillPointerUp);
+  pill.addEventListener('pointercancel', onPillPointerUp);
 
   function setExpanded(on) {
     expanded = !!on;
     panel.classList.toggle('open', expanded);
+    if (!expanded) {
+      panel.classList.remove('docked');
+      panel.style.left = '';
+      panel.style.top = '';
+      panel.style.bottom = '';
+      panel.style.right = '';
+      panel.style.transform = '';
+      panel.style.width = '';
+      return;
+    }
+    layoutPanel();
   }
 
   pill.addEventListener('click', function (ev) {
-    if (ev.target === btnToggle) return;
+    if (ev.target === btnToggle || (btnToggle && btnToggle.contains && btnToggle.contains(ev.target))) return;
     if (dragMoved) return;
     if (wrap.classList.contains('collapsed-only')) return;
     setExpanded(!expanded);

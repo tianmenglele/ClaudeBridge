@@ -120,12 +120,15 @@ check(
   'taktCloudcliQuotaMobileAdapt',
   /max-width:\s*640px/.test(taktCloudcliQuota) &&
     /min\(calc\(100vw\s*-\s*24px\),\s*360px\)/.test(taktCloudcliQuota) &&
-    /还剩|fmtRemainPct|Left /.test(taktCloudcliQuota) &&
+    /还剩|剩余|fmtRemainPct|Left /.test(taktCloudcliQuota) &&
     /刷新时间|Resets at/.test(taktCloudcliQuota) &&
     /倒计时|resetInText/.test(taktCloudcliQuota) &&
     /btnClose|关闭 ×/.test(taktCloudcliQuota) &&
     /立即刷新|Refresh now/.test(taktCloudcliQuota) &&
     /defaultMobilePos|safe-area-inset/.test(taktCloudcliQuota) &&
+    /touch-action:\s*none/.test(taktCloudcliQuota) &&
+    /clampPos|setPointerCapture/.test(taktCloudcliQuota) &&
+    /levelClassFromRemain/.test(taktCloudcliQuota) &&
     /r\.status === 401/.test(taktCloudcliQuota) &&
     /r\.status === 403/.test(taktCloudcliQuota) &&
     /attempt < 1/.test(taktCloudcliQuota) &&

@@ -128,12 +128,41 @@ check(
     /defaultMobilePos|safe-area-inset/.test(taktCloudcliQuota) &&
     /touch-action:\s*none/.test(taktCloudcliQuota) &&
     /clampPos|setPointerCapture/.test(taktCloudcliQuota) &&
-    /levelClassFromRemain/.test(taktCloudcliQuota) &&
+    /levelClassFromRemain|remainingColorTier/.test(taktCloudcliQuota) &&
     /r\.status === 401/.test(taktCloudcliQuota) &&
     /r\.status === 403/.test(taktCloudcliQuota) &&
     /attempt < 1/.test(taktCloudcliQuota) &&
     /\?refresh=1/.test(taktCloudcliQuota)
 );
+(function checkQuotaRemainBatteryVisual() {
+  const homeQuota = fs.readFileSync(path.join(root, 'server/public/home.html'), 'utf8');
+  check(
+    'quotaRemainBatteryVisual',
+    /function remainingColorTier/.test(taktCloudcliQuota) &&
+      /function remPctFromUsed/.test(taktCloudcliQuota) &&
+      /n >= 50/.test(taktCloudcliQuota) &&
+      /n >= 20/.test(taktCloudcliQuota) &&
+      /#34d399/.test(taktCloudcliQuota) &&
+      /#fbbf24/.test(taktCloudcliQuota) &&
+      /#f87171/.test(taktCloudcliQuota) &&
+      /linear-gradient\(90deg,#10b981,#34d399\)/.test(taktCloudcliQuota) &&
+      /linear-gradient\(90deg,#f59e0b,#fbbf24\)/.test(taktCloudcliQuota) &&
+      /linear-gradient\(90deg,#ef4444,#f87171\)/.test(taktCloudcliQuota) &&
+      /pill-batt/.test(taktCloudcliQuota) &&
+      /height:\s*2\.5px/.test(taktCloudcliQuota) &&
+      /id="pillBatt"/.test(taktCloudcliQuota) &&
+      /tier-legend/.test(taktCloudcliQuota) &&
+      /≥50%/.test(taktCloudcliQuota) &&
+      /20–49%/.test(taktCloudcliQuota) &&
+      /<20%|告急/.test(taktCloudcliQuota) &&
+      /rgba\(255,255,255,0\.10\)/.test(taktCloudcliQuota) &&
+      /function remainingColorTier/.test(homeQuota) &&
+      /function remPctFromUsed/.test(homeQuota) &&
+      /quotaTierLegend|tier-legend/.test(homeQuota) &&
+      /data-rem/.test(homeQuota) &&
+      /linear-gradient\(90deg,#10b981,#34d399\)/.test(homeQuota)
+  );
+})();
 
 const openJs = fs.readFileSync(path.join(root, 'server/public/takt-open-workbench.js'), 'utf8');
 check('openUsesEnsure', /\/api\/cloudcli\/ensure/.test(openJs));

@@ -276,9 +276,15 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
   background:rgba(255,255,255,.06);color:var(--hint);border:1px solid var(--line);vertical-align:middle;
 }
 #btnRemoteAccessInfo .ra-badge.on{background:rgba(61,214,140,.14);color:var(--ok);border-color:rgba(61,214,140,.35)}
-.quota-bar{height:5px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;margin:3px 0 0}
-.quota-bar>i{display:block;height:100%;border-radius:999px;background:var(--ok);width:0%;transition:width .25s}
-.quota-bar.warn>i{background:var(--warn)}.quota-bar.bad>i{background:var(--bad)}
+.quota-bar{height:5px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden;margin:3px 0 0}
+.quota-bar>i{display:block;height:100%;border-radius:999px;width:0%;transition:width .25s ease,background .25s ease;background:linear-gradient(90deg,#10b981,#34d399)}
+.quota-bar.ok>i{background:linear-gradient(90deg,#10b981,#34d399)!important}
+.quota-bar.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)!important}
+.quota-bar.bad>i{background:linear-gradient(90deg,#ef4444,#f87171)!important}
+.qm-pct.ok{color:#34d399}.qm-pct.warn{color:#fbbf24}.qm-pct.bad{color:#f87171}
+.tier-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#0d121c;border:1px solid var(--line);font-size:11px;color:var(--muted)}
+.tier-legend .tl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.tier-legend .tl.ok{color:#34d399}.tier-legend .tl.warn{color:#fbbf24}.tier-legend .tl.bad{color:#f87171}
 #cardClaude{max-height:155px;overflow:hidden;gap:4px}
 #cardClaude .stat-head{gap:5px;flex-wrap:nowrap}
 #cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
@@ -721,6 +727,11 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     <button type="button" class="sm" id="btnRefreshClaudeQuota">刷新额度</button>
   </div>
   <div class="quota-grid" id="quotaWindowsGrid"></div>
+  <div class="tier-legend" id="quotaTierLegend" role="note">
+    <span class="tl ok">● ≥50% 充足</span>
+    <span class="tl warn">● 20–49% 注意</span>
+    <span class="tl bad">● &lt;20% 告急</span>
+  </div>
   <p class="quota-extra-line" id="quotaExtraLine">按量后备额度（Extra Usage）：读取中…</p>
   <div id="quotaResetCardBox">
     <b class="rc-title">🎟 使用 Claude 重置卡（Limit Resets）</b>
@@ -1051,27 +1062,62 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     setText('lastSyncClock', '已同步 ' + [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2,'0'); }).join(':'));
   }
 
-  function quotaLevel(pct){
-    var n = Number(pct);
+  function remPctFromUsed(usedPct){
+    var n = Number(usedPct);
+    if (!isFinite(n)) return NaN;
+    return Math.max(0, Math.min(100, Math.round(100 - n)));
+  }
+  /** Green / amber / red by remaining %. */
+  function remainingColorTier(remPct){
+    var n = Number(remPct);
     if (!isFinite(n)) return '';
-    if (n >= 90) return 'bad';
-    if (n >= 70) return 'warn';
-    return '';
+    if (n >= 50) return 'ok';
+    if (n >= 20) return 'warn';
+    return 'bad';
+  }
+  function quotaLevel(usedOrRemPct){
+    // Legacy name: treat as remaining when already rem; callers now pass remPct.
+    return remainingColorTier(usedOrRemPct);
   }
   function fmtPct(pct){
     var n = Number(pct);
     if (!isFinite(n)) return '—';
-    return (Math.round(n * 10) / 10) + '%';
+    return Math.round(n) + '%';
   }
-  function setQuotaBar(barId, fillId, pctId, pct){
+  function applyRemainQuotaBar(bar, fill, remPct){
+    var rem = Number(remPct);
+    var ok = isFinite(rem);
+    var tier = ok ? remainingColorTier(rem) : '';
+    var width = ok ? Math.max(0, Math.min(100, rem)) : 0;
+    if (bar) {
+      bar.className = 'quota-bar' + (tier ? (' ' + tier) : '');
+      bar.setAttribute('data-tier', tier || 'none');
+      bar.setAttribute('data-rem', ok ? String(width) : '');
+    }
+    if (fill) {
+      fill.style.width = width + '%';
+      if (!ok || width <= 0) fill.style.background = 'transparent';
+      else if (tier === 'bad') fill.style.background = 'linear-gradient(90deg,#ef4444,#f87171)';
+      else if (tier === 'warn') fill.style.background = 'linear-gradient(90deg,#f59e0b,#fbbf24)';
+      else fill.style.background = 'linear-gradient(90deg,#10b981,#34d399)';
+    }
+    return tier;
+  }
+  function setQuotaBar(barId, fillId, pctId, usedPct){
     var bar = document.getElementById(barId);
     var fill = document.getElementById(fillId);
     var pctEl = document.getElementById(pctId);
-    var n = Number(pct);
-    var ok = isFinite(n);
-    if (pctEl) pctEl.textContent = ok ? fmtPct(n) : '—';
-    if (fill) fill.style.width = ok ? (Math.max(0, Math.min(100, n)) + '%') : '0%';
-    if (bar) bar.className = 'quota-bar' + (ok && quotaLevel(n) ? (' ' + quotaLevel(n)) : '');
+    var usedN = Number(usedPct);
+    var rem = remPctFromUsed(usedPct);
+    var ok = isFinite(rem);
+    var usedRounded = ok && isFinite(usedN) ? Math.max(0, Math.min(100, Math.round(usedN))) : NaN;
+    var tier = applyRemainQuotaBar(bar, fill, rem);
+    if (pctEl) {
+      pctEl.textContent = ok
+        ? (tt('剩','Left ') + fmtPct(rem) + (isFinite(usedRounded) ? ('/' + fmtPct(usedRounded)) : ''))
+        : '—';
+      pctEl.className = 'qm-pct' + (tier ? (' ' + tier) : '');
+    }
   }
   function applyClaudeUsageMini(u){
     if (!u) return;
@@ -1104,16 +1150,33 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     var grid = document.getElementById('quotaWindowsGrid');
     if (grid) {
       function winItem(title, w, always){
-        var pct = w && w.utilization;
-        var ok = isFinite(Number(pct));
+        var used = w && w.utilization;
+        var usedN = Number(used);
+        var rem = remPctFromUsed(used);
+        var ok = isFinite(rem);
         if (!always && !ok) return '';
-        var lv = ok ? quotaLevel(pct) : '';
-        var width = ok ? Math.max(0, Math.min(100, Number(pct))) : 0;
-        var reset = (w && w.resetInText) ? (tt('重置：','Resets in: ') + w.resetInText) : '';
+        var lv = ok ? remainingColorTier(rem) : '';
+        var width = ok ? Math.max(0, Math.min(100, rem)) : 0;
+        var usedRounded = ok && isFinite(usedN) ? Math.max(0, Math.min(100, Math.round(usedN))) : NaN;
+        var fillBg = !ok || width <= 0 ? 'transparent'
+          : (lv === 'bad' ? 'linear-gradient(90deg,#ef4444,#f87171)'
+            : (lv === 'warn' ? 'linear-gradient(90deg,#f59e0b,#fbbf24)' : 'linear-gradient(90deg,#10b981,#34d399)'));
+        var label = ok
+          ? (tt('剩余 ','Left ') + fmtPct(rem) + tt('（已用 ',' (used ') + fmtPct(usedRounded) + ')')
+          : tt('暂无数据','No data');
+        var parts = [];
+        if (w && w.resets_at) {
+          try {
+            var clock = new Date(w.resets_at).toLocaleString(undefined, { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false });
+            parts.push(tt('刷新时间 ','Resets at ') + clock);
+          } catch (_e) { /* ignore */ }
+        }
+        if (w && w.resetInText) parts.push(tt('倒计时 ','In ') + w.resetInText);
+        if (ok && rem <= 0) parts.unshift(tt('剩余 0% · 告急','0% left · critical'));
         return '<div class="quota-item"><b>'+title+'</b>'
-          + '<div class="qm-row"><span class="qm-pct">'+(ok?fmtPct(pct):tt('暂无数据','No data'))+'</span></div>'
-          + '<div class="quota-bar '+(lv||'')+'"><i style="width:'+width+'%"></i></div>'
-          + '<div class="q-meta">'+reset+'</div></div>';
+          + '<div class="qm-row"><span class="qm-pct '+(lv||'')+'">'+label+'</span></div>'
+          + '<div class="quota-bar '+(lv||'')+'" data-tier="'+(lv||'none')+'" data-rem="'+(ok?width:'')+'"><i style="width:'+width+'%;background:'+fillBg+'"></i></div>'
+          + '<div class="q-meta">'+parts.join(' · ')+'</div></div>';
       }
       var ww = u.windows || {};
       grid.innerHTML = [
@@ -1127,8 +1190,16 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (u.resetCard) applyResetCardUi(u.resetCard);
     var w5 = Number(((u.windows || {}).fiveHour || {}).utilization);
     var w7 = Number(((u.windows || {}).sevenDay || {}).utilization);
+    var r5 = remPctFromUsed(w5);
+    var r7 = remPctFromUsed(w7);
     var card = document.getElementById('quotaResetCardBox');
-    if (card) card.classList.toggle('warn', (isFinite(w5) && w5 >= 80) || (isFinite(w7) && w7 >= 80));
+    if (card) card.classList.toggle('warn', (isFinite(r5) && r5 < 20) || (isFinite(r7) && r7 < 20));
+    var legend = document.getElementById('quotaTierLegend');
+    if (legend) {
+      legend.innerHTML = '<span class="tl ok">'+tt('● ≥50% 充足','● ≥50% OK')+'</span>'
+        + '<span class="tl warn">'+tt('● 20–49% 注意','● 20–49% Watch')+'</span>'
+        + '<span class="tl bad">'+tt('● <20% 告急','● <20% Critical')+'</span>';
+    }
     var body = document.getElementById('quotaTokenBody');
     if (body) {
       var t = u.tokens || {};

@@ -40,25 +40,58 @@
     return true;
   }
 
-  /** Color by remaining %: >=30 ok, 15–29 warn, <15 bad. */
-  function levelClassFromRemain(remainPct) {
-    var n = Number(remainPct);
+  /** remPct from used%: clamp + round. */
+  function remPctFromUsed(usedPct) {
+    var n = Number(usedPct);
+    if (!isFinite(n)) return NaN;
+    return Math.max(0, Math.min(100, Math.round(100 - n)));
+  }
+  /** Green / amber / red tiers by remaining %. */
+  function remainingColorTier(remPct) {
+    var n = Number(remPct);
     if (!isFinite(n)) return '';
-    if (n >= 30) return 'ok';
-    if (n >= 15) return 'warn';
+    if (n >= 50) return 'ok';
+    if (n >= 20) return 'warn';
     return 'bad';
   }
+  // Back-compat alias used by older call sites / selfcheck greps.
+  function levelClassFromRemain(remainPct) { return remainingColorTier(remainPct); }
 
   function fmtPct(pct) {
     var n = Number(pct);
     if (!isFinite(n)) return '—';
-    return (Math.round(n * 10) / 10) + '%';
+    return Math.round(n) + '%';
   }
 
   function remainFromUsed(usedPct) {
-    var n = Number(usedPct);
-    if (!isFinite(n)) return NaN;
-    return Math.max(0, Math.min(100, 100 - n));
+    return remPctFromUsed(usedPct);
+  }
+
+  function applyRemainBar(barEl, fillEl, remPct) {
+    var rem = Number(remPct);
+    var ok = isFinite(rem);
+    var tier = ok ? remainingColorTier(rem) : '';
+    var width = ok ? Math.max(0, Math.min(100, rem)) : 0;
+    if (barEl) {
+      barEl.className = (barEl.getAttribute('data-bar') === 'pill' ? 'pill-batt' : 'bar')
+        + (tier ? (' ' + tier) : '');
+      barEl.setAttribute('data-tier', tier || 'none');
+      barEl.setAttribute('data-rem', ok ? String(width) : '');
+    }
+    if (fillEl) {
+      fillEl.style.width = width + '%';
+      // Inline gradient so host/page CSS cannot override Shadow DOM fill color.
+      if (!ok || width <= 0) {
+        fillEl.style.background = 'transparent';
+      } else if (tier === 'bad') {
+        fillEl.style.background = 'linear-gradient(90deg,#ef4444,#f87171)';
+      } else if (tier === 'warn') {
+        fillEl.style.background = 'linear-gradient(90deg,#f59e0b,#fbbf24)';
+      } else {
+        fillEl.style.background = 'linear-gradient(90deg,#10b981,#34d399)';
+      }
+    }
+    return tier;
   }
 
   function loadPos() {
@@ -105,18 +138,24 @@
     '  border-radius: 7px; padding: 4px 10px; font-size: 11.5px; cursor: pointer;',
     '}',
     '.pill {',
-    '  display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px;',
-    '  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 999px;',
+    '  display: inline-flex; flex-direction: column; align-items: stretch; gap: 0; padding: 5px 12px 4px;',
+    '  background: #1e1e1e; border: 1px solid #3a3a3a; border-radius: 14px;',
     '  box-shadow: 0 6px 22px rgba(0,0,0,.45); cursor: grab;',
     '  user-select: none; -webkit-user-select: none; touch-action: none;',
     '  font-size: 12px; line-height: 1.2; white-space: nowrap; max-width: 100%;',
     '}',
     '.pill:active { cursor: grabbing; }',
+    '.pill-row { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }',
     '.pill .pill-seg { font-variant-numeric: tabular-nums; }',
-    '.dot { width: 7px; height: 7px; border-radius: 50%; background: #7dcea0; flex: 0 0 auto; }',
-    '.dot.warn { background: #e6c07b; } .dot.bad { background: #e06c75; }',
+    '.dot { width: 7px; height: 7px; border-radius: 50%; background: #34d399; flex: 0 0 auto; box-shadow: 0 0 0 1px rgba(52,211,153,.25); }',
+    '.dot.ok { background: #34d399; } .dot.warn { background: #fbbf24; } .dot.bad { background: #f87171; }',
     '.muted { color: #9a958a; }',
-    '.pct.ok { color: #7dcea0; } .pct.warn { color: #e6c07b; } .pct.bad { color: #e06c75; }',
+    '.pct.ok { color: #34d399; } .pct.warn { color: #fbbf24; } .pct.bad { color: #f87171; }',
+    '.pill-batt { height: 2.5px; border-radius: 999px; background: rgba(255,255,255,0.10); overflow: hidden; margin-top: 4px; width: 100%; }',
+    '.pill-batt > i { display: block; height: 100%; width: 0%; border-radius: 999px; transition: width .25s ease, background .25s ease; background: linear-gradient(90deg,#10b981,#34d399); }',
+    '.pill-batt.ok > i { background: linear-gradient(90deg,#10b981,#34d399) !important; }',
+    '.pill-batt.warn > i { background: linear-gradient(90deg,#f59e0b,#fbbf24) !important; }',
+    '.pill-batt.bad > i { background: linear-gradient(90deg,#ef4444,#f87171) !important; }',
     '.toggle { appearance: none; border: 0; background: transparent; color: #9a958a; cursor: pointer; padding: 0 2px; font-size: 11px; }',
     '.panel {',
     '  margin-top: 8px; width: min(392px, calc(100vw - 24px)); padding: 10px 13px;',
@@ -133,10 +172,15 @@
     '.line { font-size: 11.5px; color: #9a958a; margin: 0 0 4px; word-break: break-all; }',
     '.shield { color: #7dcea0; font-size: 11px; margin: 4px 0 8px; }',
     '.row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 2px; font-size: 12px; }',
-    '.bar { height: 5px; border-radius: 999px; background: #2a2a2a; overflow: hidden; margin: 2px 0 4px; }',
-    '.bar > i { display: block; height: 100%; width: 0%; border-radius: 999px; background: #7dcea0; transition: width .25s; }',
-    '.bar.warn > i { background: #e6c07b; } .bar.bad > i { background: #e06c75; }',
+    '.bar { height: 6px; border-radius: 999px; background: rgba(255,255,255,0.10); overflow: hidden; margin: 2px 0 4px; }',
+    '.bar > i { display: block; height: 100%; width: 0%; border-radius: 999px; transition: width .25s ease, background .25s ease; background: linear-gradient(90deg,#10b981,#34d399); }',
+    '.bar.ok > i { background: linear-gradient(90deg,#10b981,#34d399) !important; }',
+    '.bar.warn > i { background: linear-gradient(90deg,#f59e0b,#fbbf24) !important; }',
+    '.bar.bad > i { background: linear-gradient(90deg,#ef4444,#f87171) !important; }',
     '.meta { font-size: 11px; color: #7a756c; margin-bottom: 4px; line-height: 1.45; }',
+    '.tier-legend { display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin: 8px 0 2px; padding: 6px 8px; border-radius: 8px; background: #1a1a1a; border: 1px solid #2e2e2e; font-size: 11px; color: #9a958a; }',
+    '.tier-legend .tl { display:inline-flex; align-items:center; gap:4px; white-space:nowrap; }',
+    '.tier-legend .tl.ok { color: #34d399; } .tier-legend .tl.warn { color: #fbbf24; } .tier-legend .tl.bad { color: #f87171; }',
     'table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }',
     'th, td { padding: 3px; border-bottom: 1px solid #2e2e2e; text-align: right; color: #d5d0c4; }',
     'th:first-child, td:first-child { text-align: left; color: #9a958a; }',
@@ -190,7 +234,8 @@
     '  .reset-card .rc-actions button.btn { flex: 1 1 auto; min-height: 40px; }',
     '  .remote-banner { font-size: 11px; }',
     '  table { font-size: 10.5px; }',
-    '  .bar { height: 7px; }',
+    '  .bar { height: 8px; }',
+    '  .pill { border-radius: 14px; }',
     '}',
     '</style>',
     '<div class="wrap" id="wrap">',
@@ -200,13 +245,16 @@
     '    <div class="rb-actions"><button type="button" id="btnAckRemote">我知道了</button></div>',
     '  </div>',
     '  <div class="pill" id="pill" title="拖拽移动 · 点击展开">',
-    '    <span class="dot" id="dot"></span>',
-    '    <span id="pillSub">Claude</span>',
-    '    <span class="muted">·</span>',
-    '    <span class="pill-seg pct" id="pill5">5h —</span>',
-    '    <span class="muted">·</span>',
-    '    <span class="pill-seg pct" id="pill7">7d —</span>',
-    '    <button type="button" class="toggle" id="btnToggle" aria-label="折叠">▾</button>',
+    '    <div class="pill-row">',
+    '      <span class="dot" id="dot"></span>',
+    '      <span id="pillSub">Claude</span>',
+    '      <span class="muted">·</span>',
+    '      <span class="pill-seg pct" id="pill5">5h —</span>',
+    '      <span class="muted">·</span>',
+    '      <span class="pill-seg pct" id="pill7">7d —</span>',
+    '      <button type="button" class="toggle" id="btnToggle" aria-label="折叠">▾</button>',
+    '    </div>',
+    '    <div class="pill-batt" id="pillBatt" data-bar="pill"><i id="pillBattFill"></i></div>',
     '  </div>',
     '  <div class="panel" id="panel">',
     '    <div class="panel-head"><h3>Claude 账号额度</h3><button type="button" id="btnWidgetLocale" title="English">EN</button></div>',
@@ -239,6 +287,11 @@
     '        或先把本设备代理切到同一 VPS 出口节点，再打开 claude.ai/settings/usage 点击 Reset for free。完成后点下方「刷新额度」同步。',
     '      </div>',
     '      <p class="rc-msg" id="widgetResetMsg"></p>',
+    '    </div>',
+    '    <div class="tier-legend" id="tierLegend" role="note">',
+    '      <span class="tl ok" id="tlOk">● ≥50% 充足</span>',
+    '      <span class="tl warn" id="tlWarn">● 20–49% 注意</span>',
+    '      <span class="tl bad" id="tlBad">● &lt;20% 告急</span>',
     '    </div>',
     '    <div class="actions">',
     '      <button type="button" class="btn primary" id="btnRefresh">立即刷新</button>',
@@ -371,6 +424,12 @@
     if (rcTitle) rcTitle.textContent = tt('🎟 使用重置卡', '🎟 Limit reset card');
     if (btnWidgetCheckReset) btnWidgetCheckReset.textContent = tt('查询重置卡', 'Check reset cards');
     if (btnWidgetOpenReset) btnWidgetOpenReset.textContent = tt('使用重置卡', 'Use reset card');
+    var tlOk = $('#tlOk', root);
+    var tlWarn = $('#tlWarn', root);
+    var tlBad = $('#tlBad', root);
+    if (tlOk) tlOk.textContent = tt('● ≥50% 充足', '● ≥50% OK');
+    if (tlWarn) tlWarn.textContent = tt('● 20–49% 注意', '● 20–49% Watch');
+    if (tlBad) tlBad.textContent = tt('● <20% 告急', '● <20% Critical');
     applyResetCardUi(lastResetCard);
     if (btnWidgetCopyReset) {
       var copyLabel = tt('复制 /limit-reset', 'Copy /limit-reset');
@@ -505,21 +564,27 @@
   }
 
   function setBar(barEl, fillEl, pctEl, metaEl, win) {
-    var used = win && win.utilization;
-    var rem = remainFromUsed(used);
+    var usedRaw = win && win.utilization;
+    var usedN = Number(usedRaw);
+    var rem = remPctFromUsed(usedRaw);
     var ok = isFinite(rem);
-    var lv = ok ? levelClassFromRemain(rem) : '';
+    var usedRounded = ok && isFinite(usedN) ? Math.max(0, Math.min(100, Math.round(usedN))) : NaN;
+    var lv = applyRemainBar(barEl, fillEl, rem);
     if (pctEl) {
-      pctEl.textContent = ok ? (tt('剩余 ', 'Left ') + fmtPct(rem)) : '—';
+      if (ok) {
+        pctEl.textContent = tt('剩余 ', 'Left ') + fmtPct(rem)
+          + tt('（已用 ', ' (used ') + fmtPct(usedRounded) + ')';
+      } else {
+        pctEl.textContent = '—';
+      }
       pctEl.className = 'pct' + (lv ? (' ' + lv) : '');
     }
-    if (barEl) barEl.className = 'bar' + (lv ? (' ' + lv) : '');
-    if (fillEl) fillEl.style.width = (ok ? Math.max(0, Math.min(100, rem)) : 0) + '%';
     if (metaEl) {
       var parts = [];
       var clock = fmtClock(win && (win.resets_at || win.resetsAt));
       if (clock) parts.push(tt('刷新时间 ', 'Resets at ') + clock);
       if (win && win.resetInText) parts.push(tt('倒计时 ', 'In ') + win.resetInText);
+      if (ok && rem <= 0) parts.unshift(tt('剩余 0% · 告急', '0% left · critical'));
       metaEl.textContent = parts.join(' · ');
     }
   }
@@ -565,17 +630,19 @@
     $('#pillSub', root).textContent = sub;
     var u5 = w.fiveHour && w.fiveHour.utilization;
     var u7 = w.sevenDay && w.sevenDay.utilization;
-    var r5 = remainFromUsed(u5);
-    var r7 = remainFromUsed(u7);
+    var r5 = remPctFromUsed(u5);
+    var r7 = remPctFromUsed(u7);
+    var t5 = remainingColorTier(r5);
+    var t7 = remainingColorTier(r7);
     var pill5 = $('#pill5', root);
     var pill7 = $('#pill7', root);
     if (pill5) {
       pill5.textContent = '5h ' + pillRemainLabel(u5);
-      pill5.className = 'pill-seg pct ' + levelClassFromRemain(r5);
+      pill5.className = 'pill-seg pct' + (t5 ? (' ' + t5) : '');
     }
     if (pill7) {
       pill7.textContent = '7d ' + pillRemainLabel(u7);
-      pill7.className = 'pill-seg pct ' + levelClassFromRemain(r7);
+      pill7.className = 'pill-seg pct' + (t7 ? (' ' + t7) : '');
     }
     if (pill) {
       pill.title = tt(
@@ -587,8 +654,10 @@
       isFinite(r5) ? r5 : 100,
       isFinite(r7) ? r7 : 100
     );
+    var worstTier = remainingColorTier(worstRemain);
     var dot = $('#dot', root);
-    dot.className = 'dot ' + levelClassFromRemain(worstRemain);
+    if (dot) dot.className = 'dot' + (worstTier ? (' ' + worstTier) : '');
+    applyRemainBar($('#pillBatt', root), $('#pillBattFill', root), r5);
 
     var line = [];
     if (sub) line.push(sub);

@@ -58,6 +58,7 @@ sealed partial class MainForm : Form
     Icon? _appIconBig;
     Icon? _appIconSmall;
     Icon? _trayIcon;
+    Bitmap? _brandMarkBmp;
     NotifyIcon? _tray;
     ContextMenuStrip? _trayMenu;
     EventWaitHandle? _wakeEvent;
@@ -304,10 +305,12 @@ sealed partial class MainForm : Form
             try { _appIconSmall?.Dispose(); } catch { }
             try { _appIconBig?.Dispose(); } catch { }
             try { _appIcon?.Dispose(); } catch { }
+            try { _brandMarkBmp?.Dispose(); } catch { }
             _trayIcon = null;
             _appIconSmall = null;
             _appIconBig = null;
             _appIcon = null;
+            _brandMarkBmp = null;
             // If FormClosing was cancelled earlier or stop failed, try once more.
             if (_opts.KeepServicesOnExit || stoppedOnClose) return;
             try { _svc.StopServices(); } catch { }
@@ -754,25 +757,34 @@ sealed partial class MainForm : Form
             Margin = new Padding(0, 4, 8, 4),
             BackColor = UiTheme.Panel
         };
+        _brandMarkBmp ??= AppIcon.LoadCaptionBitmap(64);
         mark.Paint += (_, e) =>
         {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new Rectangle(1, Math.Max(0, (mark.Height - 28) / 2), 28, 28);
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            var side = Math.Max(12, Math.Min(Math.Min(mark.Width - 2, mark.Height - 2), 30));
+            var dx = Math.Max(0, (mark.Width - side) / 2);
+            var dy = Math.Max(0, (mark.Height - side) / 2);
+            var dest = new Rectangle(dx, dy, side, side);
+            if (_brandMarkBmp != null)
+            {
+                g.DrawImage(_brandMarkBmp, dest);
+                return;
+            }
+            // Fallback: minimal rounded placeholder (no text) if embedded icon fails to load.
             using var path = new GraphicsPath();
-            path.AddArc(r.X, r.Y, 10, 10, 180, 90);
-            path.AddArc(r.Right - 10, r.Y, 10, 10, 270, 90);
-            path.AddArc(r.Right - 10, r.Bottom - 10, 10, 10, 0, 90);
-            path.AddArc(r.X, r.Bottom - 10, 10, 10, 90, 90);
+            var rr = 8;
+            path.AddArc(dest.X, dest.Y, rr, rr, 180, 90);
+            path.AddArc(dest.Right - rr, dest.Y, rr, rr, 270, 90);
+            path.AddArc(dest.Right - rr, dest.Bottom - rr, rr, rr, 0, 90);
+            path.AddArc(dest.X, dest.Bottom - rr, rr, rr, 90, 90);
             path.CloseFigure();
-            using var bg = new SolidBrush(Color.FromArgb(40, UiTheme.Acc));
-            e.Graphics.FillPath(bg, path);
-            using var ring = new Pen(Color.FromArgb(120, UiTheme.Acc), 1.15f);
-            e.Graphics.DrawPath(ring, path);
-            TextRenderer.DrawText(
-                e.Graphics, "桥",
-                new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold),
-                r, UiTheme.AccHi,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            using var bg = new SolidBrush(Color.FromArgb(48, UiTheme.Acc));
+            g.FillPath(bg, path);
+            using var ring = new Pen(Color.FromArgb(140, UiTheme.Acc), 1.1f);
+            g.DrawPath(ring, path);
         };
 
         var brandName = new Label

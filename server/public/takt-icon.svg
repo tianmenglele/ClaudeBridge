@@ -1,29 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
   <defs>
-    <linearGradient id="cbBg" x1="13" y1="13" x2="243" y2="243" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#161F31"/>
-      <stop offset="100%" stop-color="#090C13"/>
+    <linearGradient id="cbPlate" x1="28" y1="24" x2="228" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0A101D"/>
+      <stop offset="100%" stop-color="#15223B"/>
     </linearGradient>
-    <radialGradient id="cbGlow" cx="50%" cy="48%" r="42%">
-      <stop offset="0%" stop-color="#5B9DFF" stop-opacity="0.24"/>
-      <stop offset="100%" stop-color="#5B9DFF" stop-opacity="0"/>
+    <linearGradient id="cbRim" x1="24" y1="24" x2="232" y2="232" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7AC0FF" stop-opacity="0.92"/>
+      <stop offset="100%" stop-color="#3A7CC8" stop-opacity="0.55"/>
+    </linearGradient>
+    <radialGradient id="cbGlass" cx="50%" cy="42%" r="48%">
+      <stop offset="0%" stop-color="#9FD0FF" stop-opacity="0.18"/>
+      <stop offset="55%" stop-color="#7AC0FF" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#7AC0FF" stop-opacity="0"/>
     </radialGradient>
-    <linearGradient id="cbRim" x1="13" y1="13" x2="13" y2="243" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#84BCFF" stop-opacity="0.82"/>
-      <stop offset="100%" stop-color="#3476DC" stop-opacity="0.42"/>
+    <linearGradient id="cbBridge" x1="54" y1="120" x2="202" y2="168" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EC8FF"/>
+      <stop offset="100%" stop-color="#4FF0D0"/>
     </linearGradient>
-    <linearGradient id="cbArch" x1="52" y1="76" x2="204" y2="178" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#A2CEFF"/>
-      <stop offset="100%" stop-color="#3A7CE2"/>
-    </linearGradient>
+    <filter id="cbSoftGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="4.5" result="b"/>
+      <feMerge>
+        <feMergeNode in="b"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
-  <rect x="13" y="13" width="230" height="230" rx="52" fill="url(#cbBg)"/>
-  <circle cx="128" cy="124" r="104" fill="url(#cbGlow)"/>
-  <rect x="15" y="15" width="226" height="226" rx="50" stroke="url(#cbRim)" stroke-width="4.5"/>
-  <path d="M52 168 C52 96 204 96 204 168" stroke="url(#cbArch)" stroke-width="28" stroke-linecap="round" fill="none"/>
-  <rect x="56" y="162" width="144" height="18" rx="9" fill="url(#cbArch)"/>
-  <circle cx="58" cy="170" r="18" fill="#8CC4FF"/>
-  <circle cx="198" cy="170" r="18" fill="#8CC4FF"/>
-  <circle cx="186" cy="58" r="26" fill="#0D121D"/>
-  <circle cx="186" cy="58" r="18.5" fill="#6BCF8E"/>
+  <rect x="16" y="16" width="224" height="224" rx="52" fill="url(#cbPlate)"/>
+  <rect x="18.5" y="18.5" width="219" height="219" rx="50" stroke="url(#cbRim)" stroke-width="3.5"/>
+  <circle cx="128" cy="118" r="92" fill="url(#cbGlass)"/>
+  <circle cx="128" cy="118" r="70" fill="none" stroke="#7AC0FF" stroke-opacity="0.10" stroke-width="10"/>
+  <circle cx="128" cy="118" r="52" fill="none" stroke="#7AC0FF" stroke-opacity="0.07" stroke-width="6"/>
+  <g filter="url(#cbSoftGlow)">
+    <path d="M58 168 C58 108 198 108 198 168" stroke="url(#cbBridge)" stroke-width="18" stroke-linecap="round" fill="none"/>
+    <circle cx="58" cy="168" r="15" fill="#7EC8FF"/>
+    <circle cx="58" cy="168" r="7.5" fill="#E8F6FF"/>
+    <circle cx="198" cy="168" r="15" fill="#4FF0D0"/>
+    <circle cx="198" cy="168" r="7.5" fill="#EFFFFA"/>
+  </g>
+  <circle cx="186" cy="62" r="11" fill="#5CE69A"/>
+  <circle cx="186" cy="62" r="4.5" fill="#E8FFF2"/>
 </svg>

@@ -929,6 +929,21 @@ check(
     /ShowInTaskbar\s*=\s*true/.test(mainForm) &&
     /AppIcon\.ApplyToWindow/.test(mainForm)
 );
+const taktIconSvg = fs.readFileSync(path.join(root, 'server/public/takt-icon.svg'), 'utf8');
+check(
+  'shellSidebarGraphicBrandMark',
+  /_brandMarkBmp/.test(mainForm) &&
+    /AppIcon\.LoadCaptionBitmap\s*\(/.test(mainForm) &&
+    !/TextRenderer\.DrawText[\s\S]{0,120}桥/.test(mainForm) &&
+    /viewBox=["']0 0 256 256["']/.test(taktIconSvg) &&
+    /#0A101D/.test(taktIconSvg) &&
+    /#15223B/.test(taktIconSvg) &&
+    /#7AC0FF|#7EC8FF/.test(taktIconSvg) &&
+    /#4FF0D0/.test(taktIconSvg) &&
+    /#5CE69A/.test(taktIconSvg) &&
+    !/>[\s]*桥[\s]*</.test(taktIconSvg) &&
+    !/<text[\s>]/.test(taktIconSvg)
+);
 
 const svc = fs.readFileSync(path.join(root, 'winapp/TaktWindows/ServiceManager.cs'), 'utf8');
 check('shellPrefix1817', /LAYOUT-20261118-/.test(svc));

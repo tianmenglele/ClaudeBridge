@@ -364,6 +364,18 @@ check(
     /\/api\/claude\/usage/.test(home) &&
     /claudeQuotaMini/.test(home)
 );
+check(
+  'homeVpsIpMaskToggle',
+  /btnToggleVpsIp/.test(home) &&
+    /function maskIpHost\s*\(/.test(home) &&
+    /function maskIpInText\s*\(/.test(home) &&
+    /vpsIpVisible/.test(home) &&
+    /function renderVpsIpMasked\s*\(/.test(home) &&
+    /stat-big-row/.test(home) &&
+    /ip-toggle-btn/.test(home) &&
+    /rawVpsEgress/.test(home) &&
+    /rawVpsEndpoint/.test(home)
+);
 check('homeNoUndefinedQuotaCooldown', !/updateRefreshCooldownBtn/.test(home) && /updateRefreshQuotaBtn/.test(home));
 check(
   'homeRemoteAccessDialog',

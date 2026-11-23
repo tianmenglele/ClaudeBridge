@@ -119,6 +119,18 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .stat-title{font-size:12px;font-weight:650;color:var(--muted);margin:0}
 .stat-big{font-size:16px;font-weight:750;color:#f3f6fb;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stat-big-row{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
+.stat-big-row .stat-big{flex:1 1 auto;min-width:0}
+.ip-toggle-btn{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;
+  padding:2px 6px;border-radius:6px;border:1px solid var(--line);
+  background:#0b0f17;color:var(--muted);font-size:10px;line-height:1.1;
+  cursor:pointer;white-space:nowrap;user-select:none;
+}
+.ip-toggle-btn:hover{color:#d5deec;border-color:rgba(255,255,255,.18);background:#121826}
+.ip-toggle-btn[aria-pressed="true"]{color:var(--ok);border-color:rgba(107,207,142,.35);background:rgba(107,207,142,.08)}
+.ip-toggle-btn .ip-eye{display:block;flex:0 0 auto}
+.ip-toggle-btn .ip-toggle-label{font-size:10px;letter-spacing:.2px}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
@@ -430,7 +442,13 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
           <h2 class="stat-title">VPS 节点与出口</h2>
           <span class="pill" id="pillVps">检测中</span>
         </div>
-        <div class="stat-big" id="vpsEgressBig">—</div>
+        <div class="stat-big-row">
+          <div class="stat-big" id="vpsEgressBig">—</div>
+          <button type="button" class="ip-toggle-btn" id="btnToggleVpsIp" aria-pressed="false" title="">
+            <svg class="ip-eye" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 3C4.2 3 1.3 5.2.5 8c.8 2.8 3.7 5 7.5 5s6.7-2.2 7.5-5C14.7 5.2 11.8 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zm0-1.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z"/></svg>
+            <span class="ip-toggle-label"></span>
+          </button>
+        </div>
         <div class="kv">
           <div class="kv-row"><span class="kv-k">SSH 目标</span><span class="kv-v" id="vpsEndpoint">—</span></div>
           <div class="kv-row"><span class="kv-k">主机指纹</span><span class="kv-v" id="vpsFp">SHA256 已核对</span></div>
@@ -789,7 +807,57 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   var lastClaudeUsage = null;
   var quotaRefreshTimer = null;
   var lastHub = null;
+  var rawVpsEgress = '—';
+  var rawVpsEndpoint = '—';
+  var VPS_IP_VIS_KEY = 'claudebridge.home.vpsIpVisible';
+  var vpsIpVisible = false;
+  try { vpsIpVisible = sessionStorage.getItem(VPS_IP_VIS_KEY) === '1'; } catch (_eVis) { vpsIpVisible = false; }
   function tt(zh,en){ try{ if(window.TaktI18n&&typeof TaktI18n.t==='function') return TaktI18n.t(zh,en);}catch(_e){} return zh; }
+  function maskIpHost(raw){
+    var s = String(raw == null ? '' : raw).trim();
+    if (!s) return s;
+    if (s === '—' || s === '–' || s === '-' || s === '未配置' || s === '未连接' || s === '检测中' || s === '读取中…' || s === '读取中') return s;
+    if (/^[\u4e00-\u9fff…·\s]+$/.test(s)) return s;
+    var m4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(s);
+    if (m4) return m4[1] + '.*.*.' + m4[4];
+    if (/^[0-9a-fA-F:]+$/.test(s) && s.indexOf(':') >= 0) {
+      var segs = s.split(':');
+      if (segs.length >= 2) return segs[0] + ':****:' + segs[segs.length - 1];
+    }
+    if (s.length <= 2) return s.charAt(0) + '*';
+    var mid = Math.min(Math.max(s.length - 2, 1), 8);
+    return s.charAt(0) + new Array(mid + 1).join('*') + s.charAt(s.length - 1);
+  }
+  function maskIpInText(text){
+    var s = String(text == null ? '' : text);
+    s = s.replace(/\b(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})\b/g, '$1.*.*.$4');
+    s = s.replace(/(@)([^\s@:/]+)(?::(\d+))?/g, function(_full, at, host, port){
+      if (/^\d{1,3}\.\*\.\*\.\d{1,3}$/.test(host)) return at + host + (port ? (':' + port) : '');
+      return at + maskIpHost(host) + (port ? (':' + port) : '');
+    });
+    return s;
+  }
+  function renderVpsIpMasked(){
+    var show = !!vpsIpVisible;
+    var eg = rawVpsEgress || '—';
+    var ep = rawVpsEndpoint || '—';
+    setText('vpsEgressBig', show ? eg : maskIpHost(eg));
+    setText('vpsEndpoint', show ? ep : maskIpInText(ep));
+    var cmd = currentSshCmd || '';
+    setText('valSshCmd', show ? cmd : (cmd ? maskIpInText(cmd) : cmd));
+    var btn = document.getElementById('btnToggleVpsIp');
+    if (!btn) return;
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.title = show ? tt('隐藏完整 IP', 'Hide full IP') : tt('显示完整 IP', 'Show full IP');
+    var label = btn.querySelector('.ip-toggle-label');
+    if (label) label.textContent = show ? tt('隐藏', 'Hide') : tt('显示', 'Show');
+    var eye = btn.querySelector('.ip-eye');
+    if (eye) {
+      eye.innerHTML = show
+        ? '<path fill="currentColor" d="M2.1 2.1a.75.75 0 0 0-1 1.1l1.7 1.7C1.6 6 1 7 1 8c0 .3.1.8.3 1.3C2.2 12 4.9 14 8 14c1.5 0 2.9-.5 4.1-1.3l1.8 1.8a.75.75 0 1 0 1.1-1L2.1 2.1zM8 12.5c-2.4 0-4.5-1.4-5.4-3.4.3-.7.8-1.4 1.4-1.9l1.5 1.5A3 3 0 0 0 9.8 11l1.2 1.2c-.9.2-1.9.3-3 .3zm2.9-3.3-1.5-1.5a1.5 1.5 0 0 1-1.9-1.9L5.9 4.2C6.5 4.1 7.2 4 8 4c3.1 0 5.8 2 6.7 4.7-.3.8-.9 1.6-1.6 2.2l-2.2-2.2z"/>'
+        : '<path fill="currentColor" d="M8 3C4.2 3 1.3 5.2.5 8c.8 2.8 3.7 5 7.5 5s6.7-2.2 7.5-5C14.7 5.2 11.8 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zm0-1.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z"/>';
+    }
+  }
   function syncLocaleFromHub(hub){
     try{
       if(!hub||!hub.locale||!window.TaktI18n||typeof TaktI18n.setLocale!=='function') return;
@@ -941,8 +1009,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       : '未配置';
 
     setPill(document.getElementById('pillVps'), accessOk ? tt('已连通','Connected') : tt('未就绪','Not ready'), accessOk ? 'ok' : 'warn');
-    setText('vpsEgressBig', vs.egressIp || (targetHost !== '—' ? targetHost : '未连接'));
-    setText('vpsEndpoint', endpoint);
+    rawVpsEgress = vs.egressIp || (targetHost !== '—' ? targetHost : '未连接');
+    rawVpsEndpoint = endpoint;
     var fpOk = wiz.fingerprint && wiz.fingerprint.confirmed;
     setText('vpsFp', fpOk ? 'SHA256 已核验' : (accessOk ? '已信任连接' : '待核验'));
 
@@ -1020,7 +1088,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         chatsBadge.className = 'pill';
       }
     }
-    setText('valSshCmd', currentSshCmd);
+    renderVpsIpMasked();
     var syncedN = Number(vs.syncedProjectsCount) || 0;
     setPill(document.getElementById('badgeRemoteSync'), syncedN > 0 ? '侧栏已注册' : '启动时同步', syncedN > 0 ? 'ok' : 'warn');
 
@@ -1396,6 +1464,16 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       showNote('SSH 命令：' + currentSshCmd, 'info');
     }
   };
+  (function bindVpsIpToggle(){
+    var btn = document.getElementById('btnToggleVpsIp');
+    if (!btn) return;
+    btn.onclick = function(){
+      vpsIpVisible = !vpsIpVisible;
+      try { sessionStorage.setItem(VPS_IP_VIS_KEY, vpsIpVisible ? '1' : '0'); } catch (_e) {}
+      renderVpsIpMasked();
+    };
+    renderVpsIpMasked();
+  })();
 
   function drawRemoteQr(canvas, text){
     if (typeof window.taktDrawQr === 'function') {
@@ -1804,12 +1882,14 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 
   function reRenderLocaleUi(){
     try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
+    try{ renderVpsIpMasked(); }catch(_eVis){}
     var p = loadHub();
     Promise.resolve(p).then(function(){
       if (lastClaudeUsage) {
         applyClaudeUsageMini(lastClaudeUsage);
         renderQuotaDialog(lastClaudeUsage);
       }
+      try{ renderVpsIpMasked(); }catch(_eVis2){}
       try{
         var dlgRemote = document.getElementById('dlgRemoteInfo');
         if (dlgRemote && dlgRemote.open && typeof loadRemoteAccess === 'function') loadRemoteAccess();

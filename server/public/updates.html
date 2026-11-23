@@ -27,6 +27,15 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .page-hd p{margin:0;color:var(--muted);font-size:12px}
 .hd-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 
+.batch-progress{
+  display:none;width:100%;margin-top:10px;padding:8px 10px;border-radius:8px;
+  background:#0d121c;border:1px solid rgba(91,157,255,.28);gap:6px;
+}
+.batch-progress.on{display:grid}
+.batch-progress .bp-label{font-size:12px;color:#a8cbff}
+.batch-progress .bp-bar{height:6px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
+.batch-progress .bp-bar>i{display:block;height:100%;width:0%;border-radius:999px;background:linear-gradient(90deg,#3b82f6,#60a5fa);transition:width .35s ease}
+
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:grid;gap:10px}
 .panel-hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .panel-hd h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff}
@@ -37,20 +46,30 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 
 .tool-card{
   background:#0d111a;border:1px solid var(--line);border-radius:9px;padding:12px 14px;
-  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  display:grid;gap:8px;
 }
+.tool-card .tool-main{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tool-card.has-up{border-color:rgba(240,193,77,.35);background:linear-gradient(180deg,rgba(240,193,77,.06),#0d111a)}
-.tool-info{min-width:0;display:grid;gap:4px}
+.tool-card.is-queued{border-color:rgba(91,157,255,.35)}
+.tool-card.is-running{border-color:rgba(91,157,255,.55);box-shadow:0 0 0 1px rgba(91,157,255,.18) inset}
+.tool-card.is-done{border-color:rgba(107,207,142,.45)}
+.tool-card.is-error{border-color:rgba(255,142,142,.45)}
+.tool-info{min-width:0;display:grid;gap:4px;flex:1}
 .tool-title{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
 .ver-row{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
 .ver-row strong{color:#e6edf7}
 
 .up-list{display:grid;gap:8px}
 .up-row{
-  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  display:grid;gap:8px;
   background:#0d111a;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
 }
+.up-row .up-main{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .up-row.has-up{border-color:rgba(240,193,77,.32)}
+.up-row.is-queued{border-color:rgba(91,157,255,.35)}
+.up-row.is-running{border-color:rgba(91,157,255,.55);box-shadow:0 0 0 1px rgba(91,157,255,.18) inset}
+.up-row.is-done{border-color:rgba(107,207,142,.45)}
+.up-row.is-error{border-color:rgba(255,142,142,.45)}
 .up-body{min-width:0;flex:1;display:grid;gap:3px}
 .up-title{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:13px;font-weight:700}
 .up-title a{color:#8eb6ff;text-decoration:none}
@@ -58,16 +77,46 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .up-desc{margin:0;color:var(--muted);font-size:12px}
 .up-meta{font-size:11px;color:var(--hint);font-family:ui-monospace,Consolas,monospace}
 
+.item-progress{
+  display:none;gap:5px;padding:7px 9px;border-radius:7px;
+  background:#0a0e16;border:1px solid var(--line);
+}
+.item-progress.on{display:grid}
+.item-progress .ip-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;line-height:1.4}
+.item-progress .ip-pct{font-family:ui-monospace,Consolas,monospace;font-weight:700;font-size:11px;color:var(--muted);flex:0 0 auto}
+.item-progress .ip-bar{height:5px;border-radius:999px;background:rgba(255,255,255,.10);overflow:hidden}
+.item-progress .ip-bar>i{
+  display:block;height:100%;width:0%;border-radius:999px;
+  background:linear-gradient(90deg,#3b82f6,#60a5fa);
+  transition:width .45s ease,background .3s ease;
+}
+.item-progress.is-queued .ip-bar>i{background:linear-gradient(90deg,#64748b,#94a3b8)}
+.item-progress.is-running .ip-bar>i{animation:ipPulse 1.6s ease-in-out infinite}
+.item-progress.is-done .ip-bar>i{animation:none;background:linear-gradient(90deg,#10b981,#34d399)}
+.item-progress.is-error .ip-bar>i{animation:none;background:linear-gradient(90deg,#ef4444,#f87171)}
+.item-progress .ip-phase{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item-progress.is-done .ip-phase,.item-progress.is-done .ip-pct{color:var(--ok)}
+.item-progress.is-error .ip-phase,.item-progress.is-error .ip-pct{color:var(--bad)}
+.item-progress.is-running .ip-phase,.item-progress.is-running .ip-pct{color:#a8cbff}
+.item-progress.is-queued .ip-phase,.item-progress.is-queued .ip-pct{color:#9aa8bd}
+@keyframes ipPulse{
+  0%,100%{opacity:.82}
+  50%{opacity:1}
+}
+
 button{
   appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
   border-radius:7px;padding:6px 12px;font:650 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  white-space:nowrap;min-width:7.5em;
 }
 button:hover:not(:disabled){background:#1f2a3e;border-color:rgba(140,190,255,.32)}
 button.primary{background:#254680;border-color:#487ad0;color:#f3f7ff}
 button.primary:hover:not(:disabled){background:#2d5396}
 button.warn-btn{background:#3a2b10;border-color:#9b7320;color:#ffe299}
 button.warn-btn:hover:not(:disabled){background:#4b3714}
-button:disabled{opacity:.48;cursor:not-allowed}
+button.btn-done{background:rgba(16,185,129,.14);border-color:rgba(52,211,153,.45);color:#6ee7b7}
+button.btn-error{background:rgba(239,68,68,.12);border-color:rgba(248,113,113,.45);color:#fca5a5}
+button:disabled{opacity:.55;cursor:not-allowed}
 
 .tag{display:inline-flex;align-items:center;font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);background:rgba(255,255,255,.025)}
 .tag.upd{color:var(--warn);border-color:rgba(240,193,77,.42);background:rgba(240,193,77,.09)}
@@ -101,9 +150,13 @@ button:disabled{opacity:.48;cursor:not-allowed}
 <main>
   <div class="shell">
     <section class="page-hd">
-      <div>
+      <div style="min-width:0;flex:1">
         <h1>组件与规则更新 <span class="tag" id="upSummaryBadge">检测状态加载中…</span></h1>
         <p>对比 VPS 远端工具版本与上游参考仓库更新，发现新版时提示并通过本页一键升级与同步。</p>
+        <div class="batch-progress" id="batchProgress" aria-live="polite">
+          <div class="bp-label" id="batchLabel">准备中…</div>
+          <div class="bp-bar"><i id="batchFill"></i></div>
+        </div>
       </div>
       <div class="hd-actions">
         <button type="button" class="primary" id="btnCheckUpdates">检查更新</button>
@@ -113,7 +166,6 @@ button:disabled{opacity:.48;cursor:not-allowed}
 
     <div class="msg" id="upMsg"></div>
 
-    <!-- 1. VPS 远端核心工具 -->
     <section class="panel" id="toolsPanel">
       <div class="panel-hd">
         <h2>VPS 远端运行组件</h2>
@@ -123,7 +175,6 @@ button:disabled{opacity:.48;cursor:not-allowed}
       <pre class="mono" id="upgradeLog" hidden></pre>
     </section>
 
-    <!-- 2. 上游参考项目与安全实践 -->
     <section class="panel" id="upstreamPanel">
       <div class="panel-hd">
         <h2>上游参考项目</h2>
@@ -136,6 +187,10 @@ button:disabled{opacity:.48;cursor:not-allowed}
 </main>
 <script>
 function $(id){ return document.getElementById(id); }
+function tt(zh, en){
+  try { if (window.TaktI18n && typeof TaktI18n.t === 'function') return TaktI18n.t(zh, en); } catch (_e) {}
+  return zh;
+}
 function esc(s){ return String(s||'').replace(/[&<>"']/g,function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]; }); }
 async function api(url, opt){
   var r = await fetch(url, Object.assign({ headers: { Origin: location.origin, 'Content-Type': 'application/json' } }, opt || {}));
@@ -157,14 +212,200 @@ function postBadge(count){
   } catch (_e) {}
 }
 function statusTag(st, label){
-  if (st === 'updated') return '<span class="tag upd">' + esc(label || '有更新') + '</span>';
-  if (st === 'current') return '<span class="tag ok">' + esc(label || '已同步') + '</span>';
-  if (st === 'error') return '<span class="tag err">' + esc(label || '失败') + '</span>';
-  if (st === 'local_only') return '<span class="tag">' + esc(label || '本地闭源') + '</span>';
-  return '<span class="tag">' + esc(label || '未检查') + '</span>';
+  if (st === 'updated') return '<span class="tag upd">' + esc(label || tt('有更新','Update available')) + '</span>';
+  if (st === 'current') return '<span class="tag ok">' + esc(label || tt('已同步','Synced')) + '</span>';
+  if (st === 'error') return '<span class="tag err">' + esc(label || tt('失败','Failed')) + '</span>';
+  if (st === 'local_only') return '<span class="tag">' + esc(label || tt('本地闭源','Local closed-source')) + '</span>';
+  return '<span class="tag">' + esc(label || tt('未检查','Not checked')) + '</span>';
 }
 
 var lastOverview = null;
+var batchBusy = false;
+/** @type {Record<string,{state:string,phase:string,error:string,kind:string,idleLabel:string,elapsed:number}>} */
+var itemStates = {};
+var itemTimers = {};
+
+function toolKey(id){ return 'tool:' + id; }
+function repoKey(id){ return 'repo:' + id; }
+
+function ensureState(key, kind, idleLabel){
+  if (!itemStates[key]) {
+    itemStates[key] = { state: 'idle', phase: '', error: '', kind: kind || 'tool', idleLabel: idleLabel || '', elapsed: 0, pct: 0 };
+  } else if (idleLabel) {
+    itemStates[key].idleLabel = idleLabel;
+    itemStates[key].kind = kind || itemStates[key].kind;
+  }
+  return itemStates[key];
+}
+
+function clearItemTimer(key){
+  if (itemTimers[key]) { clearInterval(itemTimers[key]); delete itemTimers[key]; }
+}
+
+function computeRunningStage(kind, elapsed){
+  var s = Number(elapsed) || 0;
+  if (kind === 'repo') {
+    if (s < 2) return { pct: 32, btn: tt('拉取中…', 'Fetching…'), phase: tt('正在拉取上游仓库规则…', 'Fetching upstream repo rules…') };
+    if (s < 6) return { pct: 68, btn: tt('同步中…', 'Syncing…'), phase: tt('正在比对并写入本地规则索引…', 'Updating local rule index…') };
+    return { pct: 86, btn: tt('同步中…', 'Syncing…'), phase: tt('正在完成规则校验…', 'Finalizing rule sync…') };
+  }
+  if (s < 4) return { pct: 18, btn: tt('连接中…', 'Connecting…'), phase: tt('正在通过 SSH 连接 VPS 节点…', 'Connecting to VPS via SSH…') };
+  if (s < 16) return { pct: 46, btn: tt('下载中…', 'Downloading…'), phase: tt('正在下载最新版本安装包…', 'Downloading latest package…') };
+  if (s < 36) return { pct: 74, btn: tt('安装中…', 'Installing…'), phase: tt('正在安装并平滑重启远端组件…', 'Installing & restarting remote service…') };
+  return { pct: 90, btn: tt('校验中…', 'Verifying…'), phase: tt('正在校验新版本与运行状态…', 'Verifying new version & health…') };
+}
+
+function setTopBusy(busy, labelText){
+  batchBusy = !!busy;
+  var check = $('btnCheckUpdates');
+  var all = $('btnUpgradeAll');
+  var syncAll = $('btnSyncAllRules');
+  if (check) check.disabled = busy;
+  if (syncAll) syncAll.disabled = busy;
+  if (all) {
+    if (busy) {
+      all.disabled = true;
+      all.textContent = labelText || tt('更新中…', 'Updating…');
+    } else {
+      all.textContent = tt('一键全部更新', 'Update all');
+      all.disabled = !(lastOverview && Number(lastOverview.totalUpdates) > 0);
+    }
+  }
+  Object.keys(itemStates).forEach(function(k){ applyItemUi(k); });
+}
+
+function setBatchProgress(on, done, total, label){
+  var box = $('batchProgress');
+  var lab = $('batchLabel');
+  var fill = $('batchFill');
+  if (!box) return;
+  if (!on) {
+    box.classList.remove('on');
+    if (fill) fill.style.width = '0%';
+    return;
+  }
+  box.classList.add('on');
+  if (lab) lab.textContent = label || '';
+  if (fill) {
+    var pct = total > 0 ? Math.round((done / total) * 100) : 0;
+    fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+  }
+}
+
+function findCard(key){
+  return document.querySelector('[data-item-key="' + key.replace(/"/g, '') + '"]');
+}
+
+function applyItemUi(key){
+  var st = itemStates[key];
+  if (!st) return;
+  var card = findCard(key);
+  if (!card) return;
+  var btn = card.querySelector('[data-item-btn]');
+  var prog = card.querySelector('.item-progress');
+  var phaseEl = card.querySelector('.ip-phase');
+  var pctEl = card.querySelector('.ip-pct');
+  var barFill = card.querySelector('.ip-bar > i');
+  card.classList.remove('is-queued', 'is-running', 'is-done', 'is-error');
+  if (st.state === 'queued') card.classList.add('is-queued');
+  if (st.state === 'running') card.classList.add('is-running');
+  if (st.state === 'done') card.classList.add('is-done');
+  if (st.state === 'error') card.classList.add('is-error');
+
+  var runStage = st.state === 'running' ? computeRunningStage(st.kind, st.elapsed) : null;
+  var pctVal = st.state === 'done' ? 100
+    : (st.state === 'error' ? 100
+      : (st.state === 'queued' ? 8
+        : (runStage ? runStage.pct : (st.pct || 0))));
+
+  if (prog) {
+    prog.classList.remove('on', 'is-queued', 'is-running', 'is-done', 'is-error');
+    if (st.state !== 'idle') {
+      prog.classList.add('on', 'is-' + st.state);
+    }
+  }
+  if (barFill) barFill.style.width = pctVal + '%';
+  if (pctEl) {
+    if (st.state === 'queued') pctEl.textContent = tt('排队中', 'Queued');
+    else if (st.state === 'running') pctEl.textContent = pctVal + '% · ' + (st.elapsed || 0) + 's';
+    else if (st.state === 'done') pctEl.textContent = '100%';
+    else if (st.state === 'error') pctEl.textContent = tt('失败', 'Failed');
+    else pctEl.textContent = '';
+  }
+  if (phaseEl) phaseEl.textContent = (runStage && runStage.phase) || st.phase || '';
+
+  if (!btn) return;
+  btn.classList.remove('btn-done', 'btn-error', 'warn-btn');
+  if (st.state === 'idle') {
+    btn.disabled = batchBusy;
+    btn.textContent = st.idleLabel || btn.textContent;
+    if (card.classList.contains('has-up')) btn.classList.add('warn-btn');
+  } else if (st.state === 'queued') {
+    btn.disabled = true;
+    btn.textContent = tt('排队中…', 'Queued…');
+  } else if (st.state === 'running') {
+    btn.disabled = true;
+    var verb = (runStage && runStage.btn) || (st.kind === 'repo' ? tt('同步中…', 'Syncing…') : tt('更新中…', 'Updating…'));
+    btn.textContent = verb + ' ' + (st.elapsed || 0) + 's';
+  } else if (st.state === 'done') {
+    btn.disabled = true;
+    btn.classList.add('btn-done');
+    btn.textContent = tt('已完成 ✓', 'Done ✓');
+  } else if (st.state === 'error') {
+    btn.disabled = batchBusy;
+    btn.classList.add('btn-error');
+    btn.textContent = tt('失败（可重试）', 'Failed (retry)');
+  }
+}
+
+function setItemState(key, state, opts){
+  opts = opts || {};
+  var st = ensureState(key, opts.kind, opts.idleLabel);
+  st.state = state;
+  if (opts.phase != null) st.phase = opts.phase;
+  if (opts.error != null) st.error = opts.error;
+  if (opts.kind) st.kind = opts.kind;
+  if (opts.idleLabel) st.idleLabel = opts.idleLabel;
+  if (state === 'idle') { st.elapsed = 0; st.error = ''; st.phase = ''; clearItemTimer(key); }
+  if (state === 'queued') {
+    st.elapsed = 0;
+    st.phase = opts.phase || tt('排队等待中 (待执行)', 'Queued (waiting)');
+    clearItemTimer(key);
+  }
+  if (state === 'running') {
+    st.elapsed = opts.elapsed || 0;
+    st.phase = opts.phase || (st.kind === 'repo'
+      ? tt('正在同步上游规则…', 'Syncing upstream rules…')
+      : tt('正在通过 SSH 下载并安装更新…', 'Downloading & installing via SSH…'));
+  }
+  if (state === 'done') {
+    clearItemTimer(key);
+    st.phase = opts.phase || tt('更新完成', 'Update finished');
+  }
+  if (state === 'error') {
+    clearItemTimer(key);
+    st.phase = (opts.error || st.error || tt('更新失败', 'Update failed'));
+  }
+  applyItemUi(key);
+}
+
+function startElapsed(key){
+  clearItemTimer(key);
+  var t0 = Date.now();
+  itemTimers[key] = setInterval(function(){
+    var st = itemStates[key];
+    if (!st || st.state !== 'running') { clearItemTimer(key); return; }
+    st.elapsed = Math.max(0, Math.floor((Date.now() - t0) / 1000));
+    applyItemUi(key);
+  }, 500);
+}
+
+function progressHtml(){
+  return '<div class="item-progress" data-item-progress>'
+    + '<div class="ip-head"><span class="ip-phase"></span><span class="ip-pct"></span></div>'
+    + '<div class="ip-bar"><i></i></div>'
+    + '</div>';
+}
 
 function renderOverview(data){
   lastOverview = data || {};
@@ -172,55 +413,74 @@ function renderOverview(data){
   postBadge(total);
 
   var sumEl = $('upSummaryBadge');
-  if (total > 0) {
+  if (batchBusy) {
+    /* keep badge; batch label owns status */
+  } else if (total > 0) {
     sumEl.className = 'tag upd';
-    sumEl.textContent = '发现 ' + total + ' 项可更新';
+    sumEl.textContent = tt('发现 ', 'Found ') + total + tt(' 项可更新', ' update(s)');
   } else if (lastOverview.checkedAt || lastOverview.remoteCheckedAt) {
     sumEl.className = 'tag ok';
-    sumEl.textContent = '当前均为最新';
+    sumEl.textContent = tt('当前均为最新', 'All up to date');
   } else {
     sumEl.className = 'tag';
-    sumEl.textContent = '尚未联机检查';
+    sumEl.textContent = tt('尚未联机检查', 'Not checked online yet');
   }
 
-  $('btnUpgradeAll').disabled = total <= 0;
+  if (!batchBusy) $('btnUpgradeAll').disabled = total <= 0;
 
-  // Render VPS Tools
   var tools = Array.isArray(lastOverview.tools) ? lastOverview.tools : [];
   $('toolsGrid').innerHTML = tools.map(function(t){
     var isClaude = t.id === 'claude-code';
+    var key = toolKey(t.id);
     var badgeCls = t.hasUpdate ? 'upd' : (t.installed ? 'ok' : '');
-    var btnId = isClaude ? 'btnUpgradeClaude' : 'btnUpgradeCloudcli';
-    var btnText = t.hasUpdate ? (isClaude ? '立即更新 Claude' : '立即更新 CloudCLI') : (isClaude ? '重装/检查升级' : '安装/升级到最新');
-    return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '">'
+    var idleLabel = t.hasUpdate
+      ? (isClaude ? tt('立即更新 Claude', 'Update Claude now') : tt('立即更新 CloudCLI', 'Update CloudCLI now'))
+      : (isClaude ? tt('重装/检查升级', 'Reinstall / check upgrade') : tt('安装/升级到最新', 'Install / upgrade to latest'));
+    ensureState(key, 'tool', idleLabel);
+    return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '" data-item-key="' + esc(key) + '">'
+      + '<div class="tool-main">'
       + '<div class="tool-info">'
       + '<div class="tool-title"><b>' + esc(t.label) + '</b><span class="tag ' + badgeCls + '">' + esc(t.statusLabel) + '</span></div>'
       + '<div class="ver-row">'
-      + '<span>已装：<strong>' + esc(t.installed || '未探测（点检查更新）') + '</strong></span>'
-      + '<span>最新：<strong>' + esc(t.latest || '未知') + '</strong></span>'
+      + '<span>' + tt('已装：', 'Installed: ') + '<strong>' + esc(t.installed || tt('未探测（点检查更新）', 'Not probed (Check for updates)')) + '</strong></span>'
+      + '<span>' + tt('最新：', 'Latest: ') + '<strong>' + esc(t.latest || tt('未知', 'Unknown')) + '</strong></span>'
       + '</div>'
-      + (t.runtimeKind ? ('<div class="up-meta">运行路径模式：' + esc(t.runtimeKind) + '</div>') : '')
+      + (t.runtimeKind ? ('<div class="up-meta">' + tt('运行路径模式：', 'Runtime path mode: ') + esc(t.runtimeKind) + '</div>') : '')
       + '</div>'
-      + '<button type="button" class="' + (t.hasUpdate ? 'warn-btn' : '') + '" id="' + btnId + '">' + btnText + '</button>'
+      + '<button type="button" class="' + (t.hasUpdate ? 'warn-btn' : '') + '" data-item-btn="' + esc(key) + '" data-tool-id="' + esc(t.id) + '">' + idleLabel + '</button>'
+      + '</div>'
+      + progressHtml()
       + '</article>';
   }).join('');
 
   if (lastOverview.remoteCheckedAt) {
-    $('toolsCheckedHint').textContent = 'VPS 版本采样时间：' + lastOverview.remoteCheckedAt.replace('T', ' ').slice(0, 19);
+    $('toolsCheckedHint').textContent = tt('VPS 版本采样时间：', 'VPS version sampled at: ') + lastOverview.remoteCheckedAt.replace('T', ' ').slice(0, 19);
   }
 
-  var btnCl = $('btnUpgradeClaude');
-  if (btnCl) btnCl.onclick = function(){ runUpgrade('claude', btnCl); };
-  var btnCc = $('btnUpgradeCloudcli');
-  if (btnCc) btnCc.onclick = function(){ runUpgrade('cloudcli', btnCc); };
+  $('toolsGrid').querySelectorAll('button[data-tool-id]').forEach(function(btn){
+    btn.onclick = function(){
+      var id = btn.getAttribute('data-tool-id');
+      var target = id === 'claude-code' ? 'claude' : 'cloudcli';
+      runJobs([{
+        key: toolKey(id),
+        label: (function(){ var t = (lastOverview.tools || []).find(function(x){ return x.id === id; }); return (t && t.label) || id; })(),
+        kind: 'tool',
+        idleLabel: btn.textContent,
+        run: function(){ return api('/api/updates/upgrade', { method: 'POST', body: JSON.stringify({ target: target }) }); }
+      }]);
+    };
+  });
 
-  // Render Upstream Repos
   var up = lastOverview.upstream || {};
   var repos = Array.isArray(up.repos) ? up.repos : [];
   var rows = repos.map(function(r){
-    var ver = [r.releaseTag ? ('发布 ' + r.releaseTag) : '', r.npmVersion ? ('npm ' + r.npmVersion) : ''].filter(Boolean).join(' · ');
+    var ver = [r.releaseTag ? (tt('发布 ', 'Release ') + r.releaseTag) : '', r.npmVersion ? ('npm ' + r.npmVersion) : ''].filter(Boolean).join(' · ');
     var hasUp = r.status === 'updated';
-    return '<div class="up-row' + (hasUp ? ' has-up' : '') + '">'
+    var key = repoKey(r.id);
+    var idleLabel = hasUp ? tt('同步更新', 'Sync update') : tt('重新同步', 'Re-sync');
+    ensureState(key, 'repo', idleLabel);
+    return '<div class="up-row' + (hasUp ? ' has-up' : '') + '" data-item-key="' + esc(key) + '">'
+      + '<div class="up-main">'
       + '<div class="up-body">'
       + '<div class="up-title"><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.label) + '</a>'
       + statusTag(r.status, r.statusLabel) + '<span class="tag">' + esc(r.license) + '</span></div>'
@@ -228,27 +488,45 @@ function renderOverview(data){
       + (ver ? ('<div class="up-meta">' + esc(ver) + '</div>') : '')
       + (r.error ? ('<div class="up-meta" style="color:var(--bad)">' + esc(r.error) + '</div>') : '')
       + '</div>'
-      + '<button type="button" class="' + (hasUp ? 'warn-btn' : '') + '" data-sync-id="' + esc(r.id) + '">' + (hasUp ? '同步更新' : '重新同步') + '</button>'
+      + '<button type="button" class="' + (hasUp ? 'warn-btn' : '') + '" data-item-btn="' + esc(key) + '" data-sync-id="' + esc(r.id) + '">' + idleLabel + '</button>'
+      + '</div>'
+      + progressHtml()
       + '</div>';
   }).join('');
 
   if (up.localNote) {
     rows += '<div class="up-row">'
-      + '<div class="up-body">'
+      + '<div class="up-main"><div class="up-body">'
       + '<div class="up-title"><span>' + esc(up.localNote.label) + '</span>' + statusTag(up.localNote.status, up.localNote.statusLabel) + '</div>'
       + '<p class="up-desc">' + esc(up.localNote.policyNote || '') + '</p>'
-      + '</div></div>';
+      + '</div></div></div>';
   }
-  $('upList').innerHTML = rows || '<p class="up-desc">暂无监视项</p>';
+  $('upList').innerHTML = rows || ('<p class="up-desc">' + tt('暂无监视项', 'No watched items') + '</p>');
   $('upList').querySelectorAll('button[data-sync-id]').forEach(function(btn){
-    btn.onclick = function(){ runUpgrade('rules', btn, [btn.getAttribute('data-sync-id')]); };
+    btn.onclick = function(){
+      var id = btn.getAttribute('data-sync-id');
+      runJobs([{
+        key: repoKey(id),
+        label: (function(){ var r = ((lastOverview.upstream || {}).repos || []).find(function(x){ return x.id === id; }); return (r && r.label) || id; })(),
+        kind: 'repo',
+        idleLabel: btn.textContent,
+        run: function(){
+          return api('/api/updates/upgrade', {
+            method: 'POST',
+            body: JSON.stringify({ target: 'rules', ids: [id] })
+          });
+        }
+      }]);
+    };
   });
 
   var bits = [];
-  if (up.checkedAt) bits.push('上次检查 ' + up.checkedAt.replace('T', ' ').slice(0, 19));
-  if (up.syncedAt) bits.push('上次同步 ' + up.syncedAt.replace('T', ' ').slice(0, 19));
-  if (lastOverview.repoUpdatesCount) bits.push(lastOverview.repoUpdatesCount + ' 个参考仓库有更新');
+  if (up.checkedAt) bits.push(tt('上次检查 ', 'Last check ') + up.checkedAt.replace('T', ' ').slice(0, 19));
+  if (up.syncedAt) bits.push(tt('上次同步 ', 'Last sync ') + up.syncedAt.replace('T', ' ').slice(0, 19));
+  if (lastOverview.repoUpdatesCount) bits.push(lastOverview.repoUpdatesCount + tt(' 个参考仓库有更新', ' reference repo(s) have updates'));
   $('upMeta').textContent = bits.join(' · ');
+
+  Object.keys(itemStates).forEach(function(k){ applyItemUi(k); });
 }
 
 async function loadOverview(probeRemote, probeNpm){
@@ -259,62 +537,199 @@ async function loadOverview(probeRemote, probeNpm){
     var data = await api('/api/updates/overview' + (qs.length ? ('?' + qs.join('&')) : ''));
     renderOverview(data);
   } catch (e) {
-    showMsg('err', '加载更新信息失败：' + (e.message || e));
+    showMsg('err', tt('加载更新信息失败：', 'Failed to load updates: ') + (e.message || e));
   }
 }
 
 async function checkAll(){
+  if (batchBusy) return;
   var btn = $('btnCheckUpdates');
   var old = btn.textContent;
-  btn.disabled = true; btn.textContent = '正在检查…';
-  showMsg('info', '正在并发检查 VPS 远端工具版本、npm 最新版与 GitHub 上游提交…');
+  btn.disabled = true; btn.textContent = tt('正在检查…', 'Checking…');
+  showMsg('info', tt('正在并发检查 VPS 远端工具版本、npm 最新版与 GitHub 上游提交…', 'Checking VPS tools, npm latest, and GitHub upstream…'));
   try {
     var data = await api('/api/updates/check', { method: 'POST', body: '{}' });
+    // Fresh check clears transient done/error unless still busy.
+    Object.keys(itemStates).forEach(function(k){
+      if (itemStates[k].state === 'done' || itemStates[k].state === 'error' || itemStates[k].state === 'idle') {
+        itemStates[k].state = 'idle';
+        itemStates[k].phase = '';
+        itemStates[k].error = '';
+      }
+    });
     renderOverview(data);
     showMsg('ok', data.totalUpdates > 0
-      ? ('检查完成：发现 ' + data.totalUpdates + ' 项可用更新，可点击「立即更新 / 同步更新」。')
-      : '检查完成：远端工具与上游安全规则均为最新状态。');
+      ? (tt('检查完成：发现 ', 'Check done: found ') + data.totalUpdates + tt(' 项可用更新，可点击「立即更新 / 同步更新」。', ' update(s). Use Update now / Sync.'))
+      : tt('检查完成：远端工具与上游安全规则均为最新状态。', 'Check done: tools and upstream rules are current.'));
   } catch (e) {
-    showMsg('err', '检查更新失败：' + (e.message || e));
+    showMsg('err', tt('检查更新失败：', 'Check updates failed: ') + (e.message || e));
   } finally {
     btn.disabled = false; btn.textContent = old;
   }
 }
 
-async function runUpgrade(target, triggerBtn, ids){
-  var oldText = triggerBtn ? triggerBtn.textContent : '';
-  if (triggerBtn) { triggerBtn.disabled = true; triggerBtn.textContent = '执行中…'; }
-  $('btnCheckUpdates').disabled = true;
-  $('btnUpgradeAll').disabled = true;
+function appendLog(chunks){
   var logBox = $('upgradeLog');
-  showMsg('info', target === 'rules' ? '正在同步上游参考规则摘要…' : '正在通过 SSH 升级远端组件，请稍候…');
-  try {
-    var j = await api('/api/updates/upgrade', {
-      method: 'POST',
-      body: JSON.stringify({ target: target, ids: ids || null })
-    });
-    if (j.logs && j.logs.length) {
-      logBox.hidden = false;
-      logBox.textContent = j.logs.join('\n\n');
-    }
-    if (j.overview) renderOverview(j.overview);
-    showMsg('ok', target === 'rules' ? '上游规则同步完成。' : '组件升级与服务刷新已完成！');
-  } catch (e) {
-    showMsg('err', '升级/同步失败：' + (e.message || e));
-  } finally {
-    if (triggerBtn) { triggerBtn.disabled = false; triggerBtn.textContent = oldText; }
-    $('btnCheckUpdates').disabled = false;
-    $('btnUpgradeAll').disabled = !(lastOverview && Number(lastOverview.totalUpdates) > 0);
+  if (!logBox || !chunks || !chunks.length) return;
+  logBox.hidden = false;
+  var prev = logBox.textContent ? (logBox.textContent + '\n\n') : '';
+  logBox.textContent = prev + chunks.join('\n\n');
+  logBox.scrollTop = logBox.scrollHeight;
+}
+
+/**
+ * Sequential queue: queued → running → done|error. Continues after failures.
+ * @param {Array<{key:string,label:string,kind:string,idleLabel?:string,run:Function}>} jobs
+ */
+async function runJobs(jobs){
+  if (batchBusy) return;
+  jobs = (jobs || []).filter(Boolean);
+  if (!jobs.length) {
+    showMsg('info', tt('没有待更新项。', 'Nothing to update.'));
+    return;
   }
+
+  setTopBusy(true, tt('更新中 (', 'Updating (') + '1/' + jobs.length + ')…');
+  var logBox = $('upgradeLog');
+  if (logBox) { logBox.hidden = true; logBox.textContent = ''; }
+
+  jobs.forEach(function(j, idx){
+    setItemState(j.key, 'queued', {
+      kind: j.kind,
+      idleLabel: j.idleLabel,
+      phase: tt('排队等待中（第 ', 'Queued (#') + (idx + 1) + '/' + jobs.length + tt(' 项）', ')')
+    });
+  });
+
+  var doneCount = 0;
+  var failCount = 0;
+  setBatchProgress(true, 0, jobs.length,
+    tt('正在更新 (', 'Updating (') + '0/' + jobs.length + ')：' + (jobs[0] && jobs[0].label ? jobs[0].label : ''));
+
+  for (var i = 0; i < jobs.length; i++) {
+    var j = jobs[i];
+    var allBtn = $('btnUpgradeAll');
+    if (allBtn) allBtn.textContent = tt('更新中 (', 'Updating (') + (i + 1) + '/' + jobs.length + ')…';
+    setBatchProgress(true, doneCount, jobs.length,
+      tt('正在更新 (', 'Updating (') + (i + 1) + '/' + jobs.length + ')：' + (j.label || j.key));
+    setItemState(j.key, 'running', {
+      kind: j.kind,
+      phase: j.kind === 'repo'
+        ? tt('正在同步上游规则…', 'Syncing upstream rules…')
+        : tt('正在通过 SSH 下载并安装更新…', 'Downloading & installing via SSH…')
+    });
+    startElapsed(j.key);
+    showMsg('info',
+      (j.kind === 'repo' ? tt('正在同步：', 'Syncing: ') : tt('正在更新：', 'Updating: '))
+      + (j.label || j.key)
+      + ' (' + (i + 1) + '/' + jobs.length + ')');
+    try {
+      var result = await j.run();
+      if (result && result.logs && result.logs.length) appendLog(result.logs);
+      if (result && result.overview) {
+        // Soft-merge versions without wiping queue UI: keep states, refresh labels later.
+        lastOverview = result.overview;
+      }
+      doneCount++;
+      setItemState(j.key, 'done', {
+        phase: j.kind === 'repo' ? tt('同步完成', 'Sync finished') : tt('更新完成', 'Update finished')
+      });
+    } catch (e) {
+      failCount++;
+      doneCount++;
+      setItemState(j.key, 'error', { error: String(e && e.message ? e.message : e).slice(0, 180) });
+      appendLog(['[' + (j.label || j.key) + ']\n' + String(e && e.message ? e.message : e)]);
+    }
+    setBatchProgress(true, doneCount, jobs.length,
+      tt('正在更新 (', 'Updating (') + doneCount + '/' + jobs.length + ')'
+      + (i + 1 < jobs.length ? ('：' + (jobs[i + 1].label || '')) : ''));
+  }
+
+  try {
+    await loadOverview(true, true);
+  } catch (_e) { /* soft */ }
+
+  // Preserve this round's done/error after re-render.
+  Object.keys(itemStates).forEach(function(k){ applyItemUi(k); });
+
+  setBatchProgress(true, jobs.length, jobs.length,
+    failCount
+      ? (tt('全部完成（成功 ', 'All done (ok ') + (jobs.length - failCount) + tt(' / 失败 ', ' / failed ') + failCount + ')')
+      : tt('全部完成', 'All done'));
+  showMsg(failCount ? 'err' : 'ok',
+    failCount
+      ? (tt('队列结束：', 'Queue finished: ') + (jobs.length - failCount) + tt(' 成功，', ' ok, ') + failCount + tt(' 失败。可点失败项重试。', ' failed. Retry failed items.'))
+      : tt('队列全部成功完成。', 'Queue finished successfully.'));
+
+  setTopBusy(false);
+  setTimeout(function(){ setBatchProgress(false, 0, 0, ''); }, 2800);
+}
+
+function collectPendingUpdateJobs(){
+  var jobs = [];
+  var tools = (lastOverview && lastOverview.tools) || [];
+  tools.forEach(function(t){
+    if (!t || !t.hasUpdate) return;
+    var target = t.id === 'claude-code' ? 'claude' : 'cloudcli';
+    var key = toolKey(t.id);
+    var idle = itemStates[key] && itemStates[key].idleLabel;
+    jobs.push({
+      key: key,
+      label: t.label || t.id,
+      kind: 'tool',
+      idleLabel: idle,
+      run: function(){ return api('/api/updates/upgrade', { method: 'POST', body: JSON.stringify({ target: target }) }); }
+    });
+  });
+  var repos = (lastOverview && lastOverview.upstream && lastOverview.upstream.repos) || [];
+  repos.forEach(function(r){
+    if (!r || r.status !== 'updated') return;
+    var key = repoKey(r.id);
+    jobs.push({
+      key: key,
+      label: r.label || r.id,
+      kind: 'repo',
+      idleLabel: itemStates[key] && itemStates[key].idleLabel,
+      run: function(){
+        return api('/api/updates/upgrade', {
+          method: 'POST',
+          body: JSON.stringify({ target: 'rules', ids: [r.id] })
+        });
+      }
+    });
+  });
+  return jobs;
+}
+
+function collectAllRuleJobs(){
+  var repos = (lastOverview && lastOverview.upstream && lastOverview.upstream.repos) || [];
+  return repos.map(function(r){
+    var key = repoKey(r.id);
+    return {
+      key: key,
+      label: r.label || r.id,
+      kind: 'repo',
+      idleLabel: itemStates[key] && itemStates[key].idleLabel,
+      run: function(){
+        return api('/api/updates/upgrade', {
+          method: 'POST',
+          body: JSON.stringify({ target: 'rules', ids: [r.id] })
+        });
+      }
+    };
+  });
 }
 
 $('btnCheckUpdates').onclick = checkAll;
-$('btnUpgradeAll').onclick = function(){ runUpgrade('all', this); };
-$('btnSyncAllRules').onclick = function(){ runUpgrade('rules', this); };
+$('btnUpgradeAll').onclick = function(){
+  runJobs(collectPendingUpdateJobs());
+};
+$('btnSyncAllRules').onclick = function(){
+  runJobs(collectAllRuleJobs());
+};
 
 (async function(){
   await loadOverview(false, false);
-  // 若尚无远端采样缓存或缺少 npm 最新版本号，后台轻量拉取刷新显示
   var missLatest = lastOverview && Array.isArray(lastOverview.tools) && lastOverview.tools.some(function(t){ return !t.latest; });
   if (lastOverview && (!lastOverview.remoteCheckedAt || missLatest)) {
     loadOverview(!lastOverview.remoteCheckedAt, true);

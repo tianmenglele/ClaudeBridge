@@ -826,7 +826,28 @@ const localJobChecks = runLocalJobChecks();
 
 const updates = fs.readFileSync(path.join(root, 'server/public/updates.html'), 'utf8');
 check('updatesPageCore', /\/api\/updates\/overview/.test(updates) && /\/api\/updates\/check/.test(updates) && /\/api\/updates\/upgrade/.test(updates));
-check('updatesToolsAndUpstream', /btnUpgradeClaude/.test(updates) && /btnUpgradeCloudcli/.test(updates) && /upstreamPanel/.test(updates));
+check('updatesToolsAndUpstream', /btnUpgradeAll/.test(updates) && /btnSyncAllRules/.test(updates) && /upstreamPanel/.test(updates) && /data-tool-id|data-sync-id/.test(updates));
+check(
+  'updatesPerItemProgressQueue',
+  /itemStates/.test(updates) &&
+    /function runJobs/.test(updates) &&
+    /setItemState/.test(updates) &&
+    /排队中…|Queued…/.test(updates) &&
+    /排队等待中 \(待执行\)|Queued \(waiting\)/.test(updates) &&
+    /item-progress/.test(updates) &&
+    /batch-progress|batchProgress/.test(updates) &&
+    /is-queued/.test(updates) &&
+    /is-running/.test(updates) &&
+    /is-done/.test(updates) &&
+    /is-error/.test(updates) &&
+    /collectPendingUpdateJobs/.test(updates) &&
+    /collectAllRuleJobs/.test(updates) &&
+    /target:\s*'rules'/.test(updates) &&
+    /ids:\s*\[/.test(updates) &&
+    /已完成 ✓|Done ✓/.test(updates) &&
+    /更新中…|Updating…/.test(updates) &&
+    /同步中…|Syncing…/.test(updates)
+);
 
 const tools = fs.readFileSync(path.join(root, 'server/public/tools.html'), 'utf8');
 check('toolsUpstreamMovedOut', !/id="upstreamPanel"|id="btnUpCheck"/.test(tools) && /\/updates\.html/.test(tools));
@@ -1625,7 +1646,7 @@ async function doneBoot() {
     check('servedSettingsMultiAndChats', /projectTabs/.test(settingsBody) && /btnSaveChats/.test(settingsBody) && /btnPickWork/.test(settingsBody));
 
     const updatesBody = await (await fetch(base + '/updates.html')).text();
-    check('servedUpdatesPage', /btnUpgradeClaude/.test(updatesBody) && /btnUpgradeCloudcli/.test(updatesBody) && /btnCheckUpdates/.test(updatesBody));
+    check('servedUpdatesPage', /btnUpgradeAll/.test(updatesBody) && /btnSyncAllRules/.test(updatesBody) && /btnCheckUpdates/.test(updatesBody) && /item-progress|runJobs/.test(updatesBody));
 
     const idx = await (await fetch(base + '/')).text();
     check('servedIndexBounce', /cloudcli\/status/.test(idx) && /location\.replace/.test(idx));

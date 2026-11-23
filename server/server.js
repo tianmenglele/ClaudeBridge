@@ -4055,6 +4055,130 @@ function invalidateExternalSshReverseTunnelCache() {
   _extSshTunnelCache = { at: 0, key: '', value: null };
 }
 
+function detectExternalSshReverseTunnelAsync(remotePort = 2222, localSshPort = 22) {
+  if (process.platform !== 'win32') {
+    return Promise.resolve({ active: false, pids: [], details: [] });
+  }
+  const key = `${Number(remotePort)}:${Number(localSshPort)}`;
+  const now = Date.now();
+  if (_extSshTunnelCache.value && _extSshTunnelCache.key === key && (now - _extSshTunnelCache.at) < EXT_SSH_TUNNEL_TTL_MS) {
+    return Promise.resolve(_extSshTunnelCache.value);
+  }
+  return new Promise((resolve) => {
+    // Digit boundaries avoid false hits on MCP ports like 18765 / 18766.
+    const patForward = `(?<!\\d)${Number(remotePort)}:127\\.0\\.0\\.1:${Number(localSshPort)}(?!\\d)`;
+    const ps = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match 'powershell|pwsh|ssh') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match 'start-reverse-tunnel|${patForward}') } | Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress`,
+    ].join('; ');
+    const child = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps],
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
+    );
+    let out = '';
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch { /* ignore */ }
+      const empty = { active: false, pids: [], details: [] };
+      _extSshTunnelCache = { at: Date.now(), key, value: empty };
+      resolve(empty);
+    }, 7000);
+    child.stdout.on('data', (c) => { out += c.toString('utf8'); });
+    child.on('error', () => {
+      clearTimeout(timer);
+      const empty = { active: false, pids: [], details: [] };
+      _extSshTunnelCache = { at: Date.now(), key, value: empty };
+      resolve(empty);
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      try {
+        const trimmed = out.trim();
+        if (!trimmed) {
+          const empty = { active: false, pids: [], details: [] };
+          _extSshTunnelCache = { at: Date.now(), key, value: empty };
+          resolve(empty);
+          return;
+        }
+        const parsed = JSON.parse(trimmed);
+        const rows = Array.isArray(parsed) ? parsed : [parsed];
+        const valid = rows.filter((r) => r && r.ProcessId);
+        const value = {
+          active: valid.length > 0,
+          pids: valid.map((r) => Number(r.ProcessId)).filter(Boolean),
+          details: valid.map((r) => `${r.Name || 'proc'}(${r.ProcessId}): ${String(r.CommandLine || '').slice(0, 140)}`),
+        };
+        _extSshTunnelCache = { at: Date.now(), key, value };
+        resolve(value);
+      } catch {
+        const empty = { active: false, pids: [], details: [] };
+        _extSshTunnelCache = { at: Date.now(), key, value: empty };
+        resolve(empty);
+      }
+    });
+  });
+}
+
+async function stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal = true } = {}) {
+  invalidateExternalSshReverseTunnelCache();
+  const bridge = require('./cloudcli-bridge');
+  bridge.stopSshReverseBridge();
+  let stoppedExternalPids = [];
+  let disabledScheduledTasks = [];
+  if (stopExternal && process.platform === 'win32') {
+    const rp = Number((sshCfg && sshCfg.remotePort) || 2222);
+    const lp = Number((sshCfg && sshCfg.localSshPort) || 22);
+    const patForward = `(?<!\\d)${rp}:127\\.0\\.0\\.1:${lp}(?!\\d)`;
+    const ps = [
+      "$ErrorActionPreference = 'SilentlyContinue'",
+      "$killed = @()",
+      "$disabledTasks = @()",
+      "$tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -eq 'VPS-LocalProjects-Tunnel' -or ((($_.Actions | ForEach-Object { $_.Arguments }) -join ' ') -match 'start-reverse-tunnel') })",
+      "foreach ($t in $tasks) { if ($t.State -eq 'Running') { Stop-ScheduledTask -TaskName $t.TaskName -ErrorAction SilentlyContinue }; if ($t.State -ne 'Disabled') { Disable-ScheduledTask -TaskName $t.TaskName -ErrorAction SilentlyContinue; $disabledTasks += [string]$t.TaskName } }",
+      `$pat = '${patForward}'`,
+      "$psIds = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match '^(powershell|pwsh)') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match \"start-reverse-tunnel|$pat\") } | ForEach-Object { [int]$_.ProcessId })",
+      "if ($psIds.Count -gt 0) { Stop-Process -Id $psIds -Force -ErrorAction SilentlyContinue; $killed += $psIds; Start-Sleep -Milliseconds 200 }",
+      "$sshIds = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match '^ssh') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match \"start-reverse-tunnel|$pat\") } | ForEach-Object { [int]$_.ProcessId })",
+      "if ($sshIds.Count -gt 0) { Stop-Process -Id $sshIds -Force -ErrorAction SilentlyContinue; $killed += $sshIds }",
+      "$killed = @($killed | Sort-Object -Unique)",
+      "$disabledTasks = @($disabledTasks | Sort-Object -Unique)",
+      "[ordered]@{ pids = @($killed); disabledTasks = @($disabledTasks) } | ConvertTo-Json -Compress",
+    ].join('; ');
+    const r = await runCmd(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps],
+      12000
+    );
+    const rawOut = String((r && r.stdout) || '').trim();
+    const jsonLine = rawOut.split(/\r?\n/).filter(Boolean).pop() || '';
+    try {
+      const parsed = jsonLine ? JSON.parse(jsonLine) : null;
+      const pidsRaw = parsed && parsed.pids;
+      const tasksRaw = parsed && parsed.disabledTasks;
+      stoppedExternalPids = [].concat(pidsRaw == null ? [] : pidsRaw)
+        .map((n) => Number(n))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      disabledScheduledTasks = [].concat(tasksRaw == null ? [] : tasksRaw)
+        .map((s) => String(s || '').trim())
+        .filter(Boolean);
+    } catch {
+      stoppedExternalPids = rawOut
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((n) => Number.isInteger(n) && n > 0);
+      disabledScheduledTasks = [];
+    }
+    await new Promise((r2) => setTimeout(r2, 450));
+  }
+  const ext = await detectExternalSshReverseTunnelAsync(sshCfg.remotePort, sshCfg.localSshPort);
+  return {
+    managedTunnel: bridge.sshBridgeStatus(),
+    externalTunnel: ext,
+    stoppedExternalPids,
+    disabledScheduledTasks,
+  };
+}
+
 let _chatsSyncLastAt = 0;
 let _chatsSyncInFlight = null;
 const CHATS_SYNC_THROTTLE_MS = 45000;
@@ -4410,7 +4534,7 @@ async function activateSchemeAOnVpsAsync() {
   const localSummary = collectAuthorizedLocalDirsSummary();
   const guideBlock = buildLocalMcpGuideMarkdown(localSummary);
   const pyScript = `
-import json, os, re, urllib.request
+import json, os, re, time, urllib.request
 home = os.path.expanduser("~")
 cfg_path = os.path.join(home, ".claude.json")
 try:
@@ -4450,19 +4574,31 @@ with open(md_path, "w", encoding="utf-8") as f:
 health_ok = False
 health_tools = 0
 health_err = ""
-try:
-    with urllib.request.urlopen("http://127.0.0.1:${mcpPort}/health", timeout=4) as resp:
-        hj = json.loads(resp.read().decode("utf-8", "ignore"))
-        health_ok = bool(hj.get("ok"))
-        health_tools = int(hj.get("tools") or 0)
-except Exception as e:
-    health_err = str(e)
-print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPath": md_path, "healthOk": health_ok, "tools": health_tools, "healthErr": health_err}))
+health_attempts = 0
+deadline = time.monotonic() + 10.0
+url = "http://127.0.0.1:${mcpPort}/health"
+while True:
+    health_attempts += 1
+    try:
+        with urllib.request.urlopen(url, timeout=2) as resp:
+            hj = json.loads(resp.read().decode("utf-8", "ignore"))
+            if hj.get("ok"):
+                health_ok = True
+                health_tools = int(hj.get("tools") or 0)
+                health_err = ""
+                break
+            health_err = "health not ok"
+    except Exception as e:
+        health_err = str(e)
+    if time.monotonic() >= deadline:
+        break
+    time.sleep(0.5)
+print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPath": md_path, "healthOk": health_ok, "tools": health_tools, "healthErr": health_err, "healthAttempts": health_attempts}))
 `.trim();
   const b64 = Buffer.from(pyScript, 'utf8').toString('base64');
   const rem = await vpsWizard.runRemoteScript(
     `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
-    { timeoutMs: 18000 }
+    { timeoutMs: 25000 }
   );
   const m = String((rem && rem.output) || '').match(/TAKT_MCP_SYNC_JSON:(\{.*\})/);
   let parsed = null;
@@ -4488,9 +4624,10 @@ print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPa
     remoteHealthOk: !!parsed.healthOk,
     remoteTools: parsed.tools || 0,
     remoteHealthErr: parsed.healthErr || null,
+    remoteHealthAttempts: parsed.healthAttempts || 0,
     note: parsed.healthOk
       ? `方案 A 已启用！已打通 MCP 反向隧道（:${mcpPort}，${parsed.tools || 0} 个工具）并写入本机代码直读写指引到 CLAUDE.md；代码 100% 留在本机！`
-      : `已注册 ~/.claude.json，但 VPS 侧回环探测未通过（${parsed.healthErr || '隧道未就绪'}），请重试。`,
+      : `已注册 ~/.claude.json，但 VPS 侧回环探测未通过（${parsed.healthErr || '隧道未就绪'}，attempts=${parsed.healthAttempts || 0}），请重试。`,
   };
 }
 
@@ -4510,6 +4647,16 @@ async function ensureSavedSchemeAAutoAsync(reason = 'auto') {
     if (!(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route))) {
       return { ok: true, skipped: 'no-vps' };
     }
+    // Before checking MCP tunnel / activating A: clear residual Scheme B (boot-task revival).
+    try {
+      const toolsDesc = uiPrefs.describeLocalTools(prefs.localTools);
+      const sshCfg = (toolsDesc && toolsDesc.sshBridge) || uiPrefs.normalizeSshBridge({});
+      const manB = bridge.sshBridgeStatus();
+      const extB = await detectExternalSshReverseTunnelAsync(sshCfg.remotePort, sshCfg.localSshPort);
+      if ((manB && manB.active) || (extB && extB.active)) {
+        try { await stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal: true }); } catch { /* ignore */ }
+      }
+    } catch { /* ignore cleanup errors */ }
     const st = bridge.mcpTunnelStatus();
     if (st && st.active === true) return { ok: true, already: true };
     if (!schemeAAutoInFlight) {
@@ -7780,69 +7927,6 @@ function probeLoopbackPortAsync(port, timeoutMs = 250) {
   });
 }
 
-function detectExternalSshReverseTunnelAsync(remotePort = 2222, localSshPort = 22) {
-  if (process.platform !== 'win32') {
-    return Promise.resolve({ active: false, pids: [], details: [] });
-  }
-  const key = `${Number(remotePort)}:${Number(localSshPort)}`;
-  const now = Date.now();
-  if (_extSshTunnelCache.value && _extSshTunnelCache.key === key && (now - _extSshTunnelCache.at) < EXT_SSH_TUNNEL_TTL_MS) {
-    return Promise.resolve(_extSshTunnelCache.value);
-  }
-  return new Promise((resolve) => {
-    const patForward = `${Number(remotePort)}:127.0.0.1:${Number(localSshPort)}`;
-    const ps = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match 'powershell|ssh') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match 'start-reverse-tunnel|${patForward.replace(/\./g, '\\.')}') } | Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress`,
-    ].join('; ');
-    const child = spawn(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps],
-      { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }
-    );
-    let out = '';
-    const timer = setTimeout(() => {
-      try { child.kill(); } catch {}
-      const empty = { active: false, pids: [], details: [] };
-      _extSshTunnelCache = { at: Date.now(), key, value: empty };
-      resolve(empty);
-    }, 7000);
-    child.stdout.on('data', (c) => { out += c.toString('utf8'); });
-    child.on('error', () => {
-      clearTimeout(timer);
-      const empty = { active: false, pids: [], details: [] };
-      _extSshTunnelCache = { at: Date.now(), key, value: empty };
-      resolve(empty);
-    });
-    child.on('close', () => {
-      clearTimeout(timer);
-      try {
-        const trimmed = out.trim();
-        if (!trimmed) {
-          const empty = { active: false, pids: [], details: [] };
-          _extSshTunnelCache = { at: Date.now(), key, value: empty };
-          resolve(empty);
-          return;
-        }
-        const parsed = JSON.parse(trimmed);
-        const rows = Array.isArray(parsed) ? parsed : [parsed];
-        const valid = rows.filter((r) => r && r.ProcessId);
-        const value = {
-          active: valid.length > 0,
-          pids: valid.map((r) => Number(r.ProcessId)).filter(Boolean),
-          details: valid.map((r) => `${r.Name || 'proc'}(${r.ProcessId}): ${String(r.CommandLine || '').slice(0, 140)}`),
-        };
-        _extSshTunnelCache = { at: Date.now(), key, value };
-        resolve(value);
-      } catch {
-        const empty = { active: false, pids: [], details: [] };
-        _extSshTunnelCache = { at: Date.now(), key, value: empty };
-        resolve(empty);
-      }
-    });
-  });
-}
-
 function buildSshBridgeSamples(sshCfg, tools, workDir) {
   const alias = (sshCfg && sshCfg.alias) || 'win-local';
   const godot = (tools && tools.godotBin) || 'D:\\Tools\\Godot_v4.4_win64_console.exe';
@@ -7936,46 +8020,6 @@ async function buildUnifiedBridgeStatus() {
     },
   };
 }
-
-async function stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal = true } = {}) {
-  invalidateExternalSshReverseTunnelCache();
-  const bridge = require('./cloudcli-bridge');
-  bridge.stopSshReverseBridge();
-  let stoppedExternalPids = [];
-  if (stopExternal && process.platform === 'win32') {
-    const rp = Number((sshCfg && sshCfg.remotePort) || 2222);
-    const lp = Number((sshCfg && sshCfg.localSshPort) || 22);
-    const patForward = `${rp}:127\\.0\\.0\\.1:${lp}`;
-    const ps = [
-      "$ErrorActionPreference = 'SilentlyContinue'",
-      "$killed = @()",
-      "Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.State -eq 'Running' -and (($_.Actions | ForEach-Object { $_.Arguments }) -join ' ') -match 'start-reverse-tunnel' } | Stop-ScheduledTask -ErrorAction SilentlyContinue",
-      "$psIds = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match '^powershell') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match 'start-reverse-tunnel') } | ForEach-Object { [int]$_.ProcessId })",
-      "if ($psIds.Count -gt 0) { Stop-Process -Id $psIds -Force -ErrorAction SilentlyContinue; $killed += $psIds; Start-Sleep -Milliseconds 200 }",
-      `$sshIds = @(Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match '^ssh') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match 'start-reverse-tunnel|${patForward}') } | ForEach-Object { [int]$_.ProcessId })`,
-      "if ($sshIds.Count -gt 0) { Stop-Process -Id $sshIds -Force -ErrorAction SilentlyContinue; $killed += $sshIds }",
-      "$killed = @($killed | Sort-Object -Unique)",
-      "if ($killed.Count -gt 0) { Write-Output ($killed -join ',') }",
-    ].join('; ');
-    const r = await runCmd(
-      'powershell.exe',
-      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', ps],
-      8000
-    );
-    stoppedExternalPids = String((r && r.stdout) || '')
-      .split(',')
-      .map((s) => Number(s.trim()))
-      .filter((n) => Number.isInteger(n) && n > 0);
-    await new Promise((r2) => setTimeout(r2, 450));
-  }
-  const ext = await detectExternalSshReverseTunnelAsync(sshCfg.remotePort, sshCfg.localSshPort);
-  return {
-    managedTunnel: bridge.sshBridgeStatus(),
-    externalTunnel: ext,
-    stoppedExternalPids,
-  };
-}
-
 
 async function activateSchemeBOnVpsAsync(sshCfgInput = {}, opts = {}) {
   const bridge = require('./cloudcli-bridge');
@@ -8198,11 +8242,21 @@ print("TAKT_SSH_BRIDGE_JSON:" + json.dumps({
         await removeLocalMcpGuideOnVpsAsync();
         uiPrefs.save({ localTools: { activeScheme: 'none' } });
         const st = await buildUnifiedBridgeStatus();
+        const pidNote = (stoppedB.stoppedExternalPids || []).length
+          ? `已关闭 PID ${stoppedB.stoppedExternalPids.join(',')}`
+          : '';
+        const taskNote = (stoppedB.disabledScheduledTasks || []).length
+          ? `已禁用计划任务 ${stoppedB.disabledScheduledTasks.join(',')}`
+          : '';
+        const cleanupBits = [pidNote, taskNote].filter(Boolean).join('；');
         sendJson(res, 200, {
           ok: true,
           ...st,
-          stoppedExternalPids: stoppedB.stoppedExternalPids,
-          note: '已停用本机桥接（方案 A 与方案 B 隧道均已断开）。',
+          stoppedExternalPids: stoppedB.stoppedExternalPids || [],
+          disabledScheduledTasks: stoppedB.disabledScheduledTasks || [],
+          note: cleanupBits
+            ? `已停用本机桥接（方案 A 与方案 B 隧道均已断开；${cleanupBits}）。`
+            : '已停用本机桥接（方案 A 与方案 B 隧道均已断开）。',
         });
         return;
       }
@@ -8215,15 +8269,22 @@ print("TAKT_SSH_BRIDGE_JSON:" + json.dumps({
         }
         uiPrefs.save({ localTools: { activeScheme: 'A' } });
         const st = await buildUnifiedBridgeStatus();
+        const pidNote = (stoppedB.stoppedExternalPids || []).length
+          ? `已关闭旧方案 B 外部隧道 PID ${stoppedB.stoppedExternalPids.join(',')}`
+          : '';
+        const taskNote = (stoppedB.disabledScheduledTasks || []).length
+          ? `已禁用计划任务 ${stoppedB.disabledScheduledTasks.join(',')}`
+          : '';
+        const cleanupBits = [pidNote, taskNote].filter(Boolean).join('；');
         sendJson(res, 200, {
           ok: true,
           ...st,
           remoteHealthOk: actA.remoteHealthOk,
           remoteTools: actA.remoteTools,
-          stoppedExternalPids: stoppedB.stoppedExternalPids,
-          note: stoppedB.stoppedExternalPids.length
-            ? `${actA.note}（已自动关闭旧方案 B 外部隧道 PID ${stoppedB.stoppedExternalPids.join(',')}）`
-            : actA.note,
+          remoteHealthAttempts: actA.remoteHealthAttempts || 0,
+          stoppedExternalPids: stoppedB.stoppedExternalPids || [],
+          disabledScheduledTasks: stoppedB.disabledScheduledTasks || [],
+          note: cleanupBits ? `${actA.note}（${cleanupBits}）` : actA.note,
         });
         return;
       }

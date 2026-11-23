@@ -982,6 +982,35 @@ check(
     !/\bscheduleSchemeAClaudeMdSync\b/.test(serverJs) &&
     !/\bschemeAEnsure\b/.test(serverJs)
 );
+check(
+  'schemeAHealthRetry',
+  /time\.monotonic\(\)/.test(serverJs) &&
+    /time\.sleep\(0\.5\)/.test(serverJs) &&
+    /health_attempts/.test(serverJs) &&
+    /healthAttempts/.test(serverJs) &&
+    /remoteHealthAttempts/.test(serverJs) &&
+    /timeoutMs:\s*25000/.test(serverJs)
+);
+check(
+  'schemeBDisableScheduledTask',
+  /Disable-ScheduledTask/.test(serverJs) &&
+    /VPS-LocalProjects-Tunnel/.test(serverJs) &&
+    /disabledScheduledTasks/.test(serverJs) &&
+    /disabledTasks/.test(serverJs) &&
+    !/State -eq 'Running' -and \(\(\$_\.Actions/.test(serverJs)
+);
+check(
+  'schemeBForwardDigitBoundary',
+  /\(\?<!\\\\d\)/.test(serverJs) &&
+    /\(\?!\\\\d\)/.test(serverJs) &&
+    /powershell\|pwsh\|ssh/.test(serverJs)
+);
+check(
+  'schemeABootCleanupSchemeB',
+  /async function ensureSavedSchemeAAutoAsync[\s\S]{0,3500}?stopAllSchemeBTunnelsAsync\s*\(/.test(serverJs) &&
+    /async function ensureSavedSchemeAAutoAsync[\s\S]{0,3500}?detectExternalSshReverseTunnelAsync\s*\(/.test(serverJs) &&
+    /async function ensureSavedSchemeAAutoAsync[\s\S]{0,3500}?sshBridgeStatus\s*\(/.test(serverJs)
+);
 const mcpServerJs = fs.readFileSync(path.join(root, 'mcp-server/server.js'), 'utf8');
 check(
   'mcpHttpNoKeepAliveRace',

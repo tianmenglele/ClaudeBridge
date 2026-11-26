@@ -1265,6 +1265,25 @@
     '开': 'On',
     '项': 'Item',
 
+    /* disk guard (maintain) */
+    'VPS 磁盘防满盘治理（手动配置与执行）': 'VPS disk guard (manual configure & run)',
+    '刷新状态': 'Refresh status',
+    '一键应用全部 3 项': 'Apply all 3 items',
+    '永久治理：journald 上限 · rsyslog/xrdp/xray 轮转 · 每日清理旧版 Claude/npm 缓存。需 sudo -n；不会静默改防火墙。': 'Permanent guard: journald cap · rsyslog/xrdp/xray rotate · daily prune of old Claude/npm caches. Needs sudo -n; never silently edits firewall.',
+    '① systemd-journald 上限': '① systemd-journald cap',
+    '应用并回收': 'Apply & reclaim',
+    '② rsyslog / xrdp / xray 轮转': '② rsyslog / xrdp / xray rotate',
+    '服务日志 maxsize (MB)': 'Service log maxsize (MB)',
+    '写入并立即轮转': 'Write & rotate now',
+    '③ 每日旧版 Claude+npm': '③ Daily old Claude+npm prune',
+    '启用定时清理': 'Enable scheduled prune',
+    '时 (0-23)': 'Hour (0-23)',
+    '分 (0-59)': 'Minute (0-59)',
+    '保存定时任务': 'Save cron job',
+    '立即清理一次': 'Prune once now',
+    '（尚未刷新）': '(Not refreshed yet)',
+    '防满盘治理 →': 'Disk guard →',
+
     /* batch2 dyn tips */
     '刷新额度（': 'Refresh quota (',
     '出口 IP：': 'Egress IP: ',

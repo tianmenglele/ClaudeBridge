@@ -116,6 +116,47 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
       <div class="conn-chip" id="connHint">正在读取连接状态…</div>
     </section>
 
+    <div id="diskGuard">
+    <section class="panel" id="diskGuardPanel">
+      <div class="row" style="justify-content:space-between;align-items:center">
+        <h2 style="margin:0">VPS 磁盘防满盘治理（手动配置与执行） <span class="tag" id="dgDiskChip">—</span></h2>
+        <div class="row">
+          <button type="button" id="btnDgRefresh">刷新状态</button>
+          <button type="button" class="primary" id="btnDgApplyAll">一键应用全部 3 项</button>
+        </div>
+      </div>
+      <p class="muted">永久治理：journald 上限 · rsyslog/xrdp/xray 轮转 · 每日清理旧版 Claude/npm 缓存。需 sudo -n；不会静默改防火墙。</p>
+      <div class="grid-3">
+        <section class="panel" style="padding:10px 12px;background:#0d111a">
+          <h2>① systemd-journald 上限 <span class="tag" id="dgJournalBadge">—</span></h2>
+          <label class="field-lbl">SystemMaxUse (MB)<input id="dgJournalMaxMb" type="number" min="20" max="500" value="80"></label>
+          <div><button type="button" id="btnDgApplyJournal">应用并回收</button></div>
+        </section>
+        <section class="panel" style="padding:10px 12px;background:#0d111a">
+          <h2>② rsyslog / xrdp / xray 轮转 <span class="tag" id="dgLogrotateBadge">—</span></h2>
+          <div class="mini-fields">
+            <label class="field-lbl">syslog maxsize (MB)<input id="dgSyslogMaxMb" type="number" min="10" max="200" value="50"></label>
+            <label class="field-lbl">服务日志 maxsize (MB)<input id="dgServiceLogMaxMb" type="number" min="10" max="200" value="30"></label>
+          </div>
+          <div><button type="button" id="btnDgApplyLogrotate">写入并立即轮转</button></div>
+        </section>
+        <section class="panel" style="padding:10px 12px;background:#0d111a">
+          <h2>③ 每日旧版 Claude+npm <span class="tag" id="dgCronBadge">—</span></h2>
+          <label class="check"><input type="checkbox" id="dgCronEnabled" checked> 启用定时清理</label>
+          <div class="mini-fields">
+            <label class="field-lbl">时 (0-23)<input id="dgCronHour" type="number" min="0" max="23" value="4"></label>
+            <label class="field-lbl">分 (0-59)<input id="dgCronMinute" type="number" min="0" max="59" value="15"></label>
+          </div>
+          <div class="row">
+            <button type="button" id="btnDgApplyCron">保存定时任务</button>
+            <button type="button" id="btnDgPruneNow">立即清理一次</button>
+          </div>
+        </section>
+      </div>
+      <pre class="mono" id="dgOut">（尚未刷新）</pre>
+    </section>
+    </div>
+
     <div class="grid-2">
       <section class="panel">
         <h2>远程桌面 (RDP) 隧道转发</h2>
@@ -312,6 +353,117 @@ $('btnBridge').onclick=async()=>{
   })});
   $('bridgeOut').textContent=j.plan||j.error||'';
 };
-loadFeatures().then(refreshConn).catch(e=>{ $('connHint').textContent=e.message||e; });
+function dgCollectOpts(actions){
+  return {
+    actions: actions || ['all'],
+    journalMaxMb: Number($('dgJournalMaxMb').value) || 80,
+    syslogMaxMb: Number($('dgSyslogMaxMb').value) || 50,
+    serviceLogMaxMb: Number($('dgServiceLogMaxMb').value) || 30,
+    cronEnabled: !!$('dgCronEnabled').checked,
+    cronHour: Number($('dgCronHour').value),
+    cronMinute: Number($('dgCronMinute').value),
+  };
+}
+const DG_BTNS = ['btnDgRefresh','btnDgApplyAll','btnDgApplyJournal','btnDgApplyLogrotate','btnDgApplyCron','btnDgPruneNow'];
+function setDiskGuardBusy(busy){
+  DG_BTNS.forEach(id => { const el = $(id); if(el) el.disabled = !!busy; });
+}
+function dgSetBadge(el, ok, text){
+  if(!el) return;
+  el.textContent = text || (ok ? '已配置' : '未配置');
+  el.className = 'tag ' + (ok ? 'A' : 'B');
+}
+function renderDiskGuardStatus(st){
+  if(!st) return;
+  const disk = st.disk || {};
+  const chip = $('dgDiskChip');
+  if(chip){
+    chip.textContent = (disk.availMb != null ? (disk.availMb + 'MB 可用 · ' + (disk.usePct || 0) + '%') : '—');
+    chip.className = 'tag ' + ((Number(disk.usePct) || 0) >= 85 ? 'C' : 'A');
+  }
+  const j = st.journald || {};
+  dgSetBadge($('dgJournalBadge'), !!j.configured, j.configured ? '已配置' : '未配置');
+  if(j.maxUse){
+    const m = String(j.maxUse).match(/(\d+)/);
+    if(m) $('dgJournalMaxMb').value = m[1];
+  }
+  const lr = st.logrotate || {};
+  const lrOk = !!(lr.rsyslogCapped && lr.xrdpConfigured && lr.xrayConfigured);
+  dgSetBadge($('dgLogrotateBadge'), lrOk, lrOk ? '轮转齐全' : '待写入');
+  const pc = st.pruneCron || {};
+  dgSetBadge($('dgCronBadge'), !!(pc.scriptExists && pc.cronEnabled), pc.cronEnabled ? '定时已开' : (pc.scriptExists ? '定时关闭' : '未配置'));
+  $('dgCronEnabled').checked = !!pc.cronEnabled;
+  if(pc.cronEnabled && pc.cronLine){
+    const parts = String(pc.cronLine).trim().split(/\s+/);
+    if(parts.length >= 2){
+      if(/^\d+$/.test(parts[0])) $('dgCronMinute').value = parts[0];
+      if(/^\d+$/.test(parts[1])) $('dgCronHour').value = parts[1];
+    }
+  }
+  $('dgOut').textContent = JSON.stringify({
+    disk,
+    journald: j,
+    logrotate: lr,
+    pruneCron: {
+      scriptExists: !!pc.scriptExists,
+      cronEnabled: !!pc.cronEnabled,
+      cronLine: pc.cronLine || null,
+      claudeVersionCount: pc.claudeVersionCount,
+      activeVersion: pc.activeVersion || null,
+    },
+  }, null, 2);
+}
+async function refreshDiskGuardStatus(){
+  setDiskGuardBusy(true);
+  try{
+    const j = await api('/api/vps/disk-guard/status');
+    if(j && j.skipped){
+      $('dgDiskChip').textContent = 'VPS 未就绪';
+      $('dgDiskChip').className = 'tag B';
+      $('dgOut').textContent = j.error || 'VPS 未配置';
+      return j;
+    }
+    if(!j || !j.ok){
+      $('dgOut').textContent = (j && j.error) || '状态读取失败';
+      return j;
+    }
+    renderDiskGuardStatus(j.status);
+    return j;
+  }catch(e){
+    $('dgOut').textContent = '状态读取失败：' + (e && e.message || e);
+  }finally{
+    setDiskGuardBusy(false);
+  }
+}
+async function applyDiskGuard(actions){
+  const opts = dgCollectOpts(actions);
+  setDiskGuardBusy(true);
+  $('dgOut').textContent = '正在应用：' + (actions || ['all']).join(',') + ' …';
+  try{
+    const j = await api('/api/vps/disk-guard/apply', { method: 'POST', body: JSON.stringify(opts) });
+    const r = j && j.result;
+    const lines = [];
+    if(r){
+      lines.push('beforeAvailMb=' + r.beforeAvailMb + ' afterAvailMb=' + r.afterAvailMb + ' freedMb=' + r.freedMb);
+      if(r.status) renderDiskGuardStatus(r.status);
+    }
+    if(j && j.outputTail) lines.push('---\n' + j.outputTail);
+    if(!r || !r.status) $('dgOut').textContent = lines.join('\n') || JSON.stringify(j, null, 2);
+    else $('dgOut').textContent = lines.join('\n') + '\n\n' + $('dgOut').textContent;
+    return j;
+  }catch(e){
+    $('dgOut').textContent = '应用失败：' + (e && e.message || e);
+  }finally{
+    setDiskGuardBusy(false);
+  }
+}
+$('btnDgRefresh').onclick = () => { refreshDiskGuardStatus(); };
+$('btnDgApplyAll').onclick = () => { applyDiskGuard(['all']); };
+$('btnDgApplyJournal').onclick = () => { applyDiskGuard(['journald']); };
+$('btnDgApplyLogrotate').onclick = () => { applyDiskGuard(['logrotate']); };
+$('btnDgApplyCron').onclick = () => { applyDiskGuard(['cron']); };
+$('btnDgPruneNow').onclick = () => { applyDiskGuard(['pruneNow']); };
+
+loadFeatures().then(refreshConn).then(() => refreshDiskGuardStatus()).catch(e=>{ $('connHint').textContent=e.message||e; });
 </script>
 </body></html>

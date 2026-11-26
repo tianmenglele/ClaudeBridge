@@ -1011,6 +1011,32 @@ check(
     /TAKT_VPS_DISK_CLEANUP_JSON/.test(serverJs) &&
     /_vpsDiskCache/.test(serverJs)
 );
+check(
+  'vpsDiskGuardManualUiAndApi',
+  /function buildVpsDiskGuardInspectScript/.test(envDesktop) &&
+    /function buildVpsDiskGuardApplyScript/.test(envDesktop) &&
+    /buildVpsDiskGuardInspectScript,/.test(envDesktop) &&
+    /buildVpsDiskGuardApplyScript,/.test(envDesktop) &&
+    /TAKT_VPS_DISK_GUARD_STATUS_JSON/.test(envDesktop) &&
+    /TAKT_VPS_DISK_GUARD_APPLY_JSON/.test(envDesktop) &&
+    /90-claudebridge-cap\.conf/.test(envDesktop) &&
+    /claudebridge-prune-claude/.test(envDesktop) &&
+    /print \$2, \$3, \$4, \$5/.test(envDesktop) &&
+    !/print \$2\\" \\"\$3\\" \\"\$4\\" \\"\$5/.test(envDesktop) &&
+    /\/var\/log\/xray\/error\.log/.test(envDesktop) &&
+    /\/api\/vps\/disk-guard\/status/.test(serverJs) &&
+    /\/api\/vps\/disk-guard\/apply/.test(serverJs) &&
+    /buildVpsDiskGuardInspectScript/.test(serverJs) &&
+    /buildVpsDiskGuardApplyScript/.test(serverJs) &&
+    /id="diskGuardPanel"/.test(maintain) &&
+    /id="btnDgApplyAll"/.test(maintain) &&
+    /id="btnDgApplyJournal"/.test(maintain) &&
+    /id="btnDgApplyLogrotate"/.test(maintain) &&
+    /id="btnDgApplyCron"/.test(maintain) &&
+    /setDiskGuardBusy/.test(maintain) &&
+    /id="linkDiskGuard"/.test(home) &&
+    /maintain\.html#diskGuard/.test(home)
+);
 check('bridgeCleanup', /stopManagedProcesses|ensureCleanupHooks/.test(bridge));
 check('bridgeMcpReconnect', /startMcpReconnectWatchdog/.test(bridge) && /stopMcpReconnectWatchdog/.test(bridge));
 check('serverTunnelCache', /invalidateExternalSshReverseTunnelCache/.test(serverJs) && /EXT_SSH_TUNNEL_TTL_MS|_extSshTunnelCache/.test(serverJs));

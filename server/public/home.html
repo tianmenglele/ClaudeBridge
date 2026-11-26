@@ -145,10 +145,12 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .disk-warn-row .sm{
   flex:0 0 auto;padding:2px 7px;border-radius:6px;border:1px solid var(--line);
   background:#121826;color:#f3f6fb;font-size:10px;cursor:pointer;white-space:nowrap;
+  text-decoration:none;display:inline-flex;align-items:center;
 }
 .disk-warn-row.tight .sm{border-color:rgba(240,193,77,.4)}
 .disk-warn-row .sm:hover{border-color:rgba(255,255,255,.22)}
 .disk-warn-row .sm:disabled{opacity:.55;cursor:wait}
+.disk-warn-row a.sm{color:#c9d6e8}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
@@ -478,6 +480,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         <div class="disk-warn-row" id="vpsDiskWarn" hidden>
           <span class="disk-warn-text" id="vpsDiskWarnText"></span>
           <button type="button" class="sm" id="btnVpsDiskCleanup"></button>
+          <a class="sm" id="linkDiskGuard" href="/maintain.html#diskGuard"></a>
         </div>
       </div>
 
@@ -949,6 +952,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (label) label.textContent = tt('磁盘空间', 'Disk');
     var btn = document.getElementById('btnVpsDiskCleanup');
     if (btn && !btn.dataset.busy) btn.textContent = tt('一键清缓存', 'Clear caches');
+    var guardLink = document.getElementById('linkDiskGuard');
+    if (guardLink) guardLink.textContent = tt('防满盘治理 →', 'Disk guard →');
     var snap = document.getElementById('vpsDiskSnap');
     var warn = document.getElementById('vpsDiskWarn');
     var warnText = document.getElementById('vpsDiskWarnText');
@@ -1608,6 +1613,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     btn.onclick = function(){ runVpsDiskCleanup(); };
     var label = document.getElementById('vpsDiskLabel');
     if (label) label.textContent = tt('磁盘空间', 'Disk');
+    var guardLink = document.getElementById('linkDiskGuard');
+    if (guardLink) guardLink.textContent = tt('防满盘治理 →', 'Disk guard →');
   })();
 
   function drawRemoteQr(canvas, text){

@@ -6861,6 +6861,109 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       }
       return;
     }
+    if (req.method === 'GET' && u.pathname === '/api/vps/disk-guard/status') {
+      const envDesktop = require('./env-desktop');
+      const bridge = require('./cloudcli-bridge');
+      try {
+        const wst = vpsWizard.loadState() || {};
+        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        if (!canRemote) {
+          sendJson(res, 200, { ok: false, skipped: true, error: 'VPS 未配置或未完成连接' });
+          return;
+        }
+        const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsDiskGuardInspectScript(), { timeoutMs: 20000 });
+        const status = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_GUARD_STATUS_JSON');
+        if (!status || !status.disk) {
+          sendJson(res, 200, {
+            ok: false,
+            error: '未能解析磁盘治理状态',
+            outputTail: String(r.output || '').slice(-500),
+          });
+          return;
+        }
+        _vpsDiskCache = {
+          at: Date.now(),
+          disk: {
+            totalMb: Number(status.disk.totalMb) || 0,
+            usedMb: Number(status.disk.usedMb) || 0,
+            availMb: Number(status.disk.availMb) || 0,
+            usePct: Number(status.disk.usePct) || 0,
+          },
+          error: null,
+        };
+        sendJson(res, 200, { ok: true, status, disk: _vpsDiskCache.disk, fetchedAt: new Date(_vpsDiskCache.at).toISOString() });
+      } catch (e) {
+        sendJson(res, 200, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/vps/disk-guard/apply') {
+      const envDesktop = require('./env-desktop');
+      const bridge = require('./cloudcli-bridge');
+      try {
+        const wst = vpsWizard.loadState() || {};
+        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        if (!canRemote) {
+          sendJson(res, 400, { ok: false, error: '尚未连接完成 VPS 节点，无法应用磁盘治理。' });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const ALLOWED = new Set(['journald', 'logrotate', 'cron', 'pruneNow', 'all']);
+        const rawActions = Array.isArray(body && body.actions) ? body.actions : ['all'];
+        const actions = [...new Set(rawActions.map((a) => String(a || '').trim()).filter((a) => ALLOWED.has(a)))];
+        if (!actions.length) {
+          sendJson(res, 400, { ok: false, error: 'actions 仅允许 journald/logrotate/cron/pruneNow/all' });
+          return;
+        }
+        const clampInt = (v, lo, hi, def) => {
+          const n = Number.parseInt(v, 10);
+          if (!Number.isFinite(n)) return def;
+          return Math.min(hi, Math.max(lo, n));
+        };
+        const safeOpts = {
+          actions,
+          journalMaxMb: clampInt(body && body.journalMaxMb, 20, 500, 80),
+          syslogMaxMb: clampInt(body && body.syslogMaxMb, 10, 200, 50),
+          serviceLogMaxMb: clampInt(body && body.serviceLogMaxMb, 10, 200, 30),
+          cronEnabled: body && body.cronEnabled === false ? false : true,
+          cronHour: clampInt(body && body.cronHour, 0, 23, 4),
+          cronMinute: clampInt(body && body.cronMinute, 0, 59, 15),
+        };
+        const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsDiskGuardApplyScript(safeOpts), {
+          timeoutMs: 90000,
+          keepTail: true,
+        });
+        const result = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_GUARD_APPLY_JSON');
+        if (!result) {
+          sendJson(res, 500, {
+            ok: false,
+            error: '治理已执行但未能解析结果',
+            outputTail: String(r.output || '').slice(-800),
+          });
+          return;
+        }
+        const stDisk = result.status && result.status.disk ? result.status.disk : null;
+        _vpsDiskCache = {
+          at: Date.now(),
+          disk: {
+            totalMb: Number(stDisk && stDisk.totalMb) || 0,
+            usedMb: Number(stDisk && stDisk.usedMb) || 0,
+            availMb: Number(result.afterAvailMb != null ? result.afterAvailMb : (stDisk && stDisk.availMb)) || 0,
+            usePct: Number(stDisk && stDisk.usePct) || 0,
+          },
+          error: null,
+        };
+        sendJson(res, 200, {
+          ok: true,
+          result,
+          disk: _vpsDiskCache.disk,
+          outputTail: String(r.output || '').slice(-800),
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
     if (req.method === 'POST' && u.pathname === '/api/updates/upgrade') {
       const envUpstream = require('./env-upstream');
       const envDesktop = require('./env-desktop');

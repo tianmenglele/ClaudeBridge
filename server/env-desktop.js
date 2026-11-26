@@ -1279,6 +1279,371 @@ printf 'TAKT_VPS_DISK_CLEANUP_JSON:{"beforeAvailMb":%s,"afterAvailMb":%s,"freedM
 `);
 }
 
+/**
+ * Read-only VPS disk-guard status probe.
+ * Emits TAKT_VPS_DISK_GUARD_STATUS_JSON:{disk,journald,logrotate,pruneCron}.
+ */
+function buildVpsDiskGuardInspectScript() {
+  return unixScript(`
+set +e
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:\${PATH:-}"
+python3 - <<'PY'
+import json, os, re, subprocess, pathlib
+
+def sh(cmd):
+    try:
+        return subprocess.check_output(cmd, shell=True, text=True, stderr=subprocess.DEVNULL, timeout=8).strip()
+    except Exception:
+        return ""
+
+def df_root():
+    line = sh("df -Pm / | awk 'NR==2 {print $2, $3, $4, $5}'")
+    total = used = avail = pct = 0
+    if line:
+        parts = line.split()
+        try:
+            total = int(float(parts[0])); used = int(float(parts[1])); avail = int(float(parts[2]))
+            pct = int(float(str(parts[3]).replace("%", "") or 0))
+        except Exception:
+            pass
+    return {"totalMb": total, "usedMb": used, "availMb": avail, "usePct": pct}
+
+home = os.path.expanduser("~")
+jconf = "/etc/systemd/journald.conf.d/90-claudebridge-cap.conf"
+journal_configured = os.path.isfile(jconf)
+journal_max = ""
+if journal_configured:
+    try:
+        txt = pathlib.Path(jconf).read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"(?im)^\\s*SystemMaxUse\\s*=\\s*(\\S+)", txt)
+        if m: journal_max = m.group(1)
+    except Exception:
+        pass
+journal_disk = sh("journalctl --disk-usage 2>/dev/null | head -n 1")
+
+rsyslog = "/etc/logrotate.d/rsyslog"
+rsyslog_capped = False
+if os.path.isfile(rsyslog):
+    try:
+        rsyslog_capped = "maxsize" in pathlib.Path(rsyslog).read_text(encoding="utf-8", errors="ignore").lower()
+    except Exception:
+        pass
+xrdp_cfg = os.path.isfile("/etc/logrotate.d/xrdp-claudebridge")
+xray_cfg = os.path.isfile("/etc/logrotate.d/xray-claudebridge")
+
+def fsize_mb(p):
+    try:
+        return round(os.path.getsize(p) / (1024 * 1024), 1)
+    except Exception:
+        return 0
+
+syslog_mb = 0
+for cand in ("/var/log/syslog", "/var/log/messages"):
+    if os.path.isfile(cand):
+        syslog_mb = fsize_mb(cand)
+        break
+xrdp_mb = fsize_mb("/var/log/xrdp.log") if os.path.isfile("/var/log/xrdp.log") else 0
+xray_mb = round(fsize_mb("/var/log/xray/error.log") + fsize_mb("/var/log/xray/access.log"), 1)
+if xray_mb <= 0:
+    for cand in ("/var/log/xray.log", "/usr/local/var/log/xray/access.log", "/usr/local/var/log/xray/error.log"):
+        if os.path.isfile(cand):
+            xray_mb = fsize_mb(cand)
+            break
+
+prune_script = os.path.join(home, ".takt", "bin", "prune-claude-old-versions.sh")
+script_exists = os.path.isfile(prune_script)
+cron_raw = sh("crontab -l 2>/dev/null || true")
+cron_line = ""
+cron_enabled = False
+for line in cron_raw.splitlines():
+    if "claudebridge-prune-claude" in line and not line.strip().startswith("#"):
+        cron_enabled = True
+        cron_line = line.strip()
+        break
+    if "claudebridge-prune-claude" in line and not cron_line:
+        cron_line = line.strip()
+
+ver_dir = pathlib.Path(home) / ".local" / "share" / "claude" / "versions"
+ver_count = 0
+if ver_dir.is_dir():
+    try:
+        ver_count = sum(1 for p in ver_dir.iterdir() if p.name not in (".", ".."))
+    except Exception:
+        ver_count = 0
+active = sh('readlink -f "$HOME/.local/bin/claude" 2>/dev/null || true')
+
+out = {
+    "disk": df_root(),
+    "journald": {"configured": journal_configured, "maxUse": journal_max or None, "diskUsage": journal_disk or None},
+    "logrotate": {
+        "rsyslogCapped": rsyslog_capped,
+        "xrdpConfigured": xrdp_cfg,
+        "xrayConfigured": xray_cfg,
+        "syslogMb": syslog_mb,
+        "xrdpMb": xrdp_mb,
+        "xrayMb": xray_mb,
+    },
+    "pruneCron": {
+        "scriptExists": script_exists,
+        "cronEnabled": cron_enabled,
+        "cronLine": cron_line or None,
+        "claudeVersionCount": ver_count,
+        "activeVersion": active or None,
+    },
+}
+print("TAKT_VPS_DISK_GUARD_STATUS_JSON:" + json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+PY
+`);
+}
+
+/**
+ * Apply VPS disk-guard actions with JS-side whitelist + integer clamps only.
+ * @param {object} [opts]
+ */
+function buildVpsDiskGuardApplyScript(opts = {}) {
+  const ALLOWED = new Set(['journald', 'logrotate', 'cron', 'pruneNow', 'all']);
+  const rawActions = Array.isArray(opts.actions) ? opts.actions : ['all'];
+  let actions = [...new Set(rawActions.map((a) => String(a || '').trim()).filter((a) => ALLOWED.has(a)))];
+  if (!actions.length) actions = ['all'];
+  const doAll = actions.includes('all');
+  const doJournal = doAll || actions.includes('journald');
+  const doLogrotate = doAll || actions.includes('logrotate');
+  const doCron = doAll || actions.includes('cron');
+  const doPruneNow = doAll || actions.includes('pruneNow');
+
+  const clampInt = (v, lo, hi, def) => {
+    const n = Number.parseInt(v, 10);
+    if (!Number.isFinite(n)) return def;
+    return Math.min(hi, Math.max(lo, n));
+  };
+  const journalMaxMb = clampInt(opts.journalMaxMb, 20, 500, 80);
+  const syslogMaxMb = clampInt(opts.syslogMaxMb, 10, 200, 50);
+  const serviceLogMaxMb = clampInt(opts.serviceLogMaxMb, 10, 200, 30);
+  const cronEnabled = opts.cronEnabled === false ? 0 : 1;
+  const cronHour = clampInt(opts.cronHour, 0, 23, 4);
+  const cronMinute = clampInt(opts.cronMinute, 0, 59, 15);
+
+  return unixScript(`
+set +e
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:\${PATH:-}"
+DO_JOURNAL=${doJournal ? 1 : 0}
+DO_LOGROTATE=${doLogrotate ? 1 : 0}
+DO_CRON=${doCron ? 1 : 0}
+DO_PRUNE_NOW=${doPruneNow ? 1 : 0}
+JOURNAL_MAX_MB=${journalMaxMb}
+SYSLOG_MAX_MB=${syslogMaxMb}
+SERVICE_LOG_MAX_MB=${serviceLogMaxMb}
+CRON_ENABLED=${cronEnabled}
+CRON_HOUR=${cronHour}
+CRON_MINUTE=${cronMinute}
+BEFORE_AVAIL="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4+0}')"
+BEFORE_AVAIL="\${BEFORE_AVAIL:-0}"
+
+if [ "$DO_JOURNAL" = "1" ]; then
+  sudo -n mkdir -p /etc/systemd/journald.conf.d 2>/dev/null || true
+  sudo -n tee /etc/systemd/journald.conf.d/90-claudebridge-cap.conf >/dev/null <<EOF
+[Journal]
+SystemMaxUse=\${JOURNAL_MAX_MB}M
+RuntimeMaxUse=\${JOURNAL_MAX_MB}M
+SystemMaxFileSize=20M
+MaxRetentionSec=7day
+EOF
+  sudo -n systemctl restart systemd-journald 2>/dev/null || true
+  sudo -n journalctl --vacuum-size=\${JOURNAL_MAX_MB}M 2>/dev/null || true
+fi
+
+if [ "$DO_LOGROTATE" = "1" ]; then
+  if [ -f /etc/logrotate.d/rsyslog ]; then
+    sudo -n cp -a /etc/logrotate.d/rsyslog /etc/logrotate.d/rsyslog.claudebridge.bak 2>/dev/null || true
+    TMP_RS="$(mktemp)"
+    awk -v mx="\${SYSLOG_MAX_MB}M" '
+      BEGIN{has_max=0}
+      {
+        line=$0
+        if (line ~ /^[[:space:]]*rotate[[:space:]]+[0-9]+/) sub(/rotate[[:space:]]+[0-9]+/, "rotate 2", line)
+        if (line ~ /^[[:space:]]*delaycompress[[:space:]]*$/) next
+        if (line ~ /^[[:space:]]*maxsize[[:space:]]+/) { print "\\tmaxsize " mx; has_max=1; next }
+        print line
+        if (line ~ /\\{/) brace=1
+        if (brace && !has_max && line ~ /^[[:space:]]*\\}/) { print "\\tmaxsize " mx; has_max=1 }
+      }
+    ' /etc/logrotate.d/rsyslog > "$TMP_RS" 2>/dev/null || true
+    if [ -s "$TMP_RS" ]; then sudo -n cp "$TMP_RS" /etc/logrotate.d/rsyslog 2>/dev/null || true; fi
+    rm -f "$TMP_RS" 2>/dev/null || true
+  fi
+  sudo -n tee /etc/logrotate.d/xrdp-claudebridge >/dev/null <<EOF
+/var/log/xrdp.log /var/log/xrdp-sesman.log {
+  weekly
+  rotate 2
+  maxsize \${SERVICE_LOG_MAX_MB}M
+  missingok
+  notifempty
+  copytruncate
+  compress
+}
+EOF
+  sudo -n tee /etc/logrotate.d/xray-claudebridge >/dev/null <<EOF
+/var/log/xray/*.log /var/log/xray.log /usr/local/var/log/xray/*.log {
+  weekly
+  rotate 2
+  maxsize \${SERVICE_LOG_MAX_MB}M
+  missingok
+  notifempty
+  copytruncate
+  compress
+}
+EOF
+  sudo -n logrotate -d /etc/logrotate.d/xrdp-claudebridge >/dev/null 2>&1 || true
+  sudo -n logrotate -d /etc/logrotate.d/xray-claudebridge >/dev/null 2>&1 || true
+  sudo -n logrotate -f /etc/logrotate.d/xrdp-claudebridge >/dev/null 2>&1 || true
+  sudo -n logrotate -f /etc/logrotate.d/xray-claudebridge >/dev/null 2>&1 || true
+  if [ -f /etc/logrotate.d/rsyslog ]; then sudo -n logrotate -f /etc/logrotate.d/rsyslog >/dev/null 2>&1 || true; fi
+fi
+
+if [ "$DO_CRON" = "1" ]; then
+  mkdir -p "$HOME/.takt/bin"
+  cat > "$HOME/.takt/bin/prune-claude-old-versions.sh" <<'PRUNEEOF'
+#!/usr/bin/env bash
+set +e
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:\${PATH:-}"
+REMOVED_VERSIONS=0
+${buildPruneOldClaudeVersionsSnippet()}
+exit 0
+PRUNEEOF
+  chmod +x "$HOME/.takt/bin/prune-claude-old-versions.sh" 2>/dev/null || true
+  EXISTING="$(crontab -l 2>/dev/null || true)"
+  FILTERED="$(printf '%s\\n' "$EXISTING" | awk '!/claudebridge-prune-claude/ {print}')"
+  if [ "$CRON_ENABLED" = "1" ]; then
+    NEW_LINE="$CRON_MINUTE $CRON_HOUR * * * $HOME/.takt/bin/prune-claude-old-versions.sh # claudebridge-prune-claude"
+    { printf '%s\\n' "$FILTERED"; printf '%s\\n' "$NEW_LINE"; } | awk 'NF>0 || NR==1' | crontab - 2>/dev/null || true
+  else
+    printf '%s\\n' "$FILTERED" | crontab - 2>/dev/null || true
+  fi
+fi
+
+if [ "$DO_PRUNE_NOW" = "1" ]; then
+  if [ -x "$HOME/.takt/bin/prune-claude-old-versions.sh" ]; then
+    bash "$HOME/.takt/bin/prune-claude-old-versions.sh" >/dev/null 2>&1 || true
+  else
+    REMOVED_VERSIONS=0
+    ${buildPruneOldClaudeVersionsSnippet()}
+  fi
+fi
+
+# Re-inspect status (python) for APPLY_JSON.status
+STATUS_JSON="$(python3 - <<'PY'
+import json, os, re, subprocess, pathlib
+
+def sh(cmd):
+    try:
+        return subprocess.check_output(cmd, shell=True, text=True, stderr=subprocess.DEVNULL, timeout=8).strip()
+    except Exception:
+        return ""
+
+def df_root():
+    line = sh("df -Pm / | awk 'NR==2 {print $2, $3, $4, $5}'")
+    total = used = avail = pct = 0
+    if line:
+        parts = line.split()
+        try:
+            total = int(float(parts[0])); used = int(float(parts[1])); avail = int(float(parts[2]))
+            pct = int(float(str(parts[3]).replace("%", "") or 0))
+        except Exception:
+            pass
+    return {"totalMb": total, "usedMb": used, "availMb": avail, "usePct": pct}
+
+home = os.path.expanduser("~")
+jconf = "/etc/systemd/journald.conf.d/90-claudebridge-cap.conf"
+journal_configured = os.path.isfile(jconf)
+journal_max = ""
+if journal_configured:
+    try:
+        txt = pathlib.Path(jconf).read_text(encoding="utf-8", errors="ignore")
+        m = re.search(r"(?im)^\\s*SystemMaxUse\\s*=\\s*(\\S+)", txt)
+        if m: journal_max = m.group(1)
+    except Exception:
+        pass
+journal_disk = sh("journalctl --disk-usage 2>/dev/null | head -n 1")
+rsyslog = "/etc/logrotate.d/rsyslog"
+rsyslog_capped = False
+if os.path.isfile(rsyslog):
+    try:
+        rsyslog_capped = "maxsize" in pathlib.Path(rsyslog).read_text(encoding="utf-8", errors="ignore").lower()
+    except Exception:
+        pass
+xrdp_cfg = os.path.isfile("/etc/logrotate.d/xrdp-claudebridge")
+xray_cfg = os.path.isfile("/etc/logrotate.d/xray-claudebridge")
+
+def fsize_mb(p):
+    try:
+        return round(os.path.getsize(p) / (1024 * 1024), 1)
+    except Exception:
+        return 0
+
+syslog_mb = 0
+for cand in ("/var/log/syslog", "/var/log/messages"):
+    if os.path.isfile(cand):
+        syslog_mb = fsize_mb(cand)
+        break
+xrdp_mb = fsize_mb("/var/log/xrdp.log") if os.path.isfile("/var/log/xrdp.log") else 0
+xray_mb = round(fsize_mb("/var/log/xray/error.log") + fsize_mb("/var/log/xray/access.log"), 1)
+if xray_mb <= 0:
+    for cand in ("/var/log/xray.log", "/usr/local/var/log/xray/access.log", "/usr/local/var/log/xray/error.log"):
+        if os.path.isfile(cand):
+            xray_mb = fsize_mb(cand)
+            break
+prune_script = os.path.join(home, ".takt", "bin", "prune-claude-old-versions.sh")
+script_exists = os.path.isfile(prune_script)
+cron_raw = sh("crontab -l 2>/dev/null || true")
+cron_line = ""
+cron_enabled = False
+for line in cron_raw.splitlines():
+    if "claudebridge-prune-claude" in line and not line.strip().startswith("#"):
+        cron_enabled = True
+        cron_line = line.strip()
+        break
+    if "claudebridge-prune-claude" in line and not cron_line:
+        cron_line = line.strip()
+ver_dir = pathlib.Path(home) / ".local" / "share" / "claude" / "versions"
+ver_count = 0
+if ver_dir.is_dir():
+    try:
+        ver_count = sum(1 for p in ver_dir.iterdir() if p.name not in (".", ".."))
+    except Exception:
+        ver_count = 0
+active = sh('readlink -f "$HOME/.local/bin/claude" 2>/dev/null || true')
+out = {
+    "disk": df_root(),
+    "journald": {"configured": journal_configured, "maxUse": journal_max or None, "diskUsage": journal_disk or None},
+    "logrotate": {"rsyslogCapped": rsyslog_capped, "xrdpConfigured": xrdp_cfg, "xrayConfigured": xray_cfg, "syslogMb": syslog_mb, "xrdpMb": xrdp_mb, "xrayMb": xray_mb},
+    "pruneCron": {"scriptExists": script_exists, "cronEnabled": cron_enabled, "cronLine": cron_line or None, "claudeVersionCount": ver_count, "activeVersion": active or None},
+}
+print(json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+PY
+)"
+
+AFTER_AVAIL="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4+0}')"
+AFTER_AVAIL="\${AFTER_AVAIL:-0}"
+FREED_MB=$((AFTER_AVAIL - BEFORE_AVAIL))
+if [ "$FREED_MB" -lt 0 ] 2>/dev/null; then FREED_MB=0; fi
+BEFORE_AVAIL="$BEFORE_AVAIL" AFTER_AVAIL="$AFTER_AVAIL" FREED_MB="$FREED_MB" STATUS_JSON="$STATUS_JSON" python3 - <<'PY'
+import json, os
+status = {}
+try:
+    status = json.loads(os.environ.get("STATUS_JSON") or "{}")
+except Exception:
+    status = {}
+out = {
+    "beforeAvailMb": int(float(os.environ.get("BEFORE_AVAIL") or 0)),
+    "afterAvailMb": int(float(os.environ.get("AFTER_AVAIL") or 0)),
+    "freedMb": int(float(os.environ.get("FREED_MB") or 0)),
+    "status": status,
+}
+print("TAKT_VPS_DISK_GUARD_APPLY_JSON:" + json.dumps(out, ensure_ascii=False, separators=(",", ":")))
+PY
+`);
+}
+
 /** 升级远端用户隔离版 CloudCLI (@cloudcli-ai/cloudcli@latest) 并平滑重启守护进程。 */
 function buildCloudCliUpgradeScript() {
   return unixScript(`
@@ -1356,6 +1721,8 @@ module.exports = {
   buildPruneOldClaudeVersionsSnippet,
   buildVpsDiskProbeScript,
   buildVpsSafeCacheCleanupScript,
+  buildVpsDiskGuardInspectScript,
+  buildVpsDiskGuardApplyScript,
   buildCloudCliEnvSh,
   buildCloudCliOnboardingPython,
   buildCloudCliProjectsSyncPython,

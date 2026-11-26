@@ -315,7 +315,8 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
   display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;justify-content:flex-end;
 }
 .quota-mini .quota-bar{width:72px;flex:0 0 72px;margin:0;height:4px}
-.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;color:#d5deec;font-size:10.5px;min-width:2.8em;text-align:right}
+.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:#d5deec;font-size:10.5px;min-width:10ch;white-space:nowrap;flex:0 0 auto;text-align:right}
+html[lang="en"] .quota-mini .qm-pct,body.takt-locale-en .quota-mini .qm-pct{min-width:13ch}
 #dlgClaudeQuota{max-width:560px;max-height:min(720px,calc(100vh - 32px));overflow:auto}
 .quota-extra-line{font-size:11.5px;color:var(--muted);margin:2px 0 6px;padding:5px 8px;border-radius:6px;background:#0d121c;border:1px dashed var(--line)}
 .quota-extra-line.on{color:#d5deec;border-style:solid;border-color:rgba(91,157,255,.3)}

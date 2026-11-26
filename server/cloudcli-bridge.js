@@ -151,34 +151,61 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     },
     filterClaudeModels: async (payload) => {
       const filterMod = require('./claude-models-filter');
+      const claudeUsage = require('./claude-usage');
       const uiPrefs = require('./ui-prefs');
       const supported = await filterMod.getSupportedModelsCached({ vpsWizard: require('./vps-wizard') });
+      const meta = filterMod.peekSupportedModelsMeta();
+      const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
       const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
-      return filterMod.filterClaudeModelsPayload(payload, supported, { showLegacy: cm.showLegacy });
+      return filterMod.filterClaudeModelsPayload(payload, supported, {
+        showLegacy: cm.showLegacy,
+        hideCreditsOnly,
+        meta,
+      });
     },
     getModelsPrefs: () => {
       const filterMod = require('./claude-models-filter');
+      const claudeUsage = require('./claude-usage');
       const uiPrefs = require('./ui-prefs');
       const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
-      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
+      const meta = filterMod.peekSupportedModelsMeta();
+      const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
+      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached(), {
+        hideCreditsOnly,
+        meta,
+      });
       return {
         showLegacy: cm.showLegacy,
+        hideCreditsOnly,
         primaryCount: summary.primaryCount,
         supportedCount: summary.supportedCount,
         legacyCount: summary.legacyCount,
+        hiddenCreditsCount: summary.hiddenCreditsCount,
+        hiddenCreditsModels: summary.hiddenCreditsModels,
+        modelEfforts: summary.modelEfforts || {},
       };
     },
     setModelsPrefs: (showLegacy) => {
       const filterMod = require('./claude-models-filter');
+      const claudeUsage = require('./claude-usage');
       const uiPrefs = require('./ui-prefs');
       const saved = uiPrefs.save({ claudeModels: { showLegacy: !!showLegacy } });
       const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
-      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
+      const meta = filterMod.peekSupportedModelsMeta();
+      const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
+      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached(), {
+        hideCreditsOnly,
+        meta,
+      });
       return {
         showLegacy: cm.showLegacy,
+        hideCreditsOnly,
         primaryCount: summary.primaryCount,
         supportedCount: summary.supportedCount,
         legacyCount: summary.legacyCount,
+        hiddenCreditsCount: summary.hiddenCreditsCount,
+        hiddenCreditsModels: summary.hiddenCreditsModels,
+        modelEfforts: summary.modelEfforts || {},
       };
     },
   });

@@ -456,7 +456,7 @@ function createCloudCliQuotaProxy(opts) {
       clientRes.writeHead(200, {
         'Content-Type': 'application/javascript; charset=utf-8',
         'Content-Length': body.length,
-        'Cache-Control': 'no-cache',
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
       });
       clientRes.end(body);
       return;

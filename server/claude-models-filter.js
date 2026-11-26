@@ -10,8 +10,11 @@
 
 const PRIMARY_ALIAS_ORDER = ['opus', 'sonnet', 'fable', 'haiku', 'default'];
 const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
+const CREDITS_ONLY_MODEL_RE = /(^|[-_\s])(fable|mythos)($|[-_\s0-9.])/i;
+const DEFAULT_CREDITS_ONLY_TIERS = ['pro', 'max', 'enterprise'];
+const EFFORT_CANONICAL_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-let _modelsCache = { at: 0, list: null, error: null };
+let _modelsCache = { at: 0, list: null, meta: null, error: null };
 let _modelsInFlight = null;
 
 function buildSupportedModelsProbeScript() {
@@ -44,12 +47,35 @@ function buildSupportedModelsProbeScript() {
     '    value: m && m.value,',
     '    resolvedModel: m && m.resolvedModel,',
     '    displayName: m && m.displayName,',
+    '    supportsEffort: typeof (m && m.supportsEffort) === "boolean" ? m.supportsEffort : undefined,',
+    '    supportedEffortLevels: Array.isArray(m && m.supportedEffortLevels)',
+    '      ? m.supportedEffortLevels.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim())',
+    '      : undefined,',
     '  }));',
     '  console.log("TAKT_CLAUDE_MODELS_JSON:" + JSON.stringify(compact));',
     '} finally {',
     '  try { q.close(); } catch {}',
     '}',
     'EOF',
+    'if command -v python3 >/dev/null 2>&1; then',
+    '  python3 - <<\'PY\' 2>/dev/null || true',
+    'import json, os',
+    'p = os.path.expanduser("~/.claude.json")',
+    'if os.path.isfile(p):',
+    '    d = json.load(open(p, "r", encoding="utf-8"))',
+    '    if isinstance(d, dict):',
+    '        gb = d.get("cachedGrowthBookFeatures") if isinstance(d.get("cachedGrowthBookFeatures"), dict) else {}',
+    '        om = gb.get("tengu_usage_overage_included_models")',
+    '        ct = gb.get("tengu_saffron_credits_only_tiers")',
+    '        dr = d.get("cachedExtraUsageDisabledReason")',
+    '        meta = {',
+    '            "overageModels": [str(x) for x in om if isinstance(x, str)] if isinstance(om, list) else [],',
+    '            "creditsOnlyTiers": [str(x) for x in ct if isinstance(x, str)] if isinstance(ct, list) else [],',
+    '            "extraUsageDisabledReason": str(dr) if isinstance(dr, str) and dr else None,',
+    '        }',
+    '        print("TAKT_CLAUDE_MODELS_META:" + json.dumps(meta, separators=(",", ":"), ensure_ascii=False))',
+    'PY',
+    'fi',
   ].join('\n');
 }
 
@@ -61,7 +87,48 @@ function parseSupportedModelsOutput(stdout) {
   try {
     const arr = JSON.parse(last);
     if (!Array.isArray(arr) || !arr.length) return null;
-    return arr.filter((item) => item && typeof item === 'object' && (item.value || item.resolvedModel));
+    return arr
+      .filter((item) => item && typeof item === 'object' && (item.value || item.resolvedModel))
+      .map((item) => {
+        const out = {
+          value: item.value,
+          resolvedModel: item.resolvedModel,
+          displayName: item.displayName,
+        };
+        if (typeof item.supportsEffort === 'boolean') {
+          out.supportsEffort = item.supportsEffort;
+        }
+        if (Array.isArray(item.supportedEffortLevels)) {
+          out.supportedEffortLevels = item.supportedEffortLevels
+            .filter((x) => typeof x === 'string' && x.trim())
+            .map((x) => x.trim());
+        }
+        return out;
+      });
+  } catch {
+    return null;
+  }
+}
+
+function parseSupportedModelsMeta(stdout) {
+  const txt = String(stdout || '');
+  const matches = txt.match(/TAKT_CLAUDE_MODELS_META:(\{[^\r\n]*\})/g);
+  if (!matches || !matches.length) return null;
+  const last = matches[matches.length - 1].slice('TAKT_CLAUDE_MODELS_META:'.length);
+  try {
+    const obj = JSON.parse(last);
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    return {
+      overageModels: Array.isArray(obj.overageModels)
+        ? obj.overageModels.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim())
+        : [],
+      creditsOnlyTiers: Array.isArray(obj.creditsOnlyTiers)
+        ? obj.creditsOnlyTiers.filter((x) => typeof x === 'string' && x.trim()).map((x) => x.trim())
+        : [],
+      extraUsageDisabledReason: typeof obj.extraUsageDisabledReason === 'string' && obj.extraUsageDisabledReason.trim()
+        ? obj.extraUsageDisabledReason.trim()
+        : null,
+    };
   } catch {
     return null;
   }
@@ -69,6 +136,62 @@ function parseSupportedModelsOutput(stdout) {
 
 function peekSupportedModelsCached() {
   return Array.isArray(_modelsCache.list) && _modelsCache.list.length ? _modelsCache.list : null;
+}
+
+function peekSupportedModelsMeta() {
+  return _modelsCache.meta || null;
+}
+
+function normalizeModelToken(s) {
+  return String(s || '').toLowerCase().replace(/^claude-/, '').replace(/[^a-z0-9]+/g, '');
+}
+
+function isCreditsOnlyModel(itemOrId, meta) {
+  if (!itemOrId) return false;
+  if (typeof itemOrId === 'object' && itemOrId.isCustom === true) return false;
+  const candidates = [];
+  if (typeof itemOrId === 'string') {
+    candidates.push(itemOrId);
+  } else if (typeof itemOrId === 'object') {
+    if (itemOrId.value) candidates.push(String(itemOrId.value));
+    if (itemOrId.resolvedModel) candidates.push(String(itemOrId.resolvedModel));
+    if (itemOrId.label) candidates.push(String(itemOrId.label));
+    if (itemOrId.displayName) candidates.push(String(itemOrId.displayName));
+  }
+  for (const c of candidates) {
+    if (CREDITS_ONLY_MODEL_RE.test(c)) return true;
+  }
+  if (meta && Array.isArray(meta.overageModels) && meta.overageModels.length) {
+    const normCandidates = candidates.map(normalizeModelToken).filter(Boolean);
+    for (const om of meta.overageModels) {
+      const normOm = normalizeModelToken(om);
+      if (!normOm) continue;
+      if (normCandidates.some((nc) => nc === normOm)) return true;
+    }
+  }
+  return false;
+}
+
+function shouldHideCreditsOnlyModels(usage, meta) {
+  const account = usage && usage.account;
+  const extra = usage && usage.windows && usage.windows.extraUsage;
+  if (account && account.authType === 'api_key') return false;
+  if (extra && typeof extra.isEnabled === 'boolean') {
+    if (extra.isEnabled === true) return false;
+    if (account && account.authType && account.authType !== 'oauth') return false;
+    if (account && account.subscription) {
+      const tiers = (meta && Array.isArray(meta.creditsOnlyTiers) && meta.creditsOnlyTiers.length)
+        ? meta.creditsOnlyTiers
+        : DEFAULT_CREDITS_ONLY_TIERS;
+      const subLower = String(account.subscription).toLowerCase();
+      return tiers.some((t) => typeof t === 'string' && t && subLower.includes(t.toLowerCase()));
+    }
+    return true;
+  }
+  if (meta && meta.extraUsageDisabledReason && (!account || !account.authType || account.authType === 'oauth')) {
+    return true;
+  }
+  return false;
 }
 
 async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
@@ -87,13 +210,15 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
       if (!ready) return peekSupportedModelsCached();
       const res = await wiz.runRemoteScript(buildSupportedModelsProbeScript(), { timeoutMs: 25000, keepTail: true });
       const parsed = parseSupportedModelsOutput(res && res.output);
+      const parsedMeta = parseSupportedModelsMeta(res && res.output);
       if (parsed && parsed.length) {
-        _modelsCache = { at: Date.now(), list: parsed, error: null };
+        _modelsCache = { at: Date.now(), list: parsed, meta: parsedMeta || _modelsCache.meta, error: null };
         return parsed;
       }
       _modelsCache = {
         at: _modelsCache.at,
         list: _modelsCache.list,
+        meta: parsedMeta || _modelsCache.meta,
         error: String((res && (res.error || res.output)) || 'probe empty').slice(-200),
       };
       return peekSupportedModelsCached();
@@ -101,6 +226,7 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
       _modelsCache = {
         at: _modelsCache.at,
         list: _modelsCache.list,
+        meta: _modelsCache.meta,
         error: e && e.message ? e.message : String(e),
       };
       return peekSupportedModelsCached();
@@ -112,7 +238,117 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
   return _modelsInFlight;
 }
 
-function summarizeSupportedModels(supportedList) {
+function buildSupportedEffortMap(supportedList) {
+  const map = Object.create(null);
+  if (!Array.isArray(supportedList) || !supportedList.length) return map;
+  const hasCliEffortMetadata = supportedList.some(
+    (m) => m && (typeof m.supportsEffort === 'boolean' || Array.isArray(m.supportedEffortLevels))
+  );
+  if (!hasCliEffortMetadata) return map;
+
+  for (const item of supportedList) {
+    if (!item || typeof item !== 'object') continue;
+    const rawLevels = Array.isArray(item.supportedEffortLevels) ? item.supportedEffortLevels : [];
+    const levels = [];
+    const seen = new Set();
+    for (const s of rawLevels) {
+      const norm = String(s || '').toLowerCase().trim();
+      if (!norm || seen.has(norm)) continue;
+      seen.add(norm);
+      levels.push(norm);
+    }
+    const supportsEffort = item.supportsEffort === true || levels.length > 0;
+    const entry = { supportsEffort, levels: supportsEffort ? levels : [] };
+    const resolved = String(item.resolvedModel || '').trim();
+    const val = String(item.value || '').trim();
+    const putKey = (k) => {
+      if (!k) return;
+      if (!map[k] || (entry.levels.length > 0 && map[k].levels.length === 0)) {
+        map[k] = entry;
+      }
+    };
+    if (resolved) {
+      putKey(resolved);
+      putKey(resolved.toLowerCase());
+    }
+    if (val) {
+      putKey(val);
+      putKey(val.toLowerCase());
+    }
+  }
+  return map;
+}
+
+function reconcileOptionEffort(opt, cliEntry, hasCliEffortMetadata) {
+  if (!hasCliEffortMetadata || !opt || opt.isCustom === true || !cliEntry) return opt;
+  if (!cliEntry.supportsEffort || !Array.isArray(cliEntry.levels) || cliEntry.levels.length === 0) {
+    if (opt.effort !== undefined) {
+      const { effort: _drop, ...rest } = opt;
+      return rest;
+    }
+    return opt;
+  }
+
+  const cliLevels = cliEntry.levels;
+  const allowed = new Set(cliLevels);
+  const existingValues = (opt.effort && Array.isArray(opt.effort.values)) ? opt.effort.values : [];
+  const existingByVal = new Map();
+  let existingHasUltracode = false;
+  let ultracodeObj = null;
+
+  for (const v of existingValues) {
+    if (!v || typeof v !== 'object') continue;
+    const norm = String(v.value || '').toLowerCase().trim();
+    if (!norm) continue;
+    if (norm === 'ultracode') {
+      existingHasUltracode = true;
+      ultracodeObj = { ...v, value: 'ultracode' };
+    } else if (!existingByVal.has(norm)) {
+      existingByVal.set(norm, { ...v, value: norm });
+    }
+  }
+
+  const isHaiku = /haiku/i.test(String(opt.value || '') + ' ' + String(opt.label || ''));
+  const nextValues = [];
+  const pushed = new Set();
+
+  for (const lvl of EFFORT_CANONICAL_ORDER) {
+    if (!allowed.has(lvl) || pushed.has(lvl)) continue;
+    pushed.add(lvl);
+    nextValues.push(existingByVal.get(lvl) || { value: lvl });
+  }
+  for (const lvl of cliLevels) {
+    if (pushed.has(lvl)) continue;
+    pushed.add(lvl);
+    nextValues.push(existingByVal.get(lvl) || { value: lvl });
+  }
+
+  if (existingHasUltracode && allowed.has('xhigh') && !isHaiku) {
+    nextValues.push(ultracodeObj || { value: 'ultracode' });
+  }
+
+  const allowedOut = new Set(nextValues.map((v) => v.value));
+  const prevDefault = opt.effort && typeof opt.effort.default === 'string'
+    ? opt.effort.default.toLowerCase().trim()
+    : '';
+  let nextDefault = prevDefault && allowedOut.has(prevDefault) ? prevDefault : '';
+  if (!nextDefault) {
+    if (allowedOut.has('medium')) nextDefault = 'medium';
+    else if (allowedOut.has('high')) nextDefault = 'high';
+    else nextDefault = nextValues[0] ? nextValues[0].value : 'medium';
+  }
+
+  return {
+    ...opt,
+    effort: {
+      default: nextDefault,
+      values: nextValues,
+    },
+  };
+}
+
+function summarizeSupportedModels(supportedList, { hideCreditsOnly = false, meta = null } = {}) {
+  const modelEfforts = buildSupportedEffortMap(supportedList);
   if (!Array.isArray(supportedList) || !supportedList.length) {
     return {
       primaryOrder: [],
@@ -122,11 +358,27 @@ function summarizeSupportedModels(supportedList) {
       primaryCount: 0,
       supportedCount: 0,
       legacyCount: 0,
+      hiddenCreditsCount: 0,
+      hiddenCreditsModels: [],
+      modelEfforts: Object.create(null),
     };
   }
   const byVal = new Map();
+  const hiddenCreditsModels = [];
+  const seenHiddenCredits = new Set();
+  const recordHiddenCredit = (item) => {
+    const label = String((item && (item.displayName || item.label || item.resolvedModel || item.value)) || '').trim();
+    if (label && !seenHiddenCredits.has(label)) {
+      seenHiddenCredits.add(label);
+      hiddenCreditsModels.push(label);
+    }
+  };
   for (const item of supportedList) {
     if (!item || typeof item !== 'object') continue;
+    if (hideCreditsOnly && isCreditsOnlyModel(item, meta)) {
+      recordHiddenCredit(item);
+      continue;
+    }
     const val = String(item.value || '').trim();
     if (val) byVal.set(val, item);
   }
@@ -140,6 +392,7 @@ function summarizeSupportedModels(supportedList) {
     if (!entry) continue;
     const resolved = String(entry.resolvedModel || entry.value || '').trim();
     if (!resolved) continue;
+    if (hideCreditsOnly && isCreditsOnlyModel(resolved, meta)) continue;
     if (alias !== 'default' && !aliasFallbackByResolved[resolved]) {
       aliasFallbackByResolved[resolved] = alias;
     }
@@ -153,6 +406,10 @@ function summarizeSupportedModels(supportedList) {
   const seenAll = new Set(primaryOrder);
   for (const item of supportedList) {
     if (!item || typeof item !== 'object') continue;
+    if (hideCreditsOnly && isCreditsOnlyModel(item, meta)) {
+      recordHiddenCredit(item);
+      continue;
+    }
     const resolved = String(item.resolvedModel || item.value || '').trim();
     if (!resolved || seenAll.has(resolved)) continue;
     seenAll.add(resolved);
@@ -170,6 +427,9 @@ function summarizeSupportedModels(supportedList) {
     primaryCount: primaryOrder.length,
     supportedCount: allSupportedOrder.length,
     legacyCount: Math.max(0, allSupportedOrder.length - primaryOrder.length),
+    hiddenCreditsCount: hiddenCreditsModels.length,
+    hiddenCreditsModels,
+    modelEfforts,
   };
 }
 
@@ -184,16 +444,19 @@ function resolveModelsContainer(payload) {
   return null;
 }
 
-function filterClaudeModelsPayload(payload, supportedList, { showLegacy = false } = {}) {
+function filterClaudeModelsPayload(payload, supportedList, { showLegacy = false, hideCreditsOnly = false, meta = null } = {}) {
   const container = resolveModelsContainer(payload);
   if (!container) return payload;
   const models = container.models;
   if (!Array.isArray(models.OPTIONS) || models.CUSTOM_MODELS_ONLY === true) return payload;
   if (!Array.isArray(supportedList) || !supportedList.length) return payload;
 
-  const summary = summarizeSupportedModels(supportedList);
+  const summary = summarizeSupportedModels(supportedList, { hideCreditsOnly, meta });
   const allowedIds = showLegacy ? summary.allSupportedOrder : summary.primaryOrder;
   if (!allowedIds.length) return payload;
+
+  const modelEfforts = summary.modelEfforts || Object.create(null);
+  const hasCliEffortMetadata = Object.keys(modelEfforts).length > 0;
 
   const customOpts = [];
   const builtInByValue = new Map();
@@ -217,10 +480,16 @@ function filterClaudeModelsPayload(payload, supportedList, { showLegacy = false 
       chosen = builtInByValue.get(summary.aliasFallbackByResolved[id]);
     }
     if (!chosen) continue;
+    if (hideCreditsOnly && isCreditsOnlyModel(chosen, meta)) continue;
     const val = String(chosen.value || '').trim();
     if (!val || pickedValues.has(val)) continue;
     pickedValues.add(val);
-    filteredBuiltIn.push(chosen);
+    const cliEntry = modelEfforts[val]
+      || modelEfforts[id]
+      || modelEfforts[val.toLowerCase()]
+      || modelEfforts[String(id || '').toLowerCase()]
+      || null;
+    filteredBuiltIn.push(reconcileOptionEffort(chosen, cliEntry, hasCliEffortMetadata));
   }
 
   if (!filteredBuiltIn.length && !customOpts.length) {
@@ -245,6 +514,9 @@ function filterClaudeModelsPayload(payload, supportedList, { showLegacy = false 
     _taktModelFilter: {
       active: true,
       showLegacy: !!showLegacy,
+      hideCreditsOnly: !!hideCreditsOnly,
+      hiddenCreditsCount: summary.hiddenCreditsCount,
+      hiddenCreditsModels: summary.hiddenCreditsModels,
       totalBefore: models.OPTIONS.length,
       totalAfter: nextOptions.length,
       primaryCount: summary.primaryCount,
@@ -263,7 +535,13 @@ module.exports = {
   DEFAULT_CACHE_TTL_MS,
   buildSupportedModelsProbeScript,
   parseSupportedModelsOutput,
+  parseSupportedModelsMeta,
   peekSupportedModelsCached,
+  peekSupportedModelsMeta,
+  isCreditsOnlyModel,
+  shouldHideCreditsOnlyModels,
+  buildSupportedEffortMap,
+  reconcileOptionEffort,
   getSupportedModelsCached,
   summarizeSupportedModels,
   filterClaudeModelsPayload,

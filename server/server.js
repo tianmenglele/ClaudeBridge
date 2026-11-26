@@ -4836,19 +4836,29 @@ const server = http.createServer(async (req, res) => {
       if (u.pathname === '/__takt/claude-models-prefs') {
         try {
           const filterMod = require('./claude-models-filter');
+          const meta = filterMod.peekSupportedModelsMeta();
+          const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
           if (req.method === 'POST') {
             const body = await readJsonBody(req);
             const saved = uiPrefs.save({ claudeModels: { showLegacy: !!(body && body.showLegacy === true) } });
             const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
-            const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
-            sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, ...summary });
+            const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached(), {
+              hideCreditsOnly,
+              meta,
+            });
+            sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, hideCreditsOnly, ...summary });
             return;
           }
           const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
           const cached = filterMod.peekSupportedModelsCached()
             || await filterMod.getSupportedModelsCached({ vpsWizard }).catch(() => null);
-          const summary = filterMod.summarizeSupportedModels(cached);
-          sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, ...summary });
+          const freshMeta = filterMod.peekSupportedModelsMeta() || meta;
+          const freshHide = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), freshMeta);
+          const summary = filterMod.summarizeSupportedModels(cached, {
+            hideCreditsOnly: freshHide,
+            meta: freshMeta,
+          });
+          sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, hideCreditsOnly: freshHide, ...summary });
         } catch (e) {
           sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
         }
@@ -4859,8 +4869,14 @@ const server = http.createServer(async (req, res) => {
           const filterMod = require('./claude-models-filter');
           const body = await readJsonBody(req, 512 * 1024);
           const supported = await filterMod.getSupportedModelsCached({ vpsWizard });
+          const meta = filterMod.peekSupportedModelsMeta();
+          const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
           const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
-          const filtered = filterMod.filterClaudeModelsPayload(body, supported, { showLegacy: cm.showLegacy });
+          const filtered = filterMod.filterClaudeModelsPayload(body, supported, {
+            showLegacy: cm.showLegacy,
+            hideCreditsOnly,
+            meta,
+          });
           sendJson(res, 200, filtered || body);
         } catch (e) {
           sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
@@ -4874,7 +4890,7 @@ const server = http.createServer(async (req, res) => {
           res.writeHead(200, {
             'Content-Type': 'application/javascript; charset=utf-8',
             'Content-Length': body.length,
-            'Cache-Control': 'no-cache',
+            'Cache-Control': 'no-store, no-cache, must-revalidate',
           });
           res.end(body);
         } catch (e) {

@@ -160,7 +160,9 @@ check(
       /function remPctFromUsed/.test(homeQuota) &&
       /quotaTierLegend|tier-legend/.test(homeQuota) &&
       /data-rem/.test(homeQuota) &&
-      /linear-gradient\(90deg,#10b981,#34d399\)/.test(homeQuota)
+      /linear-gradient\(90deg,#10b981,#34d399\)/.test(homeQuota) &&
+      /\.quota-mini\s+\.qm-pct\{[^}]*font-variant-numeric:tabular-nums[^}]*min-width:10ch/.test(homeQuota) &&
+      /html\[lang="en"\]\s+\.quota-mini\s+\.qm-pct[^}]*min-width:13ch/.test(homeQuota)
   );
 })();
 
@@ -1113,6 +1115,86 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
   const withLegacy = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, mockSupported, { showLegacy: true });
   const legacyOpts = withLegacy.data.models.OPTIONS.map((o) => o.value);
   const passthrough = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, null, { showLegacy: false });
+  const coreNoCredits = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, mockSupported, { showLegacy: false, hideCreditsOnly: true });
+  const coreNoCreditsOpts = coreNoCredits.data.models.OPTIONS.map((o) => o.value);
+  const legacyNoCredits = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, mockSupported, { showLegacy: true, hideCreditsOnly: true });
+  const legacyNoCreditsOpts = legacyNoCredits.data.models.OPTIONS.map((o) => o.value);
+  const parsedMeta = claudeModelsFilter.parseSupportedModelsMeta(
+    'log\nTAKT_CLAUDE_MODELS_META:{"overageModels":["Fable 5.2"],"creditsOnlyTiers":["pro"],"extraUsageDisabledReason":"org_level_disabled"}\ndone'
+  );
+  const mockSupportedWithEffort = [
+    { value: 'default', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { value: 'opus', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { value: 'haiku', resolvedModel: 'claude-haiku-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { value: 'claude-opus-4-6', resolvedModel: 'claude-opus-4-6', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
+    { value: 'claude-haiku-4-5-20251001', resolvedModel: 'claude-haiku-4-5-20251001' },
+  ];
+  const mockUpstreamWithOverdeclaredEffort = {
+    success: true,
+    data: {
+      provider: 'claude',
+      models: {
+        OPTIONS: [
+          {
+            value: 'claude-opus-5-5',
+            label: 'Opus 5.5',
+            isCustom: false,
+            effort: {
+              default: 'medium',
+              values: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: 'xhigh' }, { value: 'max' }, { value: 'ultracode' }],
+            },
+          },
+          {
+            value: 'claude-haiku-5-5',
+            label: 'Haiku 5.5',
+            isCustom: false,
+            effort: {
+              default: 'medium',
+              values: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: 'xhigh' }, { value: 'max' }, { value: 'ultracode' }],
+            },
+          },
+          {
+            value: 'claude-opus-4-6',
+            label: 'Opus 4.6',
+            isCustom: false,
+            effort: {
+              default: 'high',
+              values: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: 'xhigh' }, { value: 'max' }, { value: 'ultracode' }],
+            },
+          },
+          {
+            value: 'claude-haiku-4-5-20251001',
+            label: 'Haiku 4.5',
+            isCustom: false,
+            effort: {
+              default: 'medium',
+              values: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }],
+            },
+          },
+          {
+            value: 'custom-effort-model',
+            label: 'Custom Effort',
+            isCustom: true,
+            effort: {
+              default: 'low',
+              values: [{ value: 'low' }, { value: 'high' }],
+            },
+          },
+        ],
+        DEFAULT: 'claude-opus-5-5',
+        CUSTOM_MODELS_ONLY: false,
+      },
+    },
+  };
+  const reconciledLegacy = claudeModelsFilter.filterClaudeModelsPayload(
+    mockUpstreamWithOverdeclaredEffort,
+    mockSupportedWithEffort,
+    { showLegacy: true }
+  );
+  const reconciledOpts = reconciledLegacy.data.models.OPTIONS;
+  const reconciledMap = Object.fromEntries(reconciledOpts.map((o) => [o.value, o]));
+  const effortValsOf = (o) => ((o && o.effort && Array.isArray(o.effort.values)) ? o.effort.values.map((v) => v.value).join(',') : '');
+  const effortSummary = claudeModelsFilter.summarizeSupportedModels(mockSupportedWithEffort);
   check(
     'claudeModelsFilterCore',
     JSON.stringify(coreOpts) === JSON.stringify(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-haiku-5-5', 'my-custom-gateway-model']) &&
@@ -1125,6 +1207,23 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       legacyOpts.includes('claude-opus-4-6') &&
       !legacyOpts.includes('best') &&
       !legacyOpts.includes('opusplan') &&
+      JSON.stringify(coreNoCreditsOpts) === JSON.stringify(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5', 'my-custom-gateway-model']) &&
+      legacyNoCreditsOpts.length === 11 &&
+      !legacyNoCreditsOpts.includes('claude-fable-5-2') &&
+      !legacyNoCreditsOpts.includes('claude-fable-5-1') &&
+      !legacyNoCreditsOpts.includes('claude-fable-5') &&
+      legacyNoCredits.data.models._taktModelFilter.hiddenCreditsCount === 3 &&
+      effortValsOf(reconciledMap['claude-opus-5-5']) === 'low,medium,high,xhigh,max,ultracode' &&
+      effortValsOf(reconciledMap['claude-haiku-5-5']) === 'low,medium,high,xhigh,max' &&
+      effortValsOf(reconciledMap['claude-opus-4-6']) === 'low,medium,high,max' &&
+      reconciledMap['claude-haiku-4-5-20251001'].effort === undefined &&
+      effortValsOf(reconciledMap['custom-effort-model']) === 'low,high' &&
+      Boolean(effortSummary.modelEfforts && effortSummary.modelEfforts['claude-haiku-4-5-20251001'] && effortSummary.modelEfforts['claude-haiku-4-5-20251001'].supportsEffort === false) &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: false } } }) === true &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: true } } }) === false &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'api_key' }, windows: { extraUsage: { isEnabled: false } } }) === false &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels(null, { extraUsageDisabledReason: 'org_level_disabled' }) === true &&
+      Boolean(parsedMeta && parsedMeta.overageModels[0] === 'Fable 5.2' && parsedMeta.extraUsageDisabledReason === 'org_level_disabled') &&
       passthrough === mockUpstream &&
       /normalizeClaudeModels/.test(uiPrefsSrc) &&
       /filterClaudeModels/.test(quotaProxySrc) &&
@@ -1141,11 +1240,30 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
     /__TAKT_CODEX_PICKER_MOUNTED__/.test(quotaWidgetSrc) &&
       /takt-cx-model/.test(quotaWidgetSrc) &&
       /takt-cx-effort/.test(quotaWidgetSrc) &&
-      /takt-cx-bars/.test(quotaWidgetSrc) &&
+      /takt-cx-slider/.test(quotaWidgetSrc) &&
+      /takt-cx-effort-card/.test(quotaWidgetSrc) &&
       /takt-cx-native-hidden/.test(quotaWidgetSrc) &&
+      /buildEffortSteps/.test(quotaWidgetSrc) &&
+      /__taktRenderSig/.test(quotaWidgetSrc) &&
+      /pickCurrentFiber/.test(quotaWidgetSrc) &&
+      /findLivePropsFromRoot/.test(quotaWidgetSrc) &&
+      /ultracode/.test(quotaWidgetSrc) &&
+      /resolveModelEffortMeta/.test(quotaWidgetSrc) &&
+      /lookupExactBuiltinEffort/.test(quotaWidgetSrc) &&
+      /maybeSanitizeUnsupportedEffort/.test(quotaWidgetSrc) &&
+      /applyLiveCliEffortConstraint/.test(quotaWidgetSrc) &&
+      /isExtraUsageBlocked/.test(quotaWidgetSrc) &&
+      /isCreditsOnlyModelOpt/.test(quotaWidgetSrc) &&
+      /takt:claude-usage/.test(quotaWidgetSrc) &&
+      /maybeAutoRecoverBlockedModel/.test(quotaWidgetSrc) &&
       /onSelectModel/.test(quotaWidgetSrc) &&
       /onSelectEffort/.test(quotaWidgetSrc) &&
-      /readLiveProps/.test(quotaWidgetSrc)
+      /readLiveProps/.test(quotaWidgetSrc) &&
+      /chat-composer-shell/.test(quotaWidgetSrc) &&
+      /__TAKT_CLOCK_SKEW_GUARD__/.test(quotaWidgetSrc) &&
+      /shiftMessagesPayload/.test(quotaWidgetSrc) &&
+      /recordVpsDateSample/.test(quotaWidgetSrc) &&
+      !/openEffortPopover/.test(quotaWidgetSrc)
   );
 }
 check(

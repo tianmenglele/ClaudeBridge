@@ -375,9 +375,15 @@
     if (st && typeof st === 'object') {
       lastModelsPrefs = {
         showLegacy: st.showLegacy === true,
+        hideCreditsOnly: st.hideCreditsOnly === true,
         primaryCount: Number(st.primaryCount) || 0,
         supportedCount: Number(st.supportedCount) || 0,
         legacyCount: Number(st.legacyCount) || 0,
+        hiddenCreditsCount: Number(st.hiddenCreditsCount) || 0,
+        hiddenCreditsModels: Array.isArray(st.hiddenCreditsModels) ? st.hiddenCreditsModels.slice() : [],
+        modelEfforts: (st.modelEfforts && typeof st.modelEfforts === 'object')
+          ? st.modelEfforts
+          : ((lastModelsPrefs && lastModelsPrefs.modelEfforts) || {}),
       };
       window.__TAKT_MODELS_PREFS__ = lastModelsPrefs;
       try { window.dispatchEvent(new CustomEvent('takt:models-prefs', { detail: lastModelsPrefs })); } catch (_eMp) { /* ignore */ }
@@ -713,6 +719,7 @@
   function render(u) {
     lastUsage = u || lastUsage;
     if (!lastUsage) return;
+    window.__TAKT_CLAUDE_USAGE__ = lastUsage;
     var acc = lastUsage.account || {};
     var w = lastUsage.windows || {};
     var sub = acc.subscription || acc.tier || (acc.loggedIn || acc.tokenValid ? tt('已登录','Signed in') : tt('未登录','Signed out'));
@@ -958,7 +965,9 @@
         else if (j && j.locale) locale = normalizeLocale(j.locale);
         else locale = 'zh-CN';
         applyStaticUi();
+        window.__TAKT_CLAUDE_USAGE__ = j;
         if (j) render(j);
+        try { window.dispatchEvent(new CustomEvent('takt:claude-usage', { detail: j })); } catch (_eCu) { /* ignore */ }
         try { window.dispatchEvent(new CustomEvent('takt:widget-locale', { detail: locale })); } catch (_eWl2) { /* ignore */ }
         return j;
       })
@@ -1078,9 +1087,17 @@
     if (ev && ev.detail && typeof ev.detail === 'object') {
       lastModelsPrefs = {
         showLegacy: ev.detail.showLegacy === true,
+        hideCreditsOnly: ev.detail.hideCreditsOnly === true,
         primaryCount: Number(ev.detail.primaryCount) || lastModelsPrefs.primaryCount || 0,
         supportedCount: Number(ev.detail.supportedCount) || lastModelsPrefs.supportedCount || 0,
         legacyCount: Number(ev.detail.legacyCount) || lastModelsPrefs.legacyCount || 0,
+        hiddenCreditsCount: Number(ev.detail.hiddenCreditsCount) || lastModelsPrefs.hiddenCreditsCount || 0,
+        hiddenCreditsModels: Array.isArray(ev.detail.hiddenCreditsModels)
+          ? ev.detail.hiddenCreditsModels.slice()
+          : (lastModelsPrefs.hiddenCreditsModels || []),
+        modelEfforts: (ev.detail.modelEfforts && typeof ev.detail.modelEfforts === 'object')
+          ? ev.detail.modelEfforts
+          : (lastModelsPrefs.modelEfforts || {}),
       };
       if (chkLegacyModels) chkLegacyModels.checked = !!lastModelsPrefs.showLegacy;
       if (modelFilterBadge && lastModelsPrefs.supportedCount > 0) {
@@ -1093,7 +1110,7 @@
 })();
 
 
-/* === TAKT Codex-style Model & Reasoning Effort Picker === */
+/* === TAKT Codex-style Unified Model & Reasoning Effort Slider Picker === */
 (function () {
   'use strict';
   if (window.__TAKT_CODEX_PICKER_MOUNTED__) return;
@@ -1101,8 +1118,11 @@
 
   var LOCALE_KEY = 'claudebridge.widget.locale';
   var ALT_LOCALE_KEY = 'claudebridge.locale';
+  var MODEL_EFFORT_MAP_KEY = 'claudebridge.modelEffortMap';
   var CSS_ID = 'takt-codex-picker-css';
-  var EFFORT_LEVEL_SET = { default: 1, low: 1, medium: 1, high: 1, xhigh: 1, max: 1 };
+  var CREDITS_ONLY_MODEL_RE = /(^|[-_\s])(fable|mythos)($|[-_\s0-9.])/i;
+  var EFFORT_LEVEL_SET = { default: 1, none: 1, low: 1, medium: 1, high: 1, xhigh: 1, max: 1, ultracode: 1, ultra: 1 };
+  var EFFORT_RANK = { default: 0, none: 0.5, low: 1, medium: 2, high: 3, xhigh: 4, max: 5, ultracode: 6, ultra: 6 };
 
   function getLocale() {
     try {
@@ -1112,6 +1132,127 @@
     return 'zh-CN';
   }
   function tt(zh, en) { return getLocale() === 'en' ? en : zh; }
+
+  function loadModelEffortMap() {
+    try {
+      var raw = localStorage.getItem(MODEL_EFFORT_MAP_KEY);
+      if (!raw) return {};
+      var obj = JSON.parse(raw);
+      return obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    } catch (_e) {
+      return {};
+    }
+  }
+
+  function saveModelEffort(modelVal, effortVal) {
+    var m = String(modelVal || '').trim();
+    if (!m) return;
+    var map = loadModelEffortMap();
+    var norm = normalizeEffort(effortVal);
+    if (!norm || norm === 'default') delete map[m];
+    else map[m] = String(effortVal).trim();
+    try {
+      localStorage.setItem(MODEL_EFFORT_MAP_KEY, JSON.stringify(map));
+    } catch (_e) { /* ignore */ }
+  }
+
+  function isExtraUsageBlocked() {
+    var u = window.__TAKT_CLAUDE_USAGE__;
+    if (u && u.ok !== false && u.windows && u.windows.extraUsage) {
+      var acc = u.account;
+      var ex = u.windows.extraUsage;
+      if (acc && acc.authType === 'api_key') return false;
+      if (ex.isEnabled === true) return false;
+      if (ex.isEnabled === false && (!acc || !acc.authType || acc.authType === 'oauth')) {
+        return true;
+      }
+    }
+    var prefs = window.__TAKT_MODELS_PREFS__;
+    if (prefs && prefs.hideCreditsOnly === true) return true;
+    return false;
+  }
+
+  function isCreditsOnlyModelOpt(opt) {
+    if (!opt || typeof opt !== 'object') return false;
+    if (opt.isCustom === true) return false;
+    var raw = String((opt.value || '') + ' ' + (opt.label || ''));
+    if (CREDITS_ONLY_MODEL_RE.test(raw)) return true;
+    var prefs = window.__TAKT_MODELS_PREFS__;
+    if (prefs && Array.isArray(prefs.hiddenCreditsModels)) {
+      var vLow = String(opt.value || '').toLowerCase().trim();
+      var lLow = String(opt.label || '').toLowerCase().trim();
+      for (var i = 0; i < prefs.hiddenCreditsModels.length; i++) {
+        var hm = String(prefs.hiddenCreditsModels[i] || '').toLowerCase().trim();
+        if (!hm) continue;
+        if ((vLow && vLow === hm) || (lLow && lLow === hm)) return true;
+      }
+    }
+    return false;
+  }
+
+  function isBlockedModelValue(modelVal, modelOptions) {
+    if (!isExtraUsageBlocked()) return false;
+    var mv = String(modelVal || '').trim();
+    if (!mv) return false;
+    var opts = Array.isArray(modelOptions) ? modelOptions : [];
+    var matchedLabel = '';
+    for (var i = 0; i < opts.length; i++) {
+      var o = opts[i];
+      if (!o || typeof o !== 'object') continue;
+      if (o.value === mv) {
+        if (o.isCustom === true) return false;
+        matchedLabel = o.label || '';
+        break;
+      }
+    }
+    return isCreditsOnlyModelOpt({ value: mv, label: matchedLabel });
+  }
+
+  function partitionModelOptions(p) {
+    var opts = Array.isArray(p && p.modelOptions) ? p.modelOptions : [];
+    if (!isExtraUsageBlocked()) return { visible: opts, hiddenCredits: [] };
+    var visible = [];
+    var hiddenCredits = [];
+    for (var i = 0; i < opts.length; i++) {
+      var o = opts[i];
+      if (!o || typeof o !== 'object') continue;
+      if (isCreditsOnlyModelOpt(o)) hiddenCredits.push(o);
+      else visible.push(o);
+    }
+    if (visible.length === 0 && opts.length > 0) {
+      return { visible: opts, hiddenCredits: [] };
+    }
+    return { visible: visible, hiddenCredits: hiddenCredits };
+  }
+
+  function pickFallbackUsableModel(visibleOpts) {
+    var opts = Array.isArray(visibleOpts) ? visibleOpts : [];
+    if (!opts.length) return null;
+    var preferred = ['claude-opus-5-5', 'opus', 'claude-sonnet-5-5', 'sonnet'];
+    for (var p = 0; p < preferred.length; p++) {
+      for (var i = 0; i < opts.length; i++) {
+        if (opts[i] && opts[i].value === preferred[p]) return opts[i];
+      }
+    }
+    return opts[0];
+  }
+
+  function maybeAutoRecoverBlockedModel(nativeBtn, p) {
+    if (!nativeBtn || !p || typeof p.onSelectModel !== 'function') return;
+    if (!isBlockedModelValue(p.model, p.modelOptions)) return;
+    if (activePop && activePop.nativeBtn === nativeBtn && activePop.isSwitching && activePop.isSwitching()) return;
+    var curVal = String(p.model || '').trim();
+    if (!curVal || nativeBtn.__taktAutoRecoveredModel === curVal) return;
+    var part = partitionModelOptions(p);
+    var fallback = pickFallbackUsableModel(part.visible);
+    if (!fallback || !fallback.value || fallback.value === curVal || isBlockedModelValue(fallback.value, part.visible)) {
+      return;
+    }
+    nativeBtn.__taktAutoRecoveredModel = curVal;
+    Promise.resolve(p.onSelectModel(fallback.value))
+      .then(scheduleAfterReactUpdate)
+      .catch(function () { /* ignore */ });
+  }
 
   function ensureCss() {
     if (document.getElementById(CSS_ID)) return;
@@ -1123,67 +1264,165 @@
       '.takt-cx-btn{appearance:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;',
       '  border:1px solid rgba(15,23,42,.12);background:rgba(15,23,42,.04);color:#1e293b;font-size:12px;font-weight:550;line-height:1;',
       '  cursor:pointer;white-space:nowrap;min-width:0;max-width:100%;transition:background .14s,border-color .14s,box-shadow .14s,transform .08s}',
+      '.takt-cx-btn>*{pointer-events:none}',
       '.takt-cx-btn:hover{background:rgba(15,23,42,.08);border-color:rgba(15,23,42,.2)}',
       '.takt-cx-btn[aria-expanded="true"]{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.38)}',
+      '.takt-cx-btn.is-blocked{border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.1)}',
       '.takt-cx-btn:active{transform:translateY(1px)}',
       'html.dark .takt-cx-btn{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#e6edf7}',
       'html.dark .takt-cx-btn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18)}',
       'html.dark .takt-cx-btn[aria-expanded="true"]{background:rgba(91,157,255,.14);border-color:rgba(91,157,255,.45)}',
-      '.takt-cx-model{max-width:176px}',
+      'html.dark .takt-cx-btn.is-blocked{border-color:rgba(251,191,36,.48);background:rgba(245,158,11,.12)}',
+      '.takt-cx-model{max-width:248px}',
+      '.takt-cx-model-dot{width:7px;height:7px;border-radius:50%;flex:0 0 auto;background:#94a3b8;box-shadow:0 0 0 1px rgba(255,255,255,.14)}',
+      '.takt-cx-model-dot[data-family="opus"]{background:#f46b78;box-shadow:0 0 8px rgba(244,107,120,.45)}',
+      '.takt-cx-model-dot[data-family="sonnet"]{background:#818cf8;box-shadow:0 0 8px rgba(129,140,248,.45)}',
+      '.takt-cx-model-dot[data-family="fable"]{background:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.45)}',
+      '.takt-cx-model-dot[data-family="haiku"]{background:#34d399;box-shadow:0 0 8px rgba(52,211,153,.45)}',
       '.takt-cx-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
-      '.takt-cx-spark{width:13px;height:13px;flex:0 0 auto;color:#2563eb}',
-      'html.dark .takt-cx-spark{color:#7cb2ff}',
+      '.takt-cx-effort-pill{display:inline-flex;align-items:center;flex:0 0 auto;padding:2px 6px;border-radius:999px;font-size:10.5px;font-weight:650;line-height:1.2;',
+      '  background:rgba(100,116,139,.14);color:#475569;border:1px solid rgba(100,116,139,.2)}',
+      '.takt-cx-effort-pill[hidden]{display:none!important}',
+      'html.dark .takt-cx-effort-pill{background:rgba(148,163,184,.14);color:#b7c2d6;border-color:rgba(148,163,184,.2)}',
+      '.takt-cx-effort-pill.tier-low{color:#0284c7;background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.3)}',
+      'html.dark .takt-cx-effort-pill.tier-low{color:#7dd3fc;background:rgba(56,189,248,.14);border-color:rgba(56,189,248,.3)}',
+      '.takt-cx-effort-pill.tier-med{color:#4f46e5;background:rgba(99,102,241,.14);border-color:rgba(99,102,241,.3)}',
+      'html.dark .takt-cx-effort-pill.tier-med{color:#a5b4fc;background:rgba(129,140,248,.16);border-color:rgba(129,140,248,.32)}',
+      '.takt-cx-effort-pill.tier-high{color:#b45309;background:rgba(245,158,11,.15);border-color:rgba(245,158,11,.34)}',
+      'html.dark .takt-cx-effort-pill.tier-high{color:#fcd34d;background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.34)}',
+      '.takt-cx-effort-pill.tier-xhigh{color:#be123c;background:rgba(244,63,94,.15);border-color:rgba(244,63,94,.36)}',
+      'html.dark .takt-cx-effort-pill.tier-xhigh{color:#fda4af;background:rgba(244,63,94,.2);border-color:rgba(251,113,133,.38)}',
+      '.takt-cx-effort-pill.tier-max{color:#b91c1c;background:rgba(239,68,68,.16);border-color:rgba(239,68,68,.38)}',
+      'html.dark .takt-cx-effort-pill.tier-max{color:#ff8fa3;background:rgba(244,63,94,.24);border-color:rgba(255,107,138,.45)}',
+      '.takt-cx-effort-pill.tier-ultra{color:#a21caf;background:rgba(217,70,239,.16);border-color:rgba(217,70,239,.4)}',
+      'html.dark .takt-cx-effort-pill.tier-ultra{color:#f5a3ff;background:linear-gradient(90deg,rgba(162,28,175,.34),rgba(244,63,94,.34));border-color:rgba(240,171,252,.45)}',
+      '.takt-cx-effort-pill.tier-blocked{color:#b45309;background:rgba(245,158,11,.16);border-color:rgba(245,158,11,.38)}',
+      'html.dark .takt-cx-effort-pill.tier-blocked{color:#fcd34d;background:rgba(245,158,11,.18);border-color:rgba(251,191,36,.4)}',
+      '.takt-cx-chev-wrap{display:inline-flex;align-items:center;flex:0 0 auto}',
       '.takt-cx-chev{width:12px;height:12px;flex:0 0 auto;opacity:.6;transition:transform .14s ease}',
       '.takt-cx-btn[aria-expanded="true"] .takt-cx-chev{transform:rotate(180deg);opacity:.9}',
-      '.takt-cx-bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px;width:15px;flex:0 0 auto}',
-      '.takt-cx-bars i{display:block;width:2.5px;border-radius:1.5px;background:rgba(100,116,139,.32);transition:background .15s}',
-      'html.dark .takt-cx-bars i{background:rgba(148,163,184,.25)}',
-      '.takt-cx-bars i:nth-child(1){height:4px}',
-      '.takt-cx-bars i:nth-child(2){height:6.5px}',
-      '.takt-cx-bars i:nth-child(3){height:9px}',
-      '.takt-cx-bars i:nth-child(4){height:12px}',
-      '.takt-cx-bars.tier-auto i.on{background:#64748b}',
-      'html.dark .takt-cx-bars.tier-auto i.on{background:#8fa4c4}',
-      '.takt-cx-bars.tier-low i.on{background:#38bdf8}',
-      '.takt-cx-bars.tier-med i.on{background:#6366f1}',
-      'html.dark .takt-cx-bars.tier-med i.on{background:#818cf8}',
-      '.takt-cx-bars.tier-high i.on{background:#f59e0b}',
-      '.takt-cx-bars.tier-max i.on{background:#f97316}',
       '@keyframes taktCxPopIn{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
-      '.takt-cx-pop{position:fixed;z-index:2147483645;width:min(312px,calc(100vw - 20px));border-radius:14px;',
-      '  border:1px solid rgba(15,23,42,.12);background:rgba(255,255,255,.97);color:#0f172a;',
-      '  box-shadow:0 18px 46px rgba(15,23,42,.18);backdrop-filter:blur(16px);padding:6px;animation:taktCxPopIn .12s ease-out}',
-      'html.dark .takt-cx-pop{border-color:rgba(255,255,255,.12);background:rgba(20,23,31,.96);color:#edf2f7;',
-      '  box-shadow:0 20px 52px rgba(0,0,0,.62)}',
-      '.takt-cx-pop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px;',
+      '.takt-cx-pop{position:fixed;z-index:2147483645;width:min(316px,calc(100vw - 20px));border-radius:16px;',
+      '  border:1px solid rgba(15,23,42,.12);background:rgba(255,255,255,.98);color:#0f172a;',
+      '  box-shadow:0 18px 46px rgba(15,23,42,.18);backdrop-filter:blur(16px);padding:7px;animation:taktCxPopIn .12s ease-out;user-select:none;-webkit-user-select:none}',
+      'html.dark .takt-cx-pop{border-color:rgba(255,255,255,.12);background:rgba(18,20,27,.97);color:#edf2f7;',
+      '  box-shadow:0 22px 56px rgba(0,0,0,.68)}',
+      '.takt-cx-pop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 8px 6px;',
       '  font-size:11px;font-weight:650;letter-spacing:.02em;color:#64748b}',
       'html.dark .takt-cx-pop-hd{color:#8a96ab}',
-      '.takt-cx-pop-count{padding:1px 6px;border-radius:999px;font-size:10px;background:rgba(100,116,139,.12);color:#475569}',
+      '.takt-cx-pop-count{padding:1px 7px;border-radius:999px;font-size:10px;background:rgba(100,116,139,.12);color:#475569}',
       'html.dark .takt-cx-pop-count{background:rgba(255,255,255,.07);color:#a7b4c9}',
-      '.takt-cx-list{display:flex;flex-direction:column;gap:2px;max-height:min(340px,56vh);overflow-y:auto;scrollbar-width:thin}',
+      '.takt-cx-list{display:flex;flex-direction:column;gap:2px;max-height:min(240px,40vh);overflow-y:auto;scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.35) transparent}',
+      '.takt-cx-list::-webkit-scrollbar{width:5px}',
+      '.takt-cx-list::-webkit-scrollbar-track{background:transparent}',
+      '.takt-cx-list::-webkit-scrollbar-thumb{border-radius:999px;background:rgba(100,116,139,.3)}',
+      'html.dark .takt-cx-list::-webkit-scrollbar-thumb{background:rgba(148,163,184,.28)}',
+      'html.dark .takt-cx-list::-webkit-scrollbar-thumb:hover{background:rgba(148,163,184,.45)}',
       '.takt-cx-item{appearance:none;width:100%;border:1px solid transparent;border-radius:10px;background:transparent;',
       '  color:inherit;padding:7px 9px;display:flex;align-items:center;gap:9px;cursor:pointer;text-align:left;transition:background .12s,border-color .12s}',
       '.takt-cx-item:hover{background:rgba(15,23,42,.05)}',
       'html.dark .takt-cx-item:hover{background:rgba(255,255,255,.06)}',
-      '.takt-cx-item[aria-checked="true"]{background:rgba(37,99,235,.09);border-color:rgba(37,99,235,.22)}',
-      'html.dark .takt-cx-item[aria-checked="true"]{background:rgba(91,157,255,.12);border-color:rgba(91,157,255,.26)}',
-      '.takt-cx-item-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;background:rgba(100,116,139,.1)}',
-      'html.dark .takt-cx-item-ico{background:rgba(255,255,255,.05)}',
+      '.takt-cx-item[aria-checked="true"]{background:rgba(37,99,235,.08);border-color:rgba(37,99,235,.22)}',
+      'html.dark .takt-cx-item[aria-checked="true"]{background:rgba(255,255,255,.07);border-color:rgba(255,255,255,.14)}',
+      '.takt-cx-item-dot-wrap{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px}',
+      '.takt-cx-item-dot{width:8px;height:8px;border-radius:50%;background:#94a3b8}',
+      '.takt-cx-item-dot[data-family="opus"]{background:#f46b78;box-shadow:0 0 10px rgba(244,107,120,.55)}',
+      '.takt-cx-item-dot[data-family="sonnet"]{background:#818cf8;box-shadow:0 0 10px rgba(129,140,248,.55)}',
+      '.takt-cx-item-dot[data-family="fable"]{background:#38bdf8;box-shadow:0 0 10px rgba(56,189,248,.55)}',
+      '.takt-cx-item-dot[data-family="haiku"]{background:#34d399;box-shadow:0 0 10px rgba(52,211,153,.55)}',
       '.takt-cx-item-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}',
+      '.takt-cx-item-top{display:flex;align-items:center;gap:6px;min-width:0}',
       '.takt-cx-item-title{font-size:12.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.takt-cx-item-effort{flex:0 0 auto;font-size:10.5px;font-weight:650;padding:1px 6px;border-radius:999px;',
+      '  background:rgba(100,116,139,.14);color:#64748b}',
+      'html.dark .takt-cx-item-effort{background:rgba(148,163,184,.14);color:#b7c2d6}',
+      '.takt-cx-item-effort.is-saved{opacity:.7}',
+      '.takt-cx-item-effort.tier-low{color:#38bdf8;background:rgba(56,189,248,.14)}',
+      '.takt-cx-item-effort.tier-med{color:#818cf8;background:rgba(129,140,248,.16)}',
+      '.takt-cx-item-effort.tier-high{color:#fbbf24;background:rgba(245,158,11,.16)}',
+      '.takt-cx-item-effort.tier-xhigh{color:#fb7185;background:rgba(244,63,94,.2)}',
+      '.takt-cx-item-effort.tier-max{color:#ff8fa3;background:rgba(244,63,94,.24)}',
+      '.takt-cx-item-effort.tier-ultra{color:#f5a3ff;background:linear-gradient(90deg,rgba(162,28,175,.34),rgba(244,63,94,.34))}',
       '.takt-cx-item-desc{font-size:11px;line-height:1.3;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
       'html.dark .takt-cx-item-desc{color:#8c98ad}',
       '.takt-cx-check{width:14px;height:14px;flex:0 0 auto;color:#2563eb;opacity:0}',
-      'html.dark .takt-cx-check{color:#7cb2ff}',
+      'html.dark .takt-cx-check{color:#e2e8f0}',
       '.takt-cx-item[aria-checked="true"] .takt-cx-check{opacity:1}',
-      '.takt-cx-pop-ft{margin-top:5px;padding:7px 8px 4px;border-top:1px solid rgba(15,23,42,.08);display:flex;flex-direction:column;gap:3px}',
+      '.takt-cx-effort-wrap{margin-top:6px}',
+      '.takt-cx-effort-empty{padding:8px 10px;border-radius:11px;border:1px dashed rgba(100,116,139,.28);',
+      '  font-size:11px;line-height:1.35;color:#64748b;display:flex;align-items:center;justify-content:space-between;gap:8px}',
+      'html.dark .takt-cx-effort-empty{border-color:rgba(148,163,184,.2);color:#8a96ab;background:rgba(255,255,255,.02)}',
+      '.takt-cx-effort-card{padding:10px 11px 9px;border-radius:12px;border:1px solid rgba(100,116,139,.26);',
+      '  background:rgba(15,23,42,.03);transition:border-color .18s,background .18s,box-shadow .18s}',
+      'html.dark .takt-cx-effort-card{border-color:rgba(148,163,184,.24);background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.015))}',
+      '.takt-cx-effort-card[data-tier="low"]{border-color:rgba(56,189,248,.38);background:linear-gradient(180deg,rgba(56,189,248,.09),rgba(56,189,248,.02))}',
+      '.takt-cx-effort-card[data-tier="med"]{border-color:rgba(129,140,248,.4);background:linear-gradient(180deg,rgba(129,140,248,.1),rgba(129,140,248,.025))}',
+      '.takt-cx-effort-card[data-tier="high"]{border-color:rgba(245,158,11,.42);background:linear-gradient(180deg,rgba(245,158,11,.1),rgba(245,158,11,.025))}',
+      '.takt-cx-effort-card[data-tier="xhigh"]{border-color:rgba(244,63,94,.46);background:linear-gradient(180deg,rgba(244,63,94,.12),rgba(244,63,94,.03));box-shadow:inset 0 0 18px rgba(244,63,94,.06)}',
+      '.takt-cx-effort-card[data-tier="max"]{border-color:rgba(255,91,121,.52);background:linear-gradient(180deg,rgba(244,63,94,.15),rgba(244,63,94,.04));box-shadow:inset 0 0 22px rgba(244,63,94,.09)}',
+      '.takt-cx-effort-card[data-tier="ultra"]{border-color:rgba(232,121,249,.56);background:linear-gradient(180deg,rgba(192,38,211,.16),rgba(244,63,94,.05));box-shadow:inset 0 0 24px rgba(217,70,239,.1)}',
+      '.takt-cx-effort-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}',
+      '.takt-cx-effort-title{font-size:12px;font-weight:600;color:#334155}',
+      'html.dark .takt-cx-effort-title{color:#e2e8f0}',
+      '.takt-cx-effort-val{font-size:12px;font-weight:700;color:#64748b;transition:color .16s}',
+      'html.dark .takt-cx-effort-val{color:#94a3b8}',
+      '.takt-cx-effort-card[data-tier="low"] .takt-cx-effort-val{color:#0284c7}',
+      'html.dark .takt-cx-effort-card[data-tier="low"] .takt-cx-effort-val{color:#7dd3fc}',
+      '.takt-cx-effort-card[data-tier="med"] .takt-cx-effort-val{color:#4f46e5}',
+      'html.dark .takt-cx-effort-card[data-tier="med"] .takt-cx-effort-val{color:#a5b4fc}',
+      '.takt-cx-effort-card[data-tier="high"] .takt-cx-effort-val{color:#d97706}',
+      'html.dark .takt-cx-effort-card[data-tier="high"] .takt-cx-effort-val{color:#fcd34d}',
+      '.takt-cx-effort-card[data-tier="xhigh"] .takt-cx-effort-val{color:#e11d48}',
+      'html.dark .takt-cx-effort-card[data-tier="xhigh"] .takt-cx-effort-val{color:#fb7185}',
+      '.takt-cx-effort-card[data-tier="max"] .takt-cx-effort-val{color:#dc2626}',
+      'html.dark .takt-cx-effort-card[data-tier="max"] .takt-cx-effort-val{color:#ff8fa3}',
+      '.takt-cx-effort-card[data-tier="ultra"] .takt-cx-effort-val{color:#a21caf}',
+      'html.dark .takt-cx-effort-card[data-tier="ultra"] .takt-cx-effort-val{color:#f5a3ff}',
+      '.takt-cx-slider{position:relative;height:32px;border-radius:999px;cursor:pointer;touch-action:none;overflow:hidden;',
+      '  background:rgba(15,23,42,.1);border:1px solid rgba(15,23,42,.12);box-shadow:inset 0 2px 6px rgba(0,0,0,.18);outline:none}',
+      'html.dark .takt-cx-slider{background:rgba(10,12,18,.82);border-color:rgba(255,255,255,.1);box-shadow:inset 0 2px 8px rgba(0,0,0,.55)}',
+      '.takt-cx-slider:focus-visible{box-shadow:0 0 0 2px rgba(91,157,255,.55),inset 0 2px 8px rgba(0,0,0,.45)}',
+      '.takt-cx-slider-fill{position:absolute;top:0;left:0;bottom:0;border-radius:999px;width:calc(32px + (100% - 32px) * var(--cx-ratio, 0));',
+      '  background:linear-gradient(90deg,rgba(71,85,105,.55) 0%,rgba(148,163,184,.72) 100%);pointer-events:none;transition:width .16s ease,background .2s ease}',
+      '.takt-cx-slider-fill::after{content:"";position:absolute;inset:1px 1px 50% 1px;border-radius:999px;background:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0))}',
+      '.takt-cx-effort-card[data-tier="low"] .takt-cx-slider-fill{background:linear-gradient(90deg,#164e63 0%,#0284c7 55%,#38bdf8 100%)}',
+      '.takt-cx-effort-card[data-tier="med"] .takt-cx-slider-fill{background:linear-gradient(90deg,#312e81 0%,#4f46e5 55%,#818cf8 100%)}',
+      '.takt-cx-effort-card[data-tier="high"] .takt-cx-slider-fill{background:linear-gradient(90deg,#78350f 0%,#d97706 55%,#fbbf24 100%)}',
+      '.takt-cx-effort-card[data-tier="xhigh"] .takt-cx-slider-fill{background:linear-gradient(90deg,#3f1323 0%,#be123c 55%,#fb7185 100%)}',
+      '.takt-cx-effort-card[data-tier="max"] .takt-cx-slider-fill{background:linear-gradient(90deg,#4c0519 0%,#e11d48 52%,#ff6b8a 100%)}',
+      '.takt-cx-effort-card[data-tier="ultra"] .takt-cx-slider-fill{background:linear-gradient(90deg,#3b0764 0%,#a21caf 50%,#f43f5e 100%)}',
+      '.takt-cx-slider-ticks{position:absolute;inset:0;pointer-events:none}',
+      '.takt-cx-slider-tick{position:absolute;top:50%;width:4px;height:4px;border-radius:50%;transform:translate(-50%,-50%);background:rgba(255,255,255,.28)}',
+      '.takt-cx-slider-thumb{position:absolute;top:2px;width:26px;height:26px;border-radius:50%;background:#ffffff;',
+      '  left:calc(2px + (100% - 32px) * var(--cx-ratio, 0));pointer-events:none;',
+      '  box-shadow:0 2px 8px rgba(0,0,0,.42),0 0 0 1px rgba(255,255,255,.8);transition:left .16s ease,transform .12s ease}',
+      '.takt-cx-slider.is-dragging .takt-cx-slider-fill,.takt-cx-slider.is-dragging .takt-cx-slider-thumb{transition:none}',
+      '.takt-cx-slider.is-dragging .takt-cx-slider-thumb{transform:scale(1.04)}',
+      '.takt-cx-slider-scale{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-top:6px}',
+      '.takt-cx-scale-item{appearance:none;border:0;background:transparent;padding:2px 3px;border-radius:5px;font-size:10px;line-height:1.2;',
+      '  color:#64748b;cursor:pointer;white-space:nowrap;transition:color .14s,background .14s}',
+      '.takt-cx-slider-scale.is-dense .takt-cx-scale-item{font-size:9.5px;padding:2px 1px}',
+      'html.dark .takt-cx-scale-item{color:#7a869c}',
+      '.takt-cx-scale-item:hover{color:#0f172a;background:rgba(15,23,42,.06)}',
+      'html.dark .takt-cx-scale-item:hover{color:#e2e8f0;background:rgba(255,255,255,.06)}',
+      '.takt-cx-scale-item[data-active="true"]{font-weight:700;color:#0f172a}',
+      'html.dark .takt-cx-scale-item[data-active="true"]{color:#f8fafc}',
+      '.takt-cx-effort-desc{margin-top:4px;font-size:10.5px;line-height:1.35;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      'html.dark .takt-cx-effort-desc{color:#94a3b8}',
+      '.takt-cx-pop-ft{margin-top:6px;padding:7px 8px 3px;border-top:1px solid rgba(15,23,42,.08);display:flex;flex-direction:column;gap:3px}',
       'html.dark .takt-cx-pop-ft{border-top-color:rgba(255,255,255,.08)}',
       '.takt-cx-ft-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;cursor:pointer;color:#475569}',
       'html.dark .takt-cx-ft-row{color:#b6c2d6}',
       '.takt-cx-ft-row input{margin:0;accent-color:#5b9dff;cursor:pointer}',
       '.takt-cx-ft-msg{font-size:10.5px;color:#64748b}',
       'html.dark .takt-cx-ft-msg{color:#8a96ab}',
-      '@media (max-width:640px){.takt-cx-group{gap:4px}.takt-cx-btn{padding:0 8px;height:30px;font-size:11.5px}.takt-cx-model{max-width:132px}}',
+      '.takt-cx-warn-banner{margin:2px 2px 6px;padding:7px 9px;border-radius:10px;border:1px solid rgba(245,158,11,.42);background:rgba(245,158,11,.1);color:#b45309;font-size:11px;line-height:1.4}',
+      'html.dark .takt-cx-warn-banner{color:#fcd34d;background:rgba(245,158,11,.12);border-color:rgba(251,191,36,.36)}',
+      '.takt-cx-ft-note{font-size:10.5px;line-height:1.35;color:#64748b}',
+      'html.dark .takt-cx-ft-note{color:#8a96ab}',
+      '.chat-composer-shell>.absolute.bottom-full.chat-content-width{max-width:calc((100% - 1rem) * 0.8)!important}',
+      '@media (min-width:640px){.chat-composer-shell>.absolute.bottom-full.chat-content-width{max-width:calc((100% - 2rem) * 0.8)!important}}',
+      '@media (max-width:640px){.takt-cx-group{gap:4px}.takt-cx-btn{padding:0 8px;height:30px;font-size:11.5px}.takt-cx-model{max-width:196px}}',
     ].join('');
     (document.head || document.documentElement).appendChild(st);
   }
@@ -1199,92 +1438,493 @@
     return null;
   }
 
-  function readLiveProps(btn) {
-    if (!btn || !btn.isConnected) return null;
-    var fk = findFiberKey(btn);
-    if (!fk) return null;
-    var cur = btn[fk];
-    for (var hop = 0; cur && hop < 14; hop++) {
-      var p = cur.memoizedProps;
-      if (p && typeof p.onSelectModel === 'function' && typeof p.onSelectEffort === 'function'
-          && Array.isArray(p.modelOptions) && Array.isArray(p.effortOptions)) {
-        return p;
-      }
+  function findHostRoot(fiber) {
+    var cur = fiber;
+    for (var step = 0; cur && step < 240; step++) {
+      if (!cur.return) return cur;
       cur = cur.return;
     }
     return null;
   }
 
+  function isModelMenuProps(p) {
+    return Boolean(
+      p && typeof p.onSelectModel === 'function'
+      && typeof p.onSelectEffort === 'function'
+      && Array.isArray(p.modelOptions)
+      && Array.isArray(p.effortOptions)
+    );
+  }
+
+  function findLivePropsFromRoot(btn) {
+    var fk = findFiberKey(btn);
+    if (!fk) return null;
+    var top = findHostRoot(btn[fk]);
+    var rootContainer = top && top.stateNode;
+    var curRoot = rootContainer && rootContainer.current;
+    if (!curRoot || !curRoot.child) return null;
+
+    var stack = [curRoot.child];
+    var menuStack = [null];
+    var visited = 0;
+    while (stack.length > 0 && visited < 50000) {
+      visited += 1;
+      var node = stack.pop();
+      var parentMenuProps = menuStack.pop();
+      if (!node) continue;
+      var nextMenuProps = isModelMenuProps(node.memoizedProps) ? node.memoizedProps : parentMenuProps;
+      if (node.stateNode === btn) {
+        return nextMenuProps || null;
+      }
+      if (node.sibling) {
+        stack.push(node.sibling);
+        menuStack.push(parentMenuProps);
+      }
+      if (node.child) {
+        stack.push(node.child);
+        menuStack.push(nextMenuProps);
+      }
+    }
+    return null;
+  }
+
+  function pickCurrentFiber(fiber) {
+    if (!fiber) return null;
+    var alternate = fiber.alternate;
+    if (!alternate) {
+      var onlyRoot = findHostRoot(fiber);
+      if (onlyRoot && onlyRoot.stateNode && onlyRoot.stateNode.current) {
+        return onlyRoot === onlyRoot.stateNode.current ? fiber : null;
+      }
+      return fiber;
+    }
+    var a = fiber;
+    var b = alternate;
+    for (var guard = 0; guard < 240; guard++) {
+      var parentA = a.return;
+      if (parentA == null) break;
+      var parentB = parentA.alternate;
+      if (parentB == null) {
+        var nextParent = parentA.return;
+        if (nextParent != null) {
+          a = nextParent;
+          b = nextParent;
+          continue;
+        }
+        while (a.return != null) a = a.return;
+        while (b.return != null) b = b.return;
+        if (a.stateNode && a.stateNode.current) {
+          if (a.stateNode.current === a) return fiber;
+          if (a.stateNode.current === b) return alternate;
+        }
+        return null;
+      }
+      if (parentA.child === parentB.child) {
+        var child = parentA.child;
+        while (child) {
+          if (child === a) return fiber;
+          if (child === b) return alternate;
+          child = child.sibling;
+        }
+        return null;
+      }
+      if (a.return !== b.return) {
+        a = parentA;
+        b = parentB;
+      } else {
+        var didFindChild = false;
+        var ch = parentA.child;
+        while (ch) {
+          if (ch === a) {
+            didFindChild = true;
+            a = parentA;
+            b = parentB;
+            break;
+          }
+          if (ch === b) {
+            didFindChild = true;
+            a = parentB;
+            b = parentA;
+            break;
+          }
+          ch = ch.sibling;
+        }
+        if (!didFindChild) {
+          var ch2 = parentB.child;
+          while (ch2) {
+            if (ch2 === a) {
+              didFindChild = true;
+              a = parentB;
+              b = parentA;
+              break;
+            }
+            if (ch2 === b) {
+              didFindChild = true;
+              a = parentA;
+              b = parentB;
+              break;
+            }
+            ch2 = ch2.sibling;
+          }
+          if (!didFindChild) {
+            a = parentA;
+            b = parentB;
+          }
+        }
+      }
+    }
+    if (a && a.stateNode && a.stateNode.current) {
+      if (a.stateNode.current === a) return fiber;
+      if (a.stateNode.current === b) return alternate;
+    }
+    return fiber;
+  }
+
+  function readLiveProps(btn) {
+    if (!btn || !btn.isConnected) return null;
+    var rootProps = findLivePropsFromRoot(btn);
+    if (rootProps) return rootProps;
+    var fk = findFiberKey(btn);
+    if (!fk) return null;
+    var cur = pickCurrentFiber(btn[fk]);
+    for (var hop = 0; cur && hop < 24; hop++) {
+      var live = pickCurrentFiber(cur) || cur;
+      var p = live && live.memoizedProps;
+      if (isModelMenuProps(p)) {
+        return p;
+      }
+      cur = live.return;
+    }
+    return null;
+  }
+
   function normalizeEffort(val) {
-    var s = String(val || 'default').toLowerCase().trim();
+    var s = String(val == null ? 'default' : val).toLowerCase().trim();
+    if (!s || s === 'auto' || s === 'default') return 'default';
     if (EFFORT_LEVEL_SET[s]) return s;
     if (s === 'extrahigh' || s === 'extra-high' || s === 'extra_high') return 'xhigh';
-    return 'medium';
+    if (s === 'med') return 'medium';
+    if (s === 'ultra-code' || s === 'ultra_code') return 'ultracode';
+    return s;
   }
 
   function effortSpec(val) {
     var key = normalizeEffort(val);
     if (key === 'default') {
       return {
-        lit: 2,
         tier: 'auto',
         pill: tt('默认', 'Default'),
+        short: tt('默认', 'Default'),
         title: tt('默认 · Default', 'Default'),
         desc: tt('跟随模型与 Claude CLI 默认策略', 'Follow model & CLI default'),
       };
     }
+    if (key === 'none') {
+      return {
+        tier: 'low',
+        pill: tt('关闭', 'None'),
+        short: tt('关闭', 'None'),
+        title: tt('关闭 · None', 'None'),
+        desc: tt('不启用额外思考步骤', 'Disable reasoning budget'),
+      };
+    }
     if (key === 'low') {
       return {
-        lit: 1,
         tier: 'low',
         pill: tt('低', 'Low'),
+        short: tt('低', 'Low'),
         title: tt('低 · Low', 'Low'),
         desc: tt('极速直答 · 省额度与延迟最低', 'Fast direct replies · lowest quota use'),
       };
     }
+    if (key === 'medium') {
+      return {
+        tier: 'med',
+        pill: tt('中', 'Medium'),
+        short: tt('中', 'Med'),
+        title: tt('中 · Medium', 'Medium'),
+        desc: tt('日常编码与对话均衡档', 'Balanced for daily coding & chat'),
+      };
+    }
     if (key === 'high') {
       return {
-        lit: 3,
         tier: 'high',
         pill: tt('高', 'High'),
+        short: tt('高', 'High'),
         title: tt('高 · High', 'High'),
         desc: tt('复杂排障与多文件设计深度思考', 'Deep reasoning for debugging & architecture'),
       };
     }
     if (key === 'xhigh') {
       return {
-        lit: 4,
-        tier: 'max',
+        tier: 'xhigh',
         pill: tt('极高', 'XHigh'),
+        short: tt('极高', 'XHigh'),
         title: tt('极高 · XHigh', 'XHigh'),
         desc: tt('疑难系统级长链路多步推演', 'Extra-high multi-step analysis'),
       };
     }
     if (key === 'max') {
       return {
-        lit: 4,
         tier: 'max',
         pill: tt('极限', 'Max'),
+        short: tt('极限', 'Max'),
         title: tt('极限 · Max', 'Max'),
         desc: tt('最高推理预算 · 适合最复杂难题', 'Maximum reasoning budget · slowest'),
       };
     }
+    if (key === 'ultracode' || key === 'ultra') {
+      return {
+        tier: 'ultra',
+        pill: 'Ultra',
+        short: 'Ultra',
+        title: tt('Ultra · 超强编排', 'Ultra · Ultracode'),
+        desc: tt('极高推理 + 常驻动态工作流编排', 'Highest effort + standing workflow orchestration'),
+      };
+    }
+    var rawText = String(val || key).trim() || key;
     return {
-      lit: 2,
       tier: 'med',
-      pill: tt('中', 'Medium'),
-      title: tt('中 · Medium', 'Medium'),
-      desc: tt('日常编码与对话均衡档', 'Balanced for daily coding & chat'),
+      pill: rawText,
+      short: rawText,
+      title: rawText,
+      desc: tt('模型支持档位 · ', 'Model tier · ') + rawText,
     };
   }
 
-  function makeBarsHtml(val) {
-    var spec = effortSpec(val);
-    var html = '<span class="takt-cx-bars tier-' + spec.tier + '" aria-hidden="true">';
-    for (var i = 1; i <= 4; i++) {
-      html += '<i' + (i <= spec.lit ? ' class="on"' : '') + '></i>';
+  function buildEffortSteps(rawOptions) {
+    var steps = [{ value: 'default', key: 'default', description: '' }];
+    var seen = { default: true };
+    var arr = Array.isArray(rawOptions) ? rawOptions : [];
+    var parsed = [];
+    for (var i = 0; i < arr.length; i++) {
+      var item = arr[i];
+      var val = typeof item === 'string' ? item : (item && (item.value != null ? item.value : item.label));
+      if (val == null) continue;
+      val = String(val).trim();
+      if (!val) continue;
+      var key = normalizeEffort(val);
+      if (seen[key]) continue;
+      seen[key] = true;
+      parsed.push({
+        value: val,
+        key: key,
+        rank: EFFORT_RANK[key] != null ? EFFORT_RANK[key] : (3.5 + i * 0.01),
+        description: (item && typeof item === 'object' && item.description) ? String(item.description) : '',
+        order: i,
+      });
     }
-    return html + '</span>';
+    parsed.sort(function (a, b) {
+      if (a.rank !== b.rank) return a.rank - b.rank;
+      return a.order - b.order;
+    });
+    for (var j = 0; j < parsed.length; j++) {
+      steps.push({ value: parsed[j].value, key: parsed[j].key, description: parsed[j].description });
+    }
+    return steps;
+  }
+
+  function makeValObjs(arr) {
+    var out = [];
+    for (var i = 0; i < arr.length; i++) out.push({ value: arr[i] });
+    return out;
+  }
+
+  function lookupExactBuiltinEffort(modelVal) {
+    var id = String(modelVal || '').toLowerCase().trim();
+    if (!id) return null;
+    if (/^claude-haiku-4-5\b/.test(id) || /^claude-3-/.test(id) || /^claude-(opus|sonnet)-4-(0|1|5)\b/.test(id)) {
+      return { values: [], defaultEffort: '' };
+    }
+    if (id === 'default' || /^claude-(opus|sonnet)-4-6\b/.test(id)) {
+      return { values: makeValObjs(['low', 'medium', 'high', 'max']), defaultEffort: 'high' };
+    }
+    if (id === 'haiku' || /^claude-haiku-5\b/.test(id) || /^claude-haiku-5-5\b/.test(id)) {
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max']), defaultEffort: 'medium' };
+    }
+    if (/^claude-(opus|sonnet)-5-5\b/.test(id) || /^claude-fable-5-2\b/.test(id)) {
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'medium' };
+    }
+    if (/^claude-opus-4-7\b/.test(id)) {
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'xhigh' };
+    }
+    if (
+      id === 'opus' || id === 'sonnet' || id === 'fable' || id === 'best'
+      || id === 'opus[1m]' || id === 'sonnet[1m]' || id === 'opusplan'
+      || /^claude-(opus|sonnet|fable)-5(?:$|-1\b)/.test(id)
+      || /^claude-opus-4-8\b/.test(id)
+    ) {
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'high' };
+    }
+    return null;
+  }
+
+  function applyLiveCliEffortConstraint(modelVal, rawValues) {
+    var arr = Array.isArray(rawValues) ? rawValues : [];
+    var prefs = window.__TAKT_MODELS_PREFS__;
+    var cliMap = prefs && prefs.modelEfforts;
+    if (!cliMap || typeof cliMap !== 'object') return arr;
+    var mv = String(modelVal || '').trim();
+    var entry = cliMap[mv] || cliMap[mv.toLowerCase()];
+    if (!entry || typeof entry !== 'object') return arr;
+    if (entry.supportsEffort === false || !Array.isArray(entry.levels) || entry.levels.length === 0) {
+      return [];
+    }
+    var allowedSet = Object.create(null);
+    var cliLevels = [];
+    for (var i = 0; i < entry.levels.length; i++) {
+      var lv = normalizeEffort(entry.levels[i]);
+      if (!lv || lv === 'default' || allowedSet[lv]) continue;
+      allowedSet[lv] = true;
+      cliLevels.push(lv);
+    }
+    var isHaiku = /haiku/i.test(mv);
+    var rawHasUltra = false;
+    var ultraItem = null;
+    var rawByKey = Object.create(null);
+    for (var j = 0; j < arr.length; j++) {
+      var item = arr[j];
+      var val = typeof item === 'string' ? item : (item && (item.value != null ? item.value : item.label));
+      if (val == null) continue;
+      var key = normalizeEffort(val);
+      if (!key || key === 'default') continue;
+      if (key === 'ultracode' || key === 'ultra') {
+        rawHasUltra = true;
+        ultraItem = (item && typeof item === 'object') ? item : { value: 'ultracode' };
+      } else if (!rawByKey[key]) {
+        rawByKey[key] = item;
+      }
+    }
+    var out = [];
+    var seenOut = Object.create(null);
+    var canonical = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
+    for (var c = 0; c < canonical.length; c++) {
+      var ck = canonical[c];
+      if (!allowedSet[ck] || seenOut[ck]) continue;
+      seenOut[ck] = true;
+      out.push(rawByKey[ck] || { value: ck });
+    }
+    for (var m = 0; m < cliLevels.length; m++) {
+      var mk = cliLevels[m];
+      if (seenOut[mk]) continue;
+      seenOut[mk] = true;
+      out.push(rawByKey[mk] || { value: mk });
+    }
+    if (rawHasUltra && allowedSet.xhigh && !isHaiku) {
+      out.push(ultraItem || { value: 'ultracode' });
+    }
+    return out;
+  }
+
+  function resolveModelEffortMeta(p, modelVal) {
+    var opts = Array.isArray(p && p.modelOptions) ? p.modelOptions : [];
+    var opt = null;
+    var catalogHasPerModelEffort = false;
+    for (var i = 0; i < opts.length; i++) {
+      var o = opts[i];
+      if (!o || typeof o !== 'object') continue;
+      if (o.effort && Array.isArray(o.effort.values)) catalogHasPerModelEffort = true;
+      if (o.value === modelVal) opt = o;
+    }
+    if (opt && opt.isCustom === true) {
+      var customVals = (opt.effort && Array.isArray(opt.effort.values))
+        ? opt.effort.values
+        : ((modelVal === (p && p.model) && Array.isArray(p && p.effortOptions)) ? p.effortOptions : []);
+      return {
+        opt: opt,
+        values: customVals,
+        defaultEffort: (opt.effort && opt.effort.default) ? String(opt.effort.default) : '',
+        catalogHasPerModelEffort: catalogHasPerModelEffort,
+      };
+    }
+    var exact = lookupExactBuiltinEffort(modelVal);
+    if (opt) {
+      var rawVals = (opt.effort && Array.isArray(opt.effort.values)) ? opt.effort.values : [];
+      var defEff = (opt.effort && opt.effort.default)
+        ? String(opt.effort.default)
+        : (exact && exact.defaultEffort ? exact.defaultEffort : '');
+      return {
+        opt: opt,
+        values: applyLiveCliEffortConstraint(modelVal, rawVals),
+        defaultEffort: defEff,
+        catalogHasPerModelEffort: catalogHasPerModelEffort,
+      };
+    }
+    if (exact) {
+      return {
+        opt: null,
+        values: applyLiveCliEffortConstraint(modelVal, exact.values),
+        defaultEffort: exact.defaultEffort,
+        catalogHasPerModelEffort: catalogHasPerModelEffort,
+      };
+    }
+    var prefs = window.__TAKT_MODELS_PREFS__;
+    var cliMap = prefs && prefs.modelEfforts;
+    var mv = String(modelVal || '').trim();
+    var cliEntry = (cliMap && typeof cliMap === 'object') ? (cliMap[mv] || cliMap[mv.toLowerCase()]) : null;
+    if (cliEntry && typeof cliEntry === 'object') {
+      return {
+        opt: null,
+        values: cliEntry.supportsEffort ? makeValObjs(Array.isArray(cliEntry.levels) ? cliEntry.levels : []) : [],
+        defaultEffort: '',
+        catalogHasPerModelEffort: catalogHasPerModelEffort,
+      };
+    }
+    var fallbackVals = (modelVal === (p && p.model) && Array.isArray(p && p.effortOptions)) ? p.effortOptions : [];
+    return {
+      opt: null,
+      values: fallbackVals,
+      defaultEffort: '',
+      catalogHasPerModelEffort: catalogHasPerModelEffort,
+    };
+  }
+
+  function isEffortSupportedInSteps(steps, rawEffort) {
+    var key = normalizeEffort(rawEffort);
+    if (key === 'default') return true;
+    if (!Array.isArray(steps)) return false;
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i] && steps[i].key === key) return true;
+    }
+    return false;
+  }
+
+  function maybeSanitizeUnsupportedEffort(nativeBtn, p, steps) {
+    if (!nativeBtn || !p || typeof p.onSelectEffort !== 'function') return;
+    if (p.modelsLoading) return;
+    if (activePop && activePop.nativeBtn === nativeBtn && activePop.isSwitching && activePop.isSwitching()) return;
+    if (isBlockedModelValue(p.model, p.modelOptions)) return;
+    var effKey = normalizeEffort(p.effort);
+    if (effKey === 'default' || isEffortSupportedInSteps(steps, effKey)) return;
+    var guardKey = String(p.model || '') + '\u0001' + effKey;
+    if (nativeBtn.__taktSanitizedEffortKey === guardKey) return;
+    nativeBtn.__taktSanitizedEffortKey = guardKey;
+    Promise.resolve(p.onSelectEffort('default'))
+      .then(scheduleAfterReactUpdate)
+      .catch(function () { /* ignore */ });
+  }
+
+  function resolveSavedEffortForModel(modelVal, steps) {
+    if (!Array.isArray(steps) || steps.length <= 1) return 'default';
+    var map = loadModelEffortMap();
+    var saved = map[String(modelVal || '').trim()];
+    if (!saved) return 'default';
+    var key = normalizeEffort(saved);
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i].key === key) return steps[i].value;
+    }
+    return 'default';
+  }
+
+  function modelFamily(opt) {
+    if (!opt || typeof opt !== 'object') return 'custom';
+    if (opt.isCustom === true) return 'custom';
+    var raw = String((opt.label || '') + ' ' + (opt.value || '')).toLowerCase();
+    if (/opus/.test(raw)) return 'opus';
+    if (/sonnet/.test(raw)) return 'sonnet';
+    if (/fable/.test(raw)) return 'fable';
+    if (/haiku/.test(raw)) return 'haiku';
+    return 'custom';
   }
 
   function modelDesc(opt) {
@@ -1298,12 +1938,6 @@
     return opt.value && opt.label && opt.value !== opt.label ? String(opt.value) : '';
   }
 
-  function sparkSvg() {
-    return '<svg class="takt-cx-spark" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
-      + '<path d="M8 1.4l1.55 4.05L13.6 7 9.55 8.55 8 12.6 6.45 8.55 2.4 7l4.05-1.55L8 1.4z" fill="currentColor" opacity="0.92"/>'
-      + '<circle cx="12.8" cy="12.4" r="1.15" fill="currentColor" opacity="0.55"/>'
-      + '</svg>';
-  }
   function chevSvg() {
     return '<svg class="takt-cx-chev" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
       + '<path d="M4.2 6.2L8 10l3.8-3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
@@ -1315,10 +1949,28 @@
       + '</svg>';
   }
 
+  function waitNextFrame() {
+    return new Promise(function (resolve) {
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve();
+      }
+      if (typeof window.requestAnimationFrame === 'function') {
+        window.requestAnimationFrame(function () { setTimeout(finish, 18); });
+      }
+      setTimeout(finish, 40);
+    });
+  }
+
   var activePop = null;
 
   function closePopover() {
     if (!activePop) return;
+    if (activePop.cleanup) {
+      try { activePop.cleanup(); } catch (_e) { /* ignore */ }
+    }
     if (activePop.triggerBtn) activePop.triggerBtn.setAttribute('aria-expanded', 'false');
     if (activePop.el && activePop.el.parentNode) activePop.el.parentNode.removeChild(activePop.el);
     activePop = null;
@@ -1329,8 +1981,8 @@
     var r = trigger.getBoundingClientRect();
     var vw = window.innerWidth || 800;
     var vh = window.innerHeight || 600;
-    var pw = pop.offsetWidth || 290;
-    var ph = pop.offsetHeight || 220;
+    var pw = pop.offsetWidth || 316;
+    var ph = pop.offsetHeight || 280;
     var left = Math.max(10, Math.min(vw - pw - 10, r.left));
     if (left + pw > vw - 10) left = Math.max(10, vw - pw - 10);
     var spaceAbove = r.top - 12;
@@ -1358,6 +2010,77 @@
       .catch(function () { return null; });
   }
 
+  function findStepIndex(steps, rawEffort) {
+    var key = normalizeEffort(rawEffort);
+    for (var i = 0; i < steps.length; i++) {
+      if (steps[i].key === key) return i;
+    }
+    return 0;
+  }
+
+  function updateTriggerVisual(triggerBtn, p, modelOverride, effortOverride, hasEffortOverride) {
+    if (!triggerBtn || !triggerBtn.parentNode) return;
+    var group = triggerBtn.parentNode;
+    var refs = group.__taktRefs;
+    if (!refs || !refs.modelBtn) return;
+
+    var opts = Array.isArray(p && p.modelOptions) ? p.modelOptions : [];
+    var modelVal = modelOverride != null ? String(modelOverride) : (p && p.model != null ? String(p.model) : '');
+    var found = null;
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i] && opts[i].value === modelVal) {
+        found = opts[i];
+        break;
+      }
+    }
+    var modelLabel = (found && found.label) || modelVal || ((p && p.modelsLoading) ? tt('加载模型中…', 'Loading…') : tt('模型', 'Model'));
+    var fam = found ? modelFamily(found) : modelFamily({ label: modelLabel, value: modelVal });
+    var effortVal = effortOverride != null ? effortOverride : (p && p.effort);
+    var meta = resolveModelEffortMeta(p, modelVal);
+    var steps = buildEffortSteps(meta.values);
+    var hasEffort = typeof hasEffortOverride === 'boolean' ? hasEffortOverride : (steps.length > 1);
+    var effIdx = findStepIndex(steps, effortVal);
+    var displayEffort = (steps[effIdx] && steps[effIdx].value) || 'default';
+    var spec = effortSpec(displayEffort);
+    var blocked = isBlockedModelValue(modelVal, opts);
+    var part = partitionModelOptions(p);
+    var visibleCount = part.visible.length;
+    var stepsSig = steps.map(function (s) { return s.key; }).join(',');
+
+    refs.modelDot.setAttribute('data-family', fam);
+    refs.modelLabel.textContent = modelLabel;
+    refs.modelBtn.classList.toggle('is-blocked', !!blocked);
+    if (blocked) {
+      refs.effortPill.hidden = false;
+      refs.effortPill.className = 'takt-cx-effort takt-cx-effort-pill tier-blocked';
+      refs.effortPill.textContent = tt('需额外额度', 'Credits req.');
+      refs.modelBtn.title = tt('当前模型需要开启 Extra Usage：', 'Model requires Extra Usage: ') + modelLabel;
+    } else if (hasEffort) {
+      refs.effortPill.hidden = false;
+      refs.effortPill.className = 'takt-cx-effort takt-cx-effort-pill tier-' + spec.tier;
+      refs.effortPill.textContent = spec.pill;
+      refs.modelBtn.title = tt('切换模型与思考强度：', 'Model & effort: ') + modelLabel + ' · ' + spec.title;
+    } else {
+      refs.effortPill.hidden = true;
+      refs.modelBtn.title = tt('切换 Claude 模型：', 'Select model: ') + modelLabel;
+    }
+    group.__taktRenderSig = [
+      getLocale(),
+      1,
+      hasEffort ? 1 : 0,
+      isExtraUsageBlocked() ? 1 : 0,
+      blocked ? 1 : 0,
+      visibleCount,
+      stepsSig,
+      modelVal,
+      modelLabel,
+      fam,
+      normalizeEffort(displayEffort),
+      spec.pill,
+      spec.tier,
+    ].join('\u0001');
+  }
+
   function openModelPopover(nativeBtn, triggerBtn) {
     if (activePop && activePop.kind === 'model' && activePop.triggerBtn === triggerBtn) {
       closePopover();
@@ -1370,68 +2093,28 @@
     ensureCss();
     var pop = document.createElement('div');
     pop.className = 'takt-cx-pop';
-    pop.setAttribute('role', 'menu');
-    pop.setAttribute('aria-label', tt('选择模型', 'Select model'));
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-label', tt('选择模型与思考强度', 'Select model & reasoning effort'));
 
-    var opts = Array.isArray(p.modelOptions) ? p.modelOptions : [];
+    var opts0 = partitionModelOptions(p).visible;
     var hd = document.createElement('div');
     hd.className = 'takt-cx-pop-hd';
     hd.innerHTML = '<span>' + tt('选择模型', 'Select model') + '</span>'
-      + '<span class="takt-cx-pop-count">' + opts.length + tt(' 项', ' avail') + '</span>';
+      + '<span class="takt-cx-pop-count">' + opts0.length + tt(' 项', ' avail') + '</span>';
     pop.appendChild(hd);
+
+    var warnBanner = document.createElement('div');
+    warnBanner.className = 'takt-cx-warn-banner';
+    warnBanner.hidden = true;
+    pop.appendChild(warnBanner);
 
     var list = document.createElement('div');
     list.className = 'takt-cx-list';
-    if (opts.length === 0 && p.modelsLoading) {
-      var loading = document.createElement('div');
-      loading.className = 'takt-cx-item-desc';
-      loading.style.padding = '8px 10px';
-      loading.textContent = tt('正在加载可用模型…', 'Loading models…');
-      list.appendChild(loading);
-    } else {
-      for (var i = 0; i < opts.length; i++) {
-        (function (opt) {
-          var selected = opt.value === p.model;
-          var btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'takt-cx-item';
-          btn.setAttribute('role', 'menuitemradio');
-          btn.setAttribute('aria-checked', selected ? 'true' : 'false');
-          var title = document.createElement('span');
-          title.className = 'takt-cx-item-title';
-          title.textContent = opt.label || opt.value || '';
-          var descTxt = modelDesc(opt);
-          var body = document.createElement('span');
-          body.className = 'takt-cx-item-body';
-          body.appendChild(title);
-          if (descTxt) {
-            var desc = document.createElement('span');
-            desc.className = 'takt-cx-item-desc';
-            desc.textContent = descTxt;
-            body.appendChild(desc);
-          }
-          var ico = document.createElement('span');
-          ico.className = 'takt-cx-item-ico';
-          ico.innerHTML = sparkSvg();
-          var chk = document.createElement('span');
-          chk.innerHTML = checkSvg();
-          btn.appendChild(ico);
-          btn.appendChild(body);
-          btn.appendChild(chk.firstChild);
-          btn.addEventListener('click', function (ev) {
-            ev.stopPropagation();
-            var live = readLiveProps(nativeBtn);
-            closePopover();
-            if (live && typeof live.onSelectModel === 'function') {
-              live.onSelectModel(opt.value);
-              scheduleAfterReactUpdate();
-            }
-          });
-          list.appendChild(btn);
-        })(opts[i]);
-      }
-    }
     pop.appendChild(list);
+
+    var effortWrap = document.createElement('div');
+    effortWrap.className = 'takt-cx-effort-wrap';
+    pop.appendChild(effortWrap);
 
     var ft = document.createElement('div');
     ft.className = 'takt-cx-pop-ft';
@@ -1443,14 +2126,447 @@
     chk.type = 'checkbox';
     var curPrefs = window.__TAKT_MODELS_PREFS__;
     chk.checked = !!(curPrefs && curPrefs.showLegacy);
+    var ftNote = document.createElement('div');
+    ftNote.className = 'takt-cx-ft-note';
+    ftNote.hidden = true;
     var ftMsg = document.createElement('div');
     ftMsg.className = 'takt-cx-ft-msg';
     ftMsg.hidden = true;
     ftRow.appendChild(ftSpan);
     ftRow.appendChild(chk);
     ft.appendChild(ftRow);
+    ft.appendChild(ftNote);
     ft.appendChild(ftMsg);
     pop.appendChild(ft);
+
+    var viewModel = p.model;
+    var viewEffort = p.effort;
+    var switchSeq = 0;
+    var isSwitching = false;
+    var isDraggingSlider = false;
+    var selectedInlineEffortEl = null;
+    var sliderCleanup = null;
+    var lastExtraBlocked = isExtraUsageBlocked();
+    var lastStepsSig = '';
+
+    if (normalizeEffort(viewEffort) !== 'default') {
+      saveModelEffort(viewModel, viewEffort);
+    }
+
+    function renderModelRows(liveProps, curModel, curEffort) {
+      list.innerHTML = '';
+      selectedInlineEffortEl = null;
+      var part = partitionModelOptions(liveProps);
+      var opts = part.visible;
+      var countEl = hd.querySelector('.takt-cx-pop-count');
+      if (countEl) countEl.textContent = opts.length + tt(' 项', ' avail');
+
+      if (isBlockedModelValue(curModel, liveProps && liveProps.modelOptions)) {
+        warnBanner.hidden = false;
+        warnBanner.textContent = tt(
+          '当前会话所选模型需要 Extra Usage 按量额度，请选择下方可用模型',
+          'Current session model requires Extra Usage credits. Pick an available model below.'
+        );
+      } else {
+        warnBanner.hidden = true;
+      }
+
+      var prefsHiddenCount = (window.__TAKT_MODELS_PREFS__ && Number(window.__TAKT_MODELS_PREFS__.hiddenCreditsCount)) || 0;
+      if (isExtraUsageBlocked() && (part.hiddenCredits.length > 0 || prefsHiddenCount > 0)) {
+        ftNote.hidden = false;
+        ftNote.textContent = tt(
+          '已隐藏需 Extra Usage 额度的模型（如 Fable 5.2）',
+          'Hidden Extra Usage models (e.g. Fable 5.2)'
+        );
+      } else {
+        ftNote.hidden = true;
+      }
+
+      if (opts.length === 0 && liveProps && liveProps.modelsLoading) {
+        var loading = document.createElement('div');
+        loading.className = 'takt-cx-item-desc';
+        loading.style.padding = '8px 10px';
+        loading.textContent = tt('正在加载可用模型…', 'Loading models…');
+        list.appendChild(loading);
+        return;
+      }
+
+      for (var i = 0; i < opts.length; i++) {
+        (function (opt) {
+          var selected = opt.value === curModel;
+          var fam = modelFamily(opt);
+          var meta = resolveModelEffortMeta(liveProps, opt.value);
+          var steps = buildEffortSteps(meta.values);
+          var supportsEffort = steps.length > 1;
+
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'takt-cx-item';
+          btn.setAttribute('role', 'menuitemradio');
+          btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+
+          var dotWrap = document.createElement('span');
+          dotWrap.className = 'takt-cx-item-dot-wrap';
+          var dot = document.createElement('span');
+          dot.className = 'takt-cx-item-dot';
+          dot.setAttribute('data-family', fam);
+          dotWrap.appendChild(dot);
+
+          var body = document.createElement('span');
+          body.className = 'takt-cx-item-body';
+          var top = document.createElement('span');
+          top.className = 'takt-cx-item-top';
+          var title = document.createElement('span');
+          title.className = 'takt-cx-item-title';
+          title.textContent = opt.label || opt.value || '';
+          top.appendChild(title);
+
+          if (selected && supportsEffort) {
+            var eTag = document.createElement('span');
+            var curSpec = effortSpec(curEffort);
+            eTag.className = 'takt-cx-item-effort tier-' + curSpec.tier;
+            eTag.textContent = curSpec.pill;
+            selectedInlineEffortEl = eTag;
+            top.appendChild(eTag);
+          } else if (!selected && supportsEffort) {
+            var savedVal = resolveSavedEffortForModel(opt.value, steps);
+            if (normalizeEffort(savedVal) !== 'default') {
+              var sTag = document.createElement('span');
+              var sSpec = effortSpec(savedVal);
+              sTag.className = 'takt-cx-item-effort is-saved tier-' + sSpec.tier;
+              sTag.textContent = sSpec.pill;
+              top.appendChild(sTag);
+            }
+          }
+
+          body.appendChild(top);
+          var descTxt = modelDesc(opt);
+          if (descTxt) {
+            var desc = document.createElement('span');
+            desc.className = 'takt-cx-item-desc';
+            desc.textContent = descTxt;
+            body.appendChild(desc);
+          }
+
+          var chkEl = document.createElement('span');
+          chkEl.innerHTML = checkSvg();
+          btn.appendChild(dotWrap);
+          btn.appendChild(body);
+          btn.appendChild(chkEl.firstChild);
+          btn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            handleSelectModelInPlace(opt);
+          });
+          list.appendChild(btn);
+        })(opts[i]);
+      }
+    }
+
+    function renderEffortSection(liveProps, curModel, curEffort) {
+      if (sliderCleanup) {
+        try { sliderCleanup(); } catch (_e) { /* ignore */ }
+        sliderCleanup = null;
+      }
+      effortWrap.innerHTML = '';
+
+      var meta = resolveModelEffortMeta(liveProps, curModel);
+      var effortSteps = buildEffortSteps(meta.values);
+      var hasEffort = Array.isArray(meta.values) && meta.values.length > 0 && effortSteps.length > 1;
+      if (!hasEffort) {
+        var emptyBox = document.createElement('div');
+        emptyBox.className = 'takt-cx-effort-empty';
+        var emptyL = document.createElement('span');
+        emptyL.textContent = tt('思考强度', 'Reasoning Effort');
+        var emptyR = document.createElement('span');
+        emptyR.textContent = tt('当前模型不支持调节', 'Not configurable for this model');
+        emptyBox.appendChild(emptyL);
+        emptyBox.appendChild(emptyR);
+        effortWrap.appendChild(emptyBox);
+        return false;
+      }
+
+      var currentEffortIdx = findStepIndex(effortSteps, curEffort);
+      var card = document.createElement('div');
+      card.className = 'takt-cx-effort-card';
+
+      var cardHead = document.createElement('div');
+      cardHead.className = 'takt-cx-effort-head';
+      var cardTitle = document.createElement('span');
+      cardTitle.className = 'takt-cx-effort-title';
+      cardTitle.textContent = tt('思考强度', 'Reasoning Effort');
+      var cardVal = document.createElement('span');
+      cardVal.className = 'takt-cx-effort-val';
+      cardHead.appendChild(cardTitle);
+      cardHead.appendChild(cardVal);
+      card.appendChild(cardHead);
+
+      var slider = document.createElement('div');
+      slider.className = 'takt-cx-slider';
+      slider.setAttribute('role', 'slider');
+      slider.setAttribute('tabindex', '0');
+      slider.setAttribute('aria-valuemin', '0');
+      slider.setAttribute('aria-valuemax', String(effortSteps.length - 1));
+      slider.setAttribute('aria-label', tt('思考强度', 'Reasoning Effort'));
+
+      var fill = document.createElement('div');
+      fill.className = 'takt-cx-slider-fill';
+      var ticks = document.createElement('div');
+      ticks.className = 'takt-cx-slider-ticks';
+      for (var t = 0; t < effortSteps.length; t++) {
+        var tk = document.createElement('span');
+        tk.className = 'takt-cx-slider-tick';
+        var tRatio = effortSteps.length > 1 ? (t / (effortSteps.length - 1)) : 0;
+        tk.style.left = 'calc(15px + (100% - 32px) * ' + tRatio.toFixed(4) + ')';
+        ticks.appendChild(tk);
+      }
+      var thumb = document.createElement('div');
+      thumb.className = 'takt-cx-slider-thumb';
+      slider.appendChild(fill);
+      slider.appendChild(ticks);
+      slider.appendChild(thumb);
+      card.appendChild(slider);
+
+      var scale = document.createElement('div');
+      scale.className = 'takt-cx-slider-scale' + (effortSteps.length >= 7 ? ' is-dense' : '');
+      var scaleButtons = [];
+      for (var s = 0; s < effortSteps.length; s++) {
+        (function (idx, stepObj) {
+          var sb = document.createElement('button');
+          sb.type = 'button';
+          sb.className = 'takt-cx-scale-item';
+          sb.textContent = effortSpec(stepObj.value).short;
+          sb.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            selectStep(idx, true);
+          });
+          scaleButtons.push(sb);
+          scale.appendChild(sb);
+        })(s, effortSteps[s]);
+      }
+      card.appendChild(scale);
+
+      var cardDesc = document.createElement('div');
+      cardDesc.className = 'takt-cx-effort-desc';
+      card.appendChild(cardDesc);
+      effortWrap.appendChild(card);
+
+      var committedIdx = currentEffortIdx;
+      function applyStepVisual(idx, continuousRatio) {
+        var step = effortSteps[idx] || effortSteps[0];
+        var spec = effortSpec(step.value);
+        var maxIdx = Math.max(1, effortSteps.length - 1);
+        var ratio = typeof continuousRatio === 'number'
+          ? Math.max(0, Math.min(1, continuousRatio))
+          : (idx / maxIdx);
+
+        viewEffort = step.value;
+        card.setAttribute('data-tier', spec.tier);
+        slider.style.setProperty('--cx-ratio', ratio.toFixed(4));
+        slider.setAttribute('aria-valuenow', String(idx));
+        slider.setAttribute('aria-valuetext', spec.pill);
+        cardVal.textContent = spec.pill;
+
+        if (step.key === 'default' && meta.defaultEffort) {
+          var defPill = effortSpec(meta.defaultEffort).pill;
+          cardDesc.textContent = tt('跟随模型默认策略（当前模型默认：', 'Follow model default (')
+            + defPill + tt('）', ')');
+        } else if (getLocale() !== 'en' && EFFORT_LEVEL_SET[step.key]) {
+          cardDesc.textContent = spec.desc;
+        } else {
+          cardDesc.textContent = step.description ? String(step.description) : spec.desc;
+        }
+
+        for (var k = 0; k < scaleButtons.length; k++) {
+          scaleButtons[k].setAttribute('data-active', k === idx ? 'true' : 'false');
+        }
+        if (selectedInlineEffortEl) {
+          selectedInlineEffortEl.className = 'takt-cx-item-effort tier-' + spec.tier;
+          selectedInlineEffortEl.textContent = spec.pill;
+        }
+        var liveForBtn = readLiveProps(nativeBtn) || liveProps;
+        updateTriggerVisual(triggerBtn, liveForBtn, viewModel, step.value, true);
+      }
+
+      function commitStep(idx) {
+        if (idx === committedIdx) return;
+        committedIdx = idx;
+        var step = effortSteps[idx];
+        saveModelEffort(viewModel, step.value);
+        var live = readLiveProps(nativeBtn);
+        if (live && typeof live.onSelectEffort === 'function') {
+          Promise.resolve(live.onSelectEffort(step.value)).catch(function () { /* ignore */ });
+        }
+      }
+
+      function selectStep(idx, refreshReact) {
+        var clamped = Math.max(0, Math.min(effortSteps.length - 1, idx));
+        applyStepVisual(clamped);
+        commitStep(clamped);
+        if (refreshReact) scheduleAfterReactUpdate();
+      }
+
+      function pointerToRatio(clientX) {
+        var rect = slider.getBoundingClientRect();
+        var usable = Math.max(1, rect.width - 32);
+        var rel = (clientX - (rect.left + 16)) / usable;
+        return Math.max(0, Math.min(1, rel));
+      }
+
+      var draggingSlider = false;
+      var activePid = null;
+      var lastPreviewIdx = currentEffortIdx;
+
+      function onSliderMove(ev) {
+        if (!draggingSlider || (activePid != null && ev.pointerId !== activePid)) return;
+        var ratio = pointerToRatio(ev.clientX);
+        var idx = Math.round(ratio * (effortSteps.length - 1));
+        lastPreviewIdx = idx;
+        applyStepVisual(idx, ratio);
+      }
+
+      function onSliderEnd(ev) {
+        if (!draggingSlider || (activePid != null && ev.pointerId !== activePid)) return;
+        draggingSlider = false;
+        isDraggingSlider = false;
+        activePid = null;
+        slider.classList.remove('is-dragging');
+        try { slider.releasePointerCapture(ev.pointerId); } catch (_e) { /* ignore */ }
+        applyStepVisual(lastPreviewIdx);
+        commitStep(lastPreviewIdx);
+        scheduleAfterReactUpdate();
+      }
+
+      slider.addEventListener('pointerdown', function (ev) {
+        if (ev.button != null && ev.button !== 0) return;
+        ev.preventDefault();
+        ev.stopPropagation();
+        draggingSlider = true;
+        isDraggingSlider = true;
+        activePid = ev.pointerId;
+        slider.classList.add('is-dragging');
+        try { slider.setPointerCapture(ev.pointerId); } catch (_e) { /* ignore */ }
+        try { slider.focus({ preventScroll: true }); } catch (_e2) { /* ignore */ }
+        var ratio = pointerToRatio(ev.clientX);
+        var idx = Math.round(ratio * (effortSteps.length - 1));
+        lastPreviewIdx = idx;
+        applyStepVisual(idx, ratio);
+      });
+      slider.addEventListener('pointermove', onSliderMove);
+      slider.addEventListener('pointerup', onSliderEnd);
+      slider.addEventListener('pointercancel', onSliderEnd);
+
+      slider.addEventListener('keydown', function (ev) {
+        var cur = committedIdx;
+        if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          selectStep(cur - 1, true);
+        } else if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          selectStep(cur + 1, true);
+        } else if (ev.key === 'Home') {
+          ev.preventDefault();
+          selectStep(0, true);
+        } else if (ev.key === 'End') {
+          ev.preventDefault();
+          selectStep(effortSteps.length - 1, true);
+        }
+      });
+
+      sliderCleanup = function () {
+        draggingSlider = false;
+        isDraggingSlider = false;
+        activePid = null;
+      };
+      applyStepVisual(currentEffortIdx);
+      return true;
+    }
+
+    function renderAll(liveProps, curModel, curEffort) {
+      var curMeta = resolveModelEffortMeta(liveProps, curModel);
+      var curSteps = buildEffortSteps(curMeta.values);
+      lastStepsSig = curSteps.map(function (s) { return s.key; }).join(',');
+      renderModelRows(liveProps, curModel, curEffort);
+      var hasEff = renderEffortSection(liveProps, curModel, curEffort);
+      updateTriggerVisual(triggerBtn, liveProps, curModel, curEffort, hasEff);
+    }
+
+    function waitForLiveModel(targetBtn, expectedModel, maxTries) {
+      function nextTry(left) {
+        return waitNextFrame().then(function () {
+          var lp = readLiveProps(targetBtn);
+          if ((lp && lp.model === expectedModel) || left <= 1) return lp;
+          return nextTry(left - 1);
+        });
+      }
+      return nextTry(maxTries || 4);
+    }
+
+    function handleSelectModelInPlace(opt) {
+      var live = readLiveProps(nativeBtn);
+      if (!live) return;
+      if (opt.value === viewModel && opt.value === live.model && !isSwitching) return;
+
+      var opId = ++switchSeq;
+      isSwitching = true;
+
+      var targetMeta = resolveModelEffortMeta(live, opt.value);
+      var targetSteps = buildEffortSteps(targetMeta.values);
+      var desiredEffort = resolveSavedEffortForModel(opt.value, targetSteps);
+
+      viewModel = opt.value;
+      viewEffort = desiredEffort;
+      renderAll(live, viewModel, viewEffort);
+      if (pop.isConnected) positionPopover(pop, triggerBtn);
+
+      Promise.resolve()
+        .then(function () {
+          if (typeof live.onSelectModel === 'function') {
+            return live.onSelectModel(opt.value);
+          }
+        })
+        .then(function () {
+          if (opId !== switchSeq) return null;
+          return waitForLiveModel(nativeBtn, opt.value, 4);
+        })
+        .then(function (live2) {
+          if (opId !== switchSeq) return;
+          if (!live2 || live2.model !== opt.value) return;
+          var meta2 = resolveModelEffortMeta(live2, opt.value);
+          var steps2 = buildEffortSteps(meta2.values);
+          if (steps2.length <= 1 || typeof live2.onSelectEffort !== 'function') return;
+
+          var desiredKey = normalizeEffort(desiredEffort);
+          var matchedStep = null;
+          for (var j = 0; j < steps2.length; j++) {
+            if (steps2[j].key === desiredKey) {
+              matchedStep = steps2[j];
+              break;
+            }
+          }
+          var nextEff = matchedStep ? matchedStep.value : 'default';
+          if (normalizeEffort(live2.effort) !== normalizeEffort(nextEff)) {
+            return Promise.resolve(live2.onSelectEffort(nextEff)).then(waitNextFrame);
+          }
+        })
+        .then(function () {
+          if (opId !== switchSeq) return;
+          isSwitching = false;
+          scheduleAfterReactUpdate();
+          if (activePop && activePop.el === pop && pop.isConnected) {
+            var live3 = readLiveProps(nativeBtn);
+            if (live3) {
+              viewModel = live3.model;
+              viewEffort = live3.effort;
+              renderAll(live3, viewModel, viewEffort);
+              positionPopover(pop, triggerBtn);
+            }
+          }
+        }, function () {
+          if (opId !== switchSeq) return;
+          isSwitching = false;
+          scheduleAfterReactUpdate();
+        });
+    }
 
     chk.addEventListener('change', function () {
       var want = !!chk.checked;
@@ -1488,83 +2604,41 @@
       });
     }
 
+    renderAll(p, viewModel, viewEffort);
     document.body.appendChild(pop);
     triggerBtn.setAttribute('aria-expanded', 'true');
-    activePop = { el: pop, kind: 'model', triggerBtn: triggerBtn, nativeBtn: nativeBtn };
-    positionPopover(pop, triggerBtn);
-  }
-
-  function openEffortPopover(nativeBtn, triggerBtn) {
-    if (activePop && activePop.kind === 'effort' && activePop.triggerBtn === triggerBtn) {
-      closePopover();
-      return;
-    }
-    closePopover();
-    var p = readLiveProps(nativeBtn);
-    if (!p) return;
-
-    ensureCss();
-    var pop = document.createElement('div');
-    pop.className = 'takt-cx-pop';
-    pop.setAttribute('role', 'menu');
-    pop.setAttribute('aria-label', tt('思考强度', 'Reasoning effort'));
-
-    var hd = document.createElement('div');
-    hd.className = 'takt-cx-pop-hd';
-    hd.innerHTML = '<span>' + tt('思考强度', 'Reasoning effort') + '</span>';
-    pop.appendChild(hd);
-
-    var opts = [{ value: 'default', description: '' }].concat(Array.isArray(p.effortOptions) ? p.effortOptions : []);
-    var list = document.createElement('div');
-    list.className = 'takt-cx-list';
-    for (var i = 0; i < opts.length; i++) {
-      (function (opt) {
-        var val = opt && opt.value ? opt.value : 'default';
-        var selected = val === p.effort;
-        var spec = effortSpec(val);
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'takt-cx-item';
-        btn.setAttribute('role', 'menuitemradio');
-        btn.setAttribute('aria-checked', selected ? 'true' : 'false');
-
-        var ico = document.createElement('span');
-        ico.className = 'takt-cx-item-ico';
-        ico.innerHTML = makeBarsHtml(val);
-
-        var body = document.createElement('span');
-        body.className = 'takt-cx-item-body';
-        var title = document.createElement('span');
-        title.className = 'takt-cx-item-title';
-        title.textContent = spec.title;
-        var desc = document.createElement('span');
-        desc.className = 'takt-cx-item-desc';
-        desc.textContent = (opt && opt.description) ? String(opt.description) : spec.desc;
-        body.appendChild(title);
-        body.appendChild(desc);
-
-        var chk = document.createElement('span');
-        chk.innerHTML = checkSvg();
-        btn.appendChild(ico);
-        btn.appendChild(body);
-        btn.appendChild(chk.firstChild);
-        btn.addEventListener('click', function (ev) {
-          ev.stopPropagation();
-          var live = readLiveProps(nativeBtn);
-          closePopover();
-          if (live && typeof live.onSelectEffort === 'function') {
-            live.onSelectEffort(val);
-            scheduleAfterReactUpdate();
-          }
-        });
-        list.appendChild(btn);
-      })(opts[i]);
-    }
-    pop.appendChild(list);
-
-    document.body.appendChild(pop);
-    triggerBtn.setAttribute('aria-expanded', 'true');
-    activePop = { el: pop, kind: 'effort', triggerBtn: triggerBtn, nativeBtn: nativeBtn };
+    activePop = {
+      el: pop,
+      kind: 'model',
+      triggerBtn: triggerBtn,
+      nativeBtn: nativeBtn,
+      cleanup: function () {
+        if (sliderCleanup) sliderCleanup();
+        sliderCleanup = null;
+      },
+      isSwitching: function () { return isSwitching || isDraggingSlider; },
+      syncFromLive: function (liveProps) {
+        if (!liveProps || !pop.isConnected || isSwitching || isDraggingSlider) return;
+        var curExtraBlocked = isExtraUsageBlocked();
+        var curStepsSig = buildEffortSteps(resolveModelEffortMeta(liveProps, viewModel).values)
+          .map(function (s) { return s.key; })
+          .join(',');
+        if (
+          liveProps.model === viewModel
+          && normalizeEffort(liveProps.effort) === normalizeEffort(viewEffort)
+          && curExtraBlocked === lastExtraBlocked
+          && curStepsSig === lastStepsSig
+        ) {
+          return;
+        }
+        lastExtraBlocked = curExtraBlocked;
+        lastStepsSig = curStepsSig;
+        viewModel = liveProps.model;
+        viewEffort = liveProps.effort;
+        renderAll(liveProps, viewModel, viewEffort);
+        positionPopover(pop, triggerBtn);
+      },
+    };
     positionPopover(pop, triggerBtn);
   }
 
@@ -1577,45 +2651,66 @@
       if (activePop && activePop.nativeBtn === nativeBtn) closePopover();
       return false;
     }
+    var modelVal = p.model != null ? String(p.model) : '';
     var hasModels = (Array.isArray(p.modelOptions) && p.modelOptions.length > 0) || !!p.modelsLoading;
-    var hasEffort = Array.isArray(p.effortOptions) && p.effortOptions.length > 0;
+    var meta = resolveModelEffortMeta(p, modelVal);
+    var steps = buildEffortSteps(meta.values);
+    var hasEffort = steps.length > 1;
     if (!hasModels && !hasEffort) {
-      group.style.display = 'none';
+      if (group.__taktRenderSig !== 'hidden') {
+        group.__taktRenderSig = 'hidden';
+        group.style.display = 'none';
+      }
       return true;
     }
-    group.style.display = '';
-    var modelBtn = group.querySelector('.takt-cx-model');
-    var effortBtn = group.querySelector('.takt-cx-effort');
 
-    if (modelBtn) {
-      modelBtn.style.display = hasModels ? '' : 'none';
-      if (hasModels) {
-        var found = null;
-        for (var i = 0; i < p.modelOptions.length; i++) {
-          if (p.modelOptions[i] && p.modelOptions[i].value === p.model) {
-            found = p.modelOptions[i];
-            break;
-          }
-        }
-        var modelLabel = (found && found.label) || p.model || (p.modelsLoading ? tt('加载模型中…', 'Loading…') : tt('模型', 'Model'));
-        modelBtn.innerHTML = sparkSvg()
-          + '<span class="takt-cx-label"></span>'
-          + chevSvg();
-        modelBtn.querySelector('.takt-cx-label').textContent = modelLabel;
-        modelBtn.title = tt('切换 Claude 模型：', 'Select model: ') + modelLabel;
-      }
+    if (activePop && activePop.nativeBtn === nativeBtn && activePop.isSwitching && activePop.isSwitching()) {
+      return true;
     }
 
-    if (effortBtn) {
-      effortBtn.style.display = hasEffort ? '' : 'none';
-      if (hasEffort) {
-        var spec = effortSpec(p.effort);
-        effortBtn.innerHTML = makeBarsHtml(p.effort)
-          + '<span class="takt-cx-label"></span>'
-          + chevSvg();
-        effortBtn.querySelector('.takt-cx-label').textContent = spec.pill;
-        effortBtn.title = tt('思考强度：', 'Reasoning effort: ') + spec.title;
+    maybeAutoRecoverBlockedModel(nativeBtn, p);
+    maybeSanitizeUnsupportedEffort(nativeBtn, p, steps);
+
+    var found = null;
+    var opts = Array.isArray(p.modelOptions) ? p.modelOptions : [];
+    for (var i = 0; i < opts.length; i++) {
+      if (opts[i] && opts[i].value === p.model) {
+        found = opts[i];
+        break;
       }
+    }
+    var modelLabel = (found && found.label) || modelVal || (p.modelsLoading ? tt('加载模型中…', 'Loading…') : tt('模型', 'Model'));
+    var fam = found ? modelFamily(found) : modelFamily({ label: modelLabel, value: modelVal });
+    var effIdx = findStepIndex(steps, p.effort);
+    var displayEffort = (steps[effIdx] && steps[effIdx].value) || 'default';
+    var effortKey = normalizeEffort(displayEffort);
+    var spec = effortSpec(effortKey);
+    var extraBlocked = isExtraUsageBlocked();
+    var blocked = isBlockedModelValue(modelVal, opts);
+    var visibleCount = partitionModelOptions(p).visible.length;
+    var stepsSig = steps.map(function (s) { return s.key; }).join(',');
+
+    var sig = [
+      getLocale(),
+      hasModels ? 1 : 0,
+      hasEffort ? 1 : 0,
+      extraBlocked ? 1 : 0,
+      blocked ? 1 : 0,
+      visibleCount,
+      stepsSig,
+      modelVal,
+      modelLabel,
+      fam,
+      effortKey,
+      spec.pill,
+      spec.tier,
+    ].join('\u0001');
+    if (group.__taktRenderSig === sig) return true;
+
+    group.style.display = '';
+    updateTriggerVisual(group.__taktRefs && group.__taktRefs.modelBtn, p, modelVal, displayEffort, hasEffort);
+    if (activePop && activePop.nativeBtn === nativeBtn && activePop.syncFromLive) {
+      activePop.syncFromLive(p);
     }
     return true;
   }
@@ -1638,25 +2733,41 @@
     var modelBtn = document.createElement('button');
     modelBtn.type = 'button';
     modelBtn.className = 'takt-cx-btn takt-cx-model';
-    modelBtn.setAttribute('aria-haspopup', 'menu');
+    modelBtn.setAttribute('aria-haspopup', 'dialog');
     modelBtn.setAttribute('aria-expanded', 'false');
+
+    var modelDot = document.createElement('span');
+    modelDot.className = 'takt-cx-model-dot';
+
+    var modelLabel = document.createElement('span');
+    modelLabel.className = 'takt-cx-label';
+
+    var effortPill = document.createElement('span');
+    effortPill.className = 'takt-cx-effort takt-cx-effort-pill';
+    effortPill.hidden = true;
+
+    var chevWrap = document.createElement('span');
+    chevWrap.className = 'takt-cx-chev-wrap';
+    chevWrap.innerHTML = chevSvg();
+
+    modelBtn.appendChild(modelDot);
+    modelBtn.appendChild(modelLabel);
+    modelBtn.appendChild(effortPill);
+    modelBtn.appendChild(chevWrap);
+
     modelBtn.addEventListener('click', function (ev) {
       ev.stopPropagation();
       openModelPopover(nativeBtn, modelBtn);
     });
 
-    var effortBtn = document.createElement('button');
-    effortBtn.type = 'button';
-    effortBtn.className = 'takt-cx-btn takt-cx-effort';
-    effortBtn.setAttribute('aria-haspopup', 'menu');
-    effortBtn.setAttribute('aria-expanded', 'false');
-    effortBtn.addEventListener('click', function (ev) {
-      ev.stopPropagation();
-      openEffortPopover(nativeBtn, effortBtn);
-    });
+    group.__taktRefs = {
+      modelBtn: modelBtn,
+      modelDot: modelDot,
+      modelLabel: modelLabel,
+      effortPill: effortPill,
+    };
 
     group.appendChild(modelBtn);
-    group.appendChild(effortBtn);
     nativeBtn.parentNode.insertBefore(group, nativeBtn);
     syncGroup(nativeBtn, group);
 
@@ -1688,20 +2799,54 @@
     }
   }
 
+  function hasLiveMountedPicker() {
+    var g = document.querySelector('[data-takt-codex-picker="1"]');
+    if (!g || !g.isConnected) return false;
+    var next = g.nextElementSibling;
+    return !!(next && next.isConnected && next.getAttribute('data-takt-native-picker') === '1');
+  }
+
+  function isOwnPickerMutation(muts) {
+    if (!muts || !muts.length) return false;
+    for (var i = 0; i < muts.length; i++) {
+      var t = muts[i] && muts[i].target;
+      if (!t) return false;
+      var el = t.nodeType === 1 ? t : t.parentElement;
+      if (!el || !el.closest) return false;
+      if (!el.closest('[data-takt-codex-picker="1"], .takt-cx-pop, #takt-cloudcli-quota-host')) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   var rafPending = false;
-  function scheduleScan() {
-    if (rafPending) return;
-    rafPending = true;
-    var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
-    raf(function () {
-      rafPending = false;
+  var throttleTimer = null;
+  function scheduleScan(immediate) {
+    if (immediate || !hasLiveMountedPicker()) {
+      if (throttleTimer) {
+        clearTimeout(throttleTimer);
+        throttleTimer = null;
+      }
+      if (rafPending) return;
+      rafPending = true;
+      var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+      raf(function () {
+        rafPending = false;
+        scanAndSync();
+      });
+      return;
+    }
+    if (throttleTimer || rafPending) return;
+    throttleTimer = setTimeout(function () {
+      throttleTimer = null;
       scanAndSync();
-    });
+    }, 160);
   }
 
   function scheduleAfterReactUpdate() {
-    scheduleScan();
-    setTimeout(scheduleScan, 80);
+    scheduleScan(true);
+    setTimeout(function () { scheduleScan(true); }, 80);
   }
 
   document.addEventListener('pointerdown', function (ev) {
@@ -1722,12 +2867,165 @@
 
   window.addEventListener('takt:widget-locale', function () {
     closePopover();
-    scheduleScan();
+    scheduleScan(true);
   });
 
+  function refreshAllPickersFromExternalState() {
+    var mounted = document.querySelectorAll('[data-takt-codex-picker="1"]');
+    for (var i = 0; i < mounted.length; i++) {
+      mounted[i].__taktRenderSig = '';
+    }
+    scheduleScan(true);
+  }
+  window.addEventListener('takt:claude-usage', refreshAllPickersFromExternalState);
+  window.addEventListener('takt:models-prefs', refreshAllPickersFromExternalState);
+
   if (typeof MutationObserver === 'function' && document.documentElement) {
-    var rootObs = new MutationObserver(scheduleScan);
+    var rootObs = new MutationObserver(function (muts) {
+      if (isOwnPickerMutation(muts)) return;
+      scheduleScan(false);
+    });
     rootObs.observe(document.documentElement, { childList: true, subtree: true });
   }
+  ensureCss();
   scanAndSync();
+})();
+
+
+/* === TAKT VPS Clock-Skew Guard for CloudCLI Session Messages === */
+(function () {
+  'use strict';
+  if (window.__TAKT_CLOCK_SKEW_GUARD__ || typeof window.fetch !== 'function') return;
+  window.__TAKT_CLOCK_SKEW_GUARD__ = true;
+
+  var SKEW_ACTIVATE_MS = 3000;
+  var SKEW_HYSTERESIS_MS = 4000;
+  var SKEW_MAX_MS = 24 * 3600 * 1000;
+  var samples = [];
+  var activeSkewMs = 0;
+  window.__TAKT_VPS_CLOCK_SKEW_MS__ = 0;
+
+  function extractUrlPath(input) {
+    var raw = typeof input === 'string'
+      ? input
+      : (input && typeof input.url === 'string' ? input.url : String(input || ''));
+    if (!raw) return null;
+    try {
+      var u = new URL(raw, window.location.href);
+      if (u.origin !== window.location.origin) return null;
+      return u.pathname + u.search;
+    } catch (_e) {
+      return null;
+    }
+  }
+
+  function recordVpsDateSample(res, t0, t1) {
+    try {
+      var hdr = res && res.headers && typeof res.headers.get === 'function' ? res.headers.get('date') : null;
+      var serverMs = hdr ? Date.parse(hdr) : NaN;
+      if (!Number.isFinite(serverMs)) return;
+      var midLocalMs = Math.round((t0 + t1) / 2);
+      var skew = midLocalMs - serverMs;
+      if (Math.abs(skew) >= SKEW_MAX_MS) return;
+
+      samples.push(skew);
+      if (samples.length > 7) samples.shift();
+      var sorted = samples.slice().sort(function (a, b) { return a - b; });
+      var median = sorted[Math.floor(sorted.length / 2)];
+
+      if (Math.abs(median) < SKEW_ACTIVATE_MS) {
+        if (activeSkewMs !== 0 && Math.abs(median) < 1500) {
+          activeSkewMs = 0;
+        }
+      } else if (activeSkewMs === 0 || Math.abs(median - activeSkewMs) >= SKEW_HYSTERESIS_MS) {
+        activeSkewMs = Math.round(median / 1000) * 1000;
+      }
+      window.__TAKT_VPS_CLOCK_SKEW_MS__ = activeSkewMs;
+    } catch (_e) { /* ignore */ }
+  }
+
+  function shiftTimestampValue(val, deltaMs) {
+    if (typeof val === 'number' && Number.isFinite(val) && val > 1e11) {
+      return val + deltaMs;
+    }
+    if (typeof val === 'string' && val.trim()) {
+      var ms = Date.parse(val);
+      if (Number.isFinite(ms)) {
+        return new Date(ms + deltaMs).toISOString();
+      }
+    }
+    return val;
+  }
+
+  function shiftMessagesPayload(parsed, deltaMs) {
+    var container = (parsed && parsed.data && typeof parsed.data === 'object') ? parsed.data : parsed;
+    if (!container || typeof container !== 'object') return false;
+    var changed = false;
+    if (Array.isArray(container.messages)) {
+      for (var i = 0; i < container.messages.length; i++) {
+        var m = container.messages[i];
+        if (m && typeof m === 'object' && m.timestamp != null) {
+          var nextTs = shiftTimestampValue(m.timestamp, deltaMs);
+          if (nextTs !== m.timestamp) {
+            m.timestamp = nextTs;
+            changed = true;
+          }
+        }
+      }
+    }
+    if (Array.isArray(container.sideQuestions)) {
+      for (var j = 0; j < container.sideQuestions.length; j++) {
+        var sq = container.sideQuestions[j];
+        if (sq && typeof sq === 'object' && sq.createdAt != null) {
+          var nextCa = shiftTimestampValue(sq.createdAt, deltaMs);
+          if (nextCa !== sq.createdAt) {
+            sq.createdAt = nextCa;
+            changed = true;
+          }
+        }
+      }
+    }
+    return changed;
+  }
+
+  var origFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    var relPath = extractUrlPath(input);
+    var isVpsApi = !!(relPath && /^\/api\//i.test(relPath));
+    var isMessagesApi = !!(relPath && /^\/api\/(?:providers|projects)\/[^?]*\/messages(?:\?|$)/i.test(relPath));
+    var t0 = Date.now();
+    var p = origFetch(input, init);
+    if (!isVpsApi) return p;
+
+    return p.then(function (res) {
+      recordVpsDateSample(res, t0, Date.now());
+      if (!isMessagesApi || !res || !res.ok || Math.abs(activeSkewMs) < SKEW_ACTIVATE_MS) {
+        return res;
+      }
+      var ct = '';
+      try { ct = String((res.headers && res.headers.get('content-type')) || '').toLowerCase(); } catch (_e) { ct = ''; }
+      if (ct.indexOf('application/json') === -1) return res;
+
+      var delta = activeSkewMs;
+      try {
+        var clone = res.clone();
+        return clone.text().then(function (txt) {
+          var parsed = JSON.parse(txt);
+          var changed = shiftMessagesPayload(parsed, delta);
+          if (!changed) return res;
+          var nextHeaders = new Headers(res.headers);
+          nextHeaders.delete('content-length');
+          return new Response(JSON.stringify(parsed), {
+            status: res.status,
+            statusText: res.statusText,
+            headers: nextHeaders,
+          });
+        }).catch(function () {
+          return res;
+        });
+      } catch (_e2) {
+        return res;
+      }
+    });
+  };
 })();

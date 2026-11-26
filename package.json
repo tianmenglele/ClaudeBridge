@@ -1,6 +1,6 @@
 {
   "name": "claudebridge",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "ClaudeBridge / 云桥台: local-first workbench for VPS Claude Code and CloudCLI with privacy shield, live quota, cross-device LAN QR and fail-closed reset browser",
   "license": "MIT",
   "private": false,

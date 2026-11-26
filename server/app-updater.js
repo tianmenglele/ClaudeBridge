@@ -57,7 +57,7 @@ function getCurrentVersion() {
     const v = String(pkg && pkg.version ? pkg.version : '').trim();
     if (v) return v.replace(/^v/i, '');
   } catch { /* ignore */ }
-  return '1.0.0';
+  return '1.0.1';
 }
 
 function stateFilePath() {

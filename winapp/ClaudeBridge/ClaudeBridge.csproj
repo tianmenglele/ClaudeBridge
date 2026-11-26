@@ -16,8 +16,8 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
-    <Version>1.0.0</Version>
-    <InformationalVersion>1.0.0+webview2</InformationalVersion>
+    <Version>1.0.1</Version>
+    <InformationalVersion>1.0.1+webview2</InformationalVersion>
     <Product>云桥台 · ClaudeBridge</Product>
     <Company>ClaudeBridge</Company>
     <Authors>ClaudeBridge contributors</Authors>

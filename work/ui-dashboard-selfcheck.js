@@ -378,12 +378,23 @@ check(
 );
 check(
   'homeVpsDiskMonitorCleanup',
-  /btnVpsDiskCleanup/.test(home) &&
+  /id="vpsDiskPanel"/.test(home) &&
+    /id="vpsDiskBarFill"/.test(home) &&
+    /btnVpsDiskCleanup/.test(home) &&
+    /btnVpsDiskRefresh/.test(home) &&
+    /btnVpsDiskGuardAll/.test(home) &&
+    /btnHomeDgJournal/.test(home) &&
+    /btnHomeDgLogrotate/.test(home) &&
+    /btnHomeDgPruneNow/.test(home) &&
+    /btnHomeDgCron/.test(home) &&
     /vpsDiskSnap/.test(home) &&
     /scheduleVpsDiskProbe/.test(home) &&
+    /scheduleVpsDiskGuardProbe/.test(home) &&
     /renderVpsDiskUi/.test(home) &&
     /\/api\/vps\/disk/.test(home) &&
     /\/api\/vps\/disk-cleanup/.test(home) &&
+    /\/api\/vps\/disk-guard\/status/.test(home) &&
+    /\/api\/vps\/disk-guard\/apply/.test(home) &&
     /runVpsDiskCleanup/.test(home)
 );
 check('homeNoUndefinedQuotaCooldown', !/updateRefreshCooldownBtn/.test(home) && /updateRefreshQuotaBtn/.test(home));
@@ -1130,6 +1141,18 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       /\/__takt\/claude-models\/filter/.test(serverJs) &&
       /\/__takt\/claude-models\/filter/.test(vpsPublicProxySrc) &&
       /chkLegacyModels/.test(fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8'))
+  );
+  const quotaWidgetSrc = fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8');
+  check(
+    'codexModelEffortPickerUi',
+    /__TAKT_CODEX_PICKER_MOUNTED__/.test(quotaWidgetSrc) &&
+      /takt-cx-model/.test(quotaWidgetSrc) &&
+      /takt-cx-effort/.test(quotaWidgetSrc) &&
+      /takt-cx-bars/.test(quotaWidgetSrc) &&
+      /takt-cx-native-hidden/.test(quotaWidgetSrc) &&
+      /onSelectModel/.test(quotaWidgetSrc) &&
+      /onSelectEffort/.test(quotaWidgetSrc) &&
+      /readLiveProps/.test(quotaWidgetSrc)
   );
 }
 check(

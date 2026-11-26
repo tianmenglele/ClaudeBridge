@@ -136,38 +136,63 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .ip-toggle-btn[aria-pressed="true"]{color:var(--ok);border-color:rgba(107,207,142,.35);background:rgba(107,207,142,.08)}
 .ip-toggle-btn .ip-eye{display:block;flex:0 0 auto}
 .ip-toggle-btn .ip-toggle-label{font-size:10px;letter-spacing:.2px}
-.disk-warn-row{
-  display:none;flex-direction:column;align-items:stretch;gap:5px;
-  margin-top:4px;padding:0;border:none;background:transparent;
-  font-size:10.5px;color:var(--muted);line-height:1.35;
+.disk-panel{
+  background:var(--card);border:1px solid var(--line);border-radius:11px;padding:11px 14px;
+  display:flex;flex-direction:column;gap:8px;
 }
-.disk-warn-row.show{display:flex}
-.disk-warn-row:not(.tight) .disk-warn-text{display:none}
-.disk-warn-row.tight{
-  padding:6px 8px;border-radius:7px;
-  border:1px solid rgba(240,193,77,.36);background:rgba(240,193,77,.09);color:var(--warn);
+.disk-panel.tight{
+  border-color:rgba(240,193,77,.42);
+  background:linear-gradient(180deg,rgba(240,193,77,.05) 0%,var(--card) 58%);
 }
-.disk-warn-row .disk-warn-text{
-  display:block;font-size:10.5px;line-height:1.35;white-space:normal;word-break:break-word;
+.disk-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.disk-head-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.disk-head-left h2{margin:0;font-size:13px;font-weight:700;color:#e5edf9}
+.disk-snap{font-family:ui-monospace,Consolas,monospace;font-size:12px;font-weight:650;color:#d5deec}
+.disk-snap.disk-ok{color:#8fd99f}
+.disk-snap.disk-warn{color:var(--warn)}
+.disk-head-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.disk-head-actions button,.disk-head-actions a.jump-btn{padding:4px 10px;font-size:11.5px;border-radius:7px}
+.disk-head-actions button.disk-primary{
+  background:rgba(59,124,245,.2);border-color:rgba(91,157,255,.45);color:#dceaff;font-weight:650;
 }
-.disk-warn-actions{
-  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center;
+.disk-head-actions button.disk-primary:hover:not(:disabled){background:rgba(59,124,245,.32);color:#fff}
+.disk-meter-wrap{display:grid;gap:6px}
+.disk-meter-bar{
+  height:8px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;
+  border:1px solid rgba(255,255,255,.05);
 }
-.disk-warn-row .sm{
-  width:100%;justify-content:center;padding:4px 6px;border-radius:6px;
-  border:1px solid rgba(255,255,255,.1);background:#141c2b;color:#dbe6f6;
-  font-size:10.5px;font-weight:600;line-height:1.25;cursor:pointer;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  text-decoration:none;display:inline-flex;align-items:center;
-  transition:background .13s,border-color .13s,color .13s;
+.disk-meter-bar>i{
+  display:block;height:100%;width:0%;border-radius:999px;
+  transition:width .28s ease,background .25s ease;
+  background:linear-gradient(90deg,#10b981,#34d399);
 }
-.disk-warn-row.tight .sm{border-color:rgba(240,193,77,.4)}
-.disk-warn-row .sm:hover{background:#1c273b;border-color:rgba(140,190,255,.35);color:#fff}
-.disk-warn-row .sm:disabled{opacity:.55;cursor:wait}
-.disk-warn-row a.sm{color:#9dc4ff;border-color:rgba(91,157,255,.24);background:rgba(91,157,255,.08)}
-.disk-warn-row a.sm:hover{background:rgba(91,157,255,.16);border-color:rgba(140,190,255,.42);color:#fff}
-.kv-v.disk-ok{color:#8fd99f}
-.kv-v.disk-warn{color:var(--warn);font-weight:650}
+.disk-meter-bar.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
+.disk-meter-bar.bad>i{background:linear-gradient(90deg,#ef4444,#f87171)}
+.disk-meter-meta{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.disk-chips{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.disk-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:6px;
+  background:#0d111a;border:1px solid rgba(255,255,255,.06);font-size:11px;color:var(--muted);
+}
+.disk-chip b{color:#e6eef9;font-family:ui-monospace,Consolas,monospace;font-weight:650}
+.disk-warn-text{font-size:11.5px;color:var(--muted);line-height:1.35}
+.disk-panel.tight .disk-warn-text{color:var(--warn);font-weight:600}
+.disk-tools-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:stretch}
+@media (max-width:860px){.disk-tools-grid{grid-template-columns:1fr}}
+.disk-tool-card{
+  background:#0d111a;border:1px solid rgba(255,255,255,.06);border-radius:8px;padding:9px 11px;
+  display:flex;flex-direction:column;gap:5px;min-width:0;
+}
+.disk-tool-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.disk-tool-title{font-size:11.5px;font-weight:650;color:#dbe6f6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.disk-tool-meta{font-size:11px;color:var(--muted);font-family:ui-monospace,Consolas,monospace;line-height:1.4;word-break:break-word}
+.disk-tool-actions{margin-top:auto;padding-top:3px;display:flex;gap:6px;flex-wrap:wrap}
+.disk-tool-actions .sm{
+  padding:4px 9px;font-size:11px;border-radius:6px;background:#141c2b;
+  border:1px solid rgba(255,255,255,.1);color:#dbe6f6;cursor:pointer;
+}
+.disk-tool-actions .sm:hover:not(:disabled){background:#1c273b;border-color:rgba(140,190,255,.35);color:#fff}
+.disk-feedback{margin:0;font-size:11.5px}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
@@ -489,17 +514,6 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         <div class="kv">
           <div class="kv-row"><span class="kv-k">SSH 目标</span><span class="kv-v" id="vpsEndpoint">—</span></div>
           <div class="kv-row"><span class="kv-k">主机指纹</span><span class="kv-v" id="vpsFp">SHA256 已核对</span></div>
-          <div class="kv-row" id="vpsDiskRow">
-            <span class="kv-k" id="vpsDiskLabel"></span>
-            <span class="kv-v" id="vpsDiskSnap">—</span>
-          </div>
-        </div>
-        <div class="disk-warn-row" id="vpsDiskWarn" hidden>
-          <span class="disk-warn-text" id="vpsDiskWarnText"></span>
-          <div class="disk-warn-actions">
-            <button type="button" class="sm" id="btnVpsDiskCleanup"></button>
-            <a class="sm" id="linkDiskGuard" href="/maintain.html#diskGuard"></a>
-          </div>
         </div>
       </div>
 
@@ -556,6 +570,75 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
           <div class="kv-row"><span class="kv-k">拥塞控制</span><span class="kv-v" id="vpsBbrSnap">—</span></div>
         </div>
       </div>
+    </section>
+
+    <!-- VPS 磁盘空间与清理治理 -->
+    <section class="disk-panel" id="vpsDiskPanel" aria-label="VPS 磁盘空间与清理">
+      <div class="disk-panel-head">
+        <div class="disk-head-left">
+          <h2 id="vpsDiskHeading">VPS 磁盘空间与清理</h2>
+          <span class="pill" id="pillVpsDisk">检测中</span>
+          <span class="disk-snap" id="vpsDiskSnap">—</span>
+        </div>
+        <div class="disk-head-actions">
+          <button type="button" class="subtle" id="btnVpsDiskRefresh">刷新磁盘</button>
+          <button type="button" class="disk-primary" id="btnVpsDiskCleanup">一键清缓存</button>
+          <button type="button" id="btnVpsDiskGuardAll">应用全部治理</button>
+          <a class="jump-btn" id="linkDiskGuard" href="/maintain.html#diskGuard">高级参数 →</a>
+        </div>
+      </div>
+
+      <div class="disk-meter-wrap">
+        <div class="disk-meter-bar" id="vpsDiskBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <i id="vpsDiskBarFill"></i>
+        </div>
+        <div class="disk-meter-meta">
+          <div class="disk-chips">
+            <span class="disk-chip">已用 <b id="vpsDiskUsed">—</b></span>
+            <span class="disk-chip">可用 <b id="vpsDiskAvail">—</b></span>
+            <span class="disk-chip">总计 <b id="vpsDiskTotal">—</b></span>
+          </div>
+          <span class="disk-warn-text" id="vpsDiskWarnText">等待探测 VPS 磁盘空间…</span>
+        </div>
+      </div>
+
+      <div class="disk-tools-grid">
+        <div class="disk-tool-card">
+          <div class="disk-tool-head">
+            <span class="disk-tool-title">systemd-journald 上限</span>
+            <span class="pill" id="homeDgJournalBadge">检测中</span>
+          </div>
+          <div class="disk-tool-meta" id="homeDgJournalMeta">读取日志占用中…</div>
+          <div class="disk-tool-actions">
+            <button type="button" class="sm" id="btnHomeDgJournal">应用上限并回收</button>
+          </div>
+        </div>
+
+        <div class="disk-tool-card">
+          <div class="disk-tool-head">
+            <span class="disk-tool-title">rsyslog / xrdp / xray 轮转</span>
+            <span class="pill" id="homeDgLogrotateBadge">检测中</span>
+          </div>
+          <div class="disk-tool-meta" id="homeDgLogrotateMeta">读取轮转策略中…</div>
+          <div class="disk-tool-actions">
+            <button type="button" class="sm" id="btnHomeDgLogrotate">写入并立即轮转</button>
+          </div>
+        </div>
+
+        <div class="disk-tool-card">
+          <div class="disk-tool-head">
+            <span class="disk-tool-title">旧版 Claude + npm 清理</span>
+            <span class="pill" id="homeDgCronBadge">检测中</span>
+          </div>
+          <div class="disk-tool-meta" id="homeDgCronMeta">读取版本与定时中…</div>
+          <div class="disk-tool-actions">
+            <button type="button" class="sm" id="btnHomeDgPruneNow">立即清理旧版</button>
+            <button type="button" class="sm" id="btnHomeDgCron">保存每日定时</button>
+          </div>
+        </div>
+      </div>
+
+      <p class="hint disk-feedback" id="vpsDiskMsg" hidden></p>
     </section>
 
     <!-- 下半区双栏：当前项目与工作目录（含跳转快捷按钮） + 链路拓扑与守护 -->
@@ -951,9 +1034,22 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     el.textContent = msg;
   }
   var lastVpsDisk = null;
+  var lastVpsDiskGuard = null;
   var vpsDiskProbeInflight = null;
+  var vpsDiskGuardProbeInflight = null;
+  var vpsDiskGuardFetchedAt = 0;
+  var VPS_DG_CLIENT_TTL_MS = 60000;
   var VPS_DISK_WARN_PCT = 85;
   var VPS_DISK_WARN_AVAIL_MB = 1024;
+  var VPS_DG_BTN_IDS = [
+    'btnVpsDiskRefresh',
+    'btnVpsDiskCleanup',
+    'btnVpsDiskGuardAll',
+    'btnHomeDgJournal',
+    'btnHomeDgLogrotate',
+    'btnHomeDgPruneNow',
+    'btnHomeDgCron',
+  ];
   function formatDiskMb(n){
     var v = Number(n);
     if (!isFinite(v) || v < 0) return '—';
@@ -966,41 +1062,135 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     var avail = Number(disk.availMb);
     return (isFinite(pct) && pct >= VPS_DISK_WARN_PCT) || (isFinite(avail) && avail > 0 && avail < VPS_DISK_WARN_AVAIL_MB);
   }
+  function showDiskFeedback(msg, kind){
+    var el = document.getElementById('vpsDiskMsg');
+    if (!el) return;
+    if (!msg) { el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    el.className = 'hint disk-feedback ' + (kind || 'info');
+    el.textContent = msg;
+  }
+  function setHomeDiskBusy(busy){
+    for (var i = 0; i < VPS_DG_BTN_IDS.length; i++) {
+      var b = document.getElementById(VPS_DG_BTN_IDS[i]);
+      if (b) b.disabled = !!busy;
+    }
+  }
   function renderVpsDiskUi(disk, meta){
-    var label = document.getElementById('vpsDiskLabel');
-    if (label) label.textContent = tt('磁盘空间', 'Disk');
     var btn = document.getElementById('btnVpsDiskCleanup');
-    if (btn && !btn.dataset.busy) btn.textContent = tt('一键清缓存', 'Clear caches');
+    if (btn && !btn.dataset.busy) {
+      btn.textContent = tt('一键清缓存', 'Clear caches');
+      btn.title = tt('清理旧版 Claude CLI 与 npm 缓存释放空间', 'Prune old Claude CLI builds & npm cache');
+    }
     var guardLink = document.getElementById('linkDiskGuard');
-    if (guardLink) guardLink.textContent = tt('防满盘治理 →', 'Disk guard →');
+    if (guardLink) guardLink.textContent = tt('高级参数 →', 'Advanced →');
+    var panel = document.getElementById('vpsDiskPanel');
+    var pill = document.getElementById('pillVpsDisk');
     var snap = document.getElementById('vpsDiskSnap');
-    var warn = document.getElementById('vpsDiskWarn');
+    var bar = document.getElementById('vpsDiskBar');
+    var fill = document.getElementById('vpsDiskBarFill');
+    var usedEl = document.getElementById('vpsDiskUsed');
+    var availEl = document.getElementById('vpsDiskAvail');
+    var totalEl = document.getElementById('vpsDiskTotal');
     var warnText = document.getElementById('vpsDiskWarnText');
     if (!snap) return;
     if (!disk) {
-      snap.textContent = (meta && meta.skipped)
-        ? tt('未连接', 'Not linked')
-        : (meta && meta.error ? tt('探测失败', 'Probe failed') : '—');
+      var skipped = !!(meta && meta.skipped);
+      var hasErr = !!(meta && meta.error);
+      snap.textContent = skipped ? tt('未连接', 'Not linked') : (hasErr ? tt('探测失败', 'Probe failed') : '—');
       snap.classList.remove('disk-ok', 'disk-warn');
-      if (warn) { warn.hidden = true; warn.classList.remove('show', 'tight'); }
+      if (usedEl) usedEl.textContent = '—';
+      if (availEl) availEl.textContent = '—';
+      if (totalEl) totalEl.textContent = '—';
+      if (bar) { bar.className = 'disk-meter-bar'; bar.setAttribute('aria-valuenow', '0'); }
+      if (fill) fill.style.width = '0%';
+      if (panel) panel.classList.remove('tight');
+      setPill(pill, skipped ? tt('未连接', 'Not linked') : (hasErr ? tt('探测失败', 'Failed') : tt('检测中', 'Checking')), skipped ? '' : (hasErr ? 'warn' : ''));
+      if (warnText) {
+        warnText.textContent = skipped
+          ? tt('完成 VPS 连接后将自动显示磁盘占用与清理项', 'Disk usage & cleanup appear after VPS is linked')
+          : (hasErr ? tt('磁盘探测失败，可点击「刷新磁盘」重试', 'Disk probe failed — click Refresh disk to retry') : tt('等待探测 VPS 磁盘空间…', 'Waiting to probe VPS disk…'));
+      }
       return;
     }
     lastVpsDisk = disk;
-    snap.textContent = formatDiskMb(disk.availMb) + ' ' + tt('可用', 'free') + ' · ' + (Number(disk.usePct) || 0) + '%';
+    var pct = Math.max(0, Math.min(100, Math.round(Number(disk.usePct) || 0)));
     var tight = isDiskTight(disk);
+    var tier = pct >= 90 ? 'bad' : (pct >= 75 || tight ? 'warn' : '');
+    snap.textContent = tt('已用 ', 'Used ') + formatDiskMb(disk.usedMb) + ' / ' + formatDiskMb(disk.totalMb) + ' · ' + tt('可用 ', 'Free ') + formatDiskMb(disk.availMb) + ' (' + pct + '%)';
     snap.classList.toggle('disk-ok', !tight);
     snap.classList.toggle('disk-warn', tight);
-    if (btn && !btn.dataset.busy) {
-      btn.title = tt('清理旧版 Claude CLI 与 npm 缓存释放空间', 'Prune old Claude CLI builds & npm cache');
+    if (usedEl) usedEl.textContent = formatDiskMb(disk.usedMb);
+    if (availEl) availEl.textContent = formatDiskMb(disk.availMb);
+    if (totalEl) totalEl.textContent = formatDiskMb(disk.totalMb);
+    if (bar) {
+      bar.className = 'disk-meter-bar' + (tier ? (' ' + tier) : '');
+      bar.setAttribute('aria-valuenow', String(pct));
     }
-    if (warn && warnText) {
-      warn.hidden = false;
-      warn.classList.add('show');
-      warn.classList.toggle('tight', tight);
+    if (fill) fill.style.width = pct + '%';
+    if (panel) panel.classList.toggle('tight', tight);
+    setPill(
+      pill,
+      pct >= 90 ? tt('空间告急', 'Critical') : (tight ? tt('磁盘偏紧', 'Disk tight') : tt('空间健康', 'Healthy')),
+      pct >= 90 ? 'bad' : (tight ? 'warn' : 'ok')
+    );
+    if (warnText) {
       warnText.textContent = tight
-        ? tt('磁盘偏紧，建议立即清理缓存与日志', 'Disk tight: prune caches & logs')
-        : tt('可清理旧版 Claude / npm 缓存释放空间', 'Prune old Claude / npm caches to free space');
+        ? tt('磁盘偏紧，建议立即点击上方清缓存或执行 3 项治理', 'Disk tight: clear caches or run the 3 safeguards')
+        : tt('可随时一键清理旧版 Claude / npm 缓存，或调整日志防满盘策略', 'Clear old Claude / npm caches or apply log rotation caps below');
     }
+  }
+  function renderVpsDiskGuardMini(st, meta){
+    var jBadge = document.getElementById('homeDgJournalBadge');
+    var jMeta = document.getElementById('homeDgJournalMeta');
+    var lrBadge = document.getElementById('homeDgLogrotateBadge');
+    var lrMeta = document.getElementById('homeDgLogrotateMeta');
+    var cBadge = document.getElementById('homeDgCronBadge');
+    var cMeta = document.getElementById('homeDgCronMeta');
+    if (!st) {
+      var skipped = !!(meta && meta.skipped);
+      var msg = skipped ? tt('VPS 未连接', 'VPS not linked') : tt('点击右上「刷新磁盘」读取策略', 'Click Refresh disk to inspect');
+      setPill(jBadge, skipped ? tt('未连接', '—') : tt('待检测', 'Pending'), '');
+      setPill(lrBadge, skipped ? tt('未连接', '—') : tt('待检测', 'Pending'), '');
+      setPill(cBadge, skipped ? tt('未连接', '—') : tt('待检测', 'Pending'), '');
+      if (jMeta) jMeta.textContent = msg;
+      if (lrMeta) lrMeta.textContent = msg;
+      if (cMeta) cMeta.textContent = msg;
+      return;
+    }
+    lastVpsDiskGuard = st;
+    if (st.disk && typeof st.disk.totalMb === 'number') {
+      renderVpsDiskUi(st.disk, {});
+    }
+    var j = st.journald || {};
+    setPill(jBadge, j.configured ? tt('已配置', 'Configured') : tt('未配置', 'Not set'), j.configured ? 'ok' : 'warn');
+    if (jMeta) {
+      var usageTxt = j.diskUsage ? String(j.diskUsage).replace(/^Archived and active journals take up\s*/i, '').replace(/\s*in the file system\.?$/i, '') : '—';
+      jMeta.textContent = tt('占用 ', 'Used ') + usageTxt + ' · ' + tt('上限 ', 'Cap ') + (j.maxUse || '80M');
+    }
+    var lr = st.logrotate || {};
+    var lrOk = !!(lr.rsyslogCapped && lr.xrdpConfigured && lr.xrayConfigured);
+    setPill(lrBadge, lrOk ? tt('轮转齐全', 'Active') : tt('待写入', 'Incomplete'), lrOk ? 'ok' : 'warn');
+    if (lrMeta) {
+      lrMeta.textContent = 'syslog ' + (lr.syslogMb != null ? lr.syslogMb : 0) + 'M · xrdp ' + (lr.xrdpMb != null ? lr.xrdpMb : 0) + 'M · xray ' + (lr.xrayMb != null ? lr.xrayMb : 0) + 'M';
+    }
+    var pc = st.pruneCron || {};
+    var cronOk = !!(pc.scriptExists && pc.cronEnabled);
+    setPill(cBadge, pc.cronEnabled ? tt('定时已开', 'Scheduled') : (pc.scriptExists ? tt('定时关闭', 'Paused') : tt('未配置', 'Not set')), cronOk ? 'ok' : 'warn');
+    if (cMeta) {
+      var verCount = pc.claudeVersionCount != null ? Number(pc.claudeVersionCount) : 0;
+      var sched = pc.cronEnabled && pc.cronLine ? String(pc.cronLine).trim().split(/\s+/).slice(0, 2) : null;
+      var timeStr = (sched && sched.length === 2 && /^\d+$/.test(sched[0]) && /^\d+$/.test(sched[1]))
+        ? (String(sched[1]).padStart(2, '0') + ':' + String(sched[0]).padStart(2, '0'))
+        : '04:15';
+      cMeta.textContent = tt('已装版本 ', 'Builds ') + verCount + ' · ' + (pc.cronEnabled ? (tt('每日 ', 'Daily ') + timeStr) : tt('未启用每日定时', 'No daily cron'));
+    }
+  }
+  function parseJournalMaxMb(){
+    var raw = lastVpsDiskGuard && lastVpsDiskGuard.journald && lastVpsDiskGuard.journald.maxUse;
+    var m = raw ? String(raw).match(/(\d+)/) : null;
+    var n = m ? Number(m[1]) : 80;
+    return (isFinite(n) && n >= 20 && n <= 500) ? n : 80;
   }
   function scheduleVpsDiskProbe(opts){
     var force = !!(opts && opts.force);
@@ -1021,34 +1211,99 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     });
     return vpsDiskProbeInflight;
   }
+  function scheduleVpsDiskGuardProbe(opts){
+    var force = !!(opts && opts.force);
+    var now = Date.now();
+    if (!force && lastVpsDiskGuard && (now - vpsDiskGuardFetchedAt) < VPS_DG_CLIENT_TTL_MS) {
+      renderVpsDiskGuardMini(lastVpsDiskGuard, {});
+      return Promise.resolve({ ok: true, cached: true, status: lastVpsDiskGuard });
+    }
+    if (vpsDiskGuardProbeInflight) return vpsDiskGuardProbeInflight;
+    vpsDiskGuardProbeInflight = fetch('/api/vps/disk-guard/status', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Origin: location.origin },
+    }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(j){
+      if (j && j.ok && j.status) {
+        vpsDiskGuardFetchedAt = Date.now();
+        renderVpsDiskGuardMini(j.status, {});
+      } else {
+        renderVpsDiskGuardMini(null, { skipped: !!(j && j.skipped), error: j && j.error });
+      }
+      return j;
+    }).catch(function(e){
+      renderVpsDiskGuardMini(null, { error: e && e.message ? e.message : String(e) });
+    }).then(function(j){
+      vpsDiskGuardProbeInflight = null;
+      return j;
+    });
+    return vpsDiskGuardProbeInflight;
+  }
   async function runVpsDiskCleanup(){
     var btn = document.getElementById('btnVpsDiskCleanup');
+    setHomeDiskBusy(true);
     if (btn) {
-      btn.disabled = true;
       btn.dataset.busy = '1';
       btn.textContent = tt('清理中…', 'Cleaning…');
     }
+    showDiskFeedback(tt('正在清理旧版 Claude CLI 与 npm / journal / apt 缓存…', 'Pruning old Claude CLI, npm, journal & apt caches…'), 'info');
     try {
       var j = await api('/api/vps/disk-cleanup', { method: 'POST', body: '{}' });
       var c = j && j.cleanup;
       if (j && j.disk) renderVpsDiskUi(j.disk, {});
       var freed = c && c.freedMb != null ? formatDiskMb(c.freedMb) : '—';
       var removed = c && c.removedVersions != null ? c.removedVersions : 0;
-      showNote(
-        tt('已清理远端缓存', 'Remote caches cleared') + ' · ' +
+      var msg = tt('已清理远端缓存', 'Remote caches cleared') + ' · ' +
         tt('释放', 'freed') + ' ' + freed + ' · ' +
-        tt('旧版本', 'old builds') + ' ' + removed,
-        'ok'
-      );
-      scheduleVpsDiskProbe({ force: true });
+        tt('旧版本', 'old builds') + ' ' + removed;
+      showDiskFeedback(msg, 'ok');
+      showNote(msg, 'ok');
+      scheduleVpsDiskGuardProbe({ force: true });
     } catch (e) {
-      showNote(tt('清理失败：', 'Cleanup failed: ') + (e && e.message ? e.message : e), 'warn');
+      var errMsg = tt('清理失败：', 'Cleanup failed: ') + (e && e.message ? e.message : e);
+      showDiskFeedback(errMsg, 'warn');
+      showNote(errMsg, 'warn');
     } finally {
       if (btn) {
-        btn.disabled = false;
         delete btn.dataset.busy;
         btn.textContent = tt('一键清缓存', 'Clear caches');
       }
+      setHomeDiskBusy(false);
+    }
+  }
+  async function runHomeDiskGuardApply(actions){
+    var acts = Array.isArray(actions) && actions.length ? actions : ['all'];
+    setHomeDiskBusy(true);
+    showDiskFeedback(tt('正在远端执行磁盘治理（', 'Running remote disk guard (') + acts.join(', ') + tt('）…', ')…'), 'info');
+    try {
+      var j = await api('/api/vps/disk-guard/apply', {
+        method: 'POST',
+        body: JSON.stringify({
+          actions: acts,
+          journalMaxMb: parseJournalMaxMb(),
+          syslogMaxMb: 50,
+          serviceLogMaxMb: 30,
+          cronEnabled: true,
+          cronHour: 4,
+          cronMinute: 15,
+        }),
+      });
+      var r = j && j.result;
+      if (r && r.status) {
+        vpsDiskGuardFetchedAt = Date.now();
+        renderVpsDiskGuardMini(r.status, {});
+      }
+      if (j && j.disk) renderVpsDiskUi(j.disk, {});
+      var freed = r && r.freedMb != null ? formatDiskMb(r.freedMb) : '0 MB';
+      var okMsg = tt('磁盘治理已生效 · 释放 ', 'Disk guard applied · freed ') + freed;
+      showDiskFeedback(okMsg, 'ok');
+      showNote(okMsg, 'ok');
+    } catch (e) {
+      var errMsg = tt('磁盘治理失败：', 'Disk guard failed: ') + (e && e.message ? e.message : e);
+      showDiskFeedback(errMsg, 'warn');
+      showNote(errMsg, 'warn');
+    } finally {
+      setHomeDiskBusy(false);
     }
   }
   function postUpdatesBadge(count){
@@ -1279,11 +1534,15 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     setText('lastSyncClock', '已同步 ' + [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2,'0'); }).join(':'));
     // Non-blocking: never await disk probe inside dashboard render
     try {
-      var diskLabel = document.getElementById('vpsDiskLabel');
-      if (diskLabel) diskLabel.textContent = tt('磁盘空间', 'Disk');
       if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {});
-      if (accessOk) scheduleVpsDiskProbe({ force: false });
-      else renderVpsDiskUi(null, { skipped: true });
+      if (lastVpsDiskGuard) renderVpsDiskGuardMini(lastVpsDiskGuard, {});
+      if (accessOk) {
+        scheduleVpsDiskProbe({ force: false });
+        scheduleVpsDiskGuardProbe({ force: false });
+      } else {
+        renderVpsDiskUi(null, { skipped: true });
+        renderVpsDiskGuardMini(null, { skipped: true });
+      }
     } catch (_diskE) { /* ignore */ }
   }
 
@@ -1633,13 +1892,42 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   })();
   (function bindVpsDiskCleanup(){
     var btn = document.getElementById('btnVpsDiskCleanup');
-    if (!btn) return;
-    btn.textContent = tt('一键清缓存', 'Clear caches');
-    btn.onclick = function(){ runVpsDiskCleanup(); };
-    var label = document.getElementById('vpsDiskLabel');
-    if (label) label.textContent = tt('磁盘空间', 'Disk');
+    if (btn) {
+      btn.textContent = tt('一键清缓存', 'Clear caches');
+      btn.onclick = function(){ runVpsDiskCleanup(); };
+    }
     var guardLink = document.getElementById('linkDiskGuard');
-    if (guardLink) guardLink.textContent = tt('防满盘治理 →', 'Disk guard →');
+    if (guardLink) guardLink.textContent = tt('高级参数 →', 'Advanced →');
+    var btnRefresh = document.getElementById('btnVpsDiskRefresh');
+    if (btnRefresh) {
+      btnRefresh.onclick = async function(){
+        setHomeDiskBusy(true);
+        showDiskFeedback(tt('正在刷新 VPS 磁盘与防满盘状态…', 'Refreshing VPS disk & guard status…'), 'info');
+        try {
+          var res = await Promise.all([
+            scheduleVpsDiskProbe({ force: true }),
+            scheduleVpsDiskGuardProbe({ force: true }),
+          ]);
+          var gRes = res && res[1];
+          if (gRes && gRes.ok) showDiskFeedback(tt('磁盘与防满盘策略已更新', 'Disk & guard status refreshed'), 'ok');
+          else showDiskFeedback(tt('已刷新磁盘占用', 'Disk usage refreshed'), 'ok');
+        } catch (e) {
+          showDiskFeedback(tt('刷新失败：', 'Refresh failed: ') + (e && e.message ? e.message : e), 'warn');
+        } finally {
+          setHomeDiskBusy(false);
+        }
+      };
+    }
+    var btnAll = document.getElementById('btnVpsDiskGuardAll');
+    if (btnAll) btnAll.onclick = function(){ runHomeDiskGuardApply(['all']); };
+    var btnJ = document.getElementById('btnHomeDgJournal');
+    if (btnJ) btnJ.onclick = function(){ runHomeDiskGuardApply(['journald']); };
+    var btnLr = document.getElementById('btnHomeDgLogrotate');
+    if (btnLr) btnLr.onclick = function(){ runHomeDiskGuardApply(['logrotate']); };
+    var btnPrune = document.getElementById('btnHomeDgPruneNow');
+    if (btnPrune) btnPrune.onclick = function(){ runHomeDiskGuardApply(['pruneNow']); };
+    var btnCron = document.getElementById('btnHomeDgCron');
+    if (btnCron) btnCron.onclick = function(){ runHomeDiskGuardApply(['cron']); };
   })();
 
   function drawRemoteQr(canvas, text){
@@ -2051,6 +2339,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
     try{ renderVpsIpMasked(); }catch(_eVis){}
     try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk){}
+    try{ if (lastVpsDiskGuard) renderVpsDiskGuardMini(lastVpsDiskGuard, {}); }catch(_eDg){}
     var p = loadHub();
     Promise.resolve(p).then(function(){
       if (lastClaudeUsage) {
@@ -2059,6 +2348,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       }
       try{ renderVpsIpMasked(); }catch(_eVis2){}
       try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk2){}
+      try{ if (lastVpsDiskGuard) renderVpsDiskGuardMini(lastVpsDiskGuard, {}); }catch(_eDg2){}
       try{
         var dlgRemote = document.getElementById('dlgRemoteInfo');
         if (dlgRemote && dlgRemote.open && typeof loadRemoteAccess === 'function') loadRemoteAccess();

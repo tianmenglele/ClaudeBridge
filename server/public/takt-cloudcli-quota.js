@@ -379,6 +379,8 @@
         supportedCount: Number(st.supportedCount) || 0,
         legacyCount: Number(st.legacyCount) || 0,
       };
+      window.__TAKT_MODELS_PREFS__ = lastModelsPrefs;
+      try { window.dispatchEvent(new CustomEvent('takt:models-prefs', { detail: lastModelsPrefs })); } catch (_eMp) { /* ignore */ }
     }
     if (lblLegacyModels) lblLegacyModels.textContent = tt('显示旧版可用模型', 'Show legacy models');
     if (chkLegacyModels) chkLegacyModels.checked = !!lastModelsPrefs.showLegacy;
@@ -576,6 +578,7 @@
       writeLocale(locale);
       applyStaticUi();
       if (lastUsage) render(lastUsage);
+      try { window.dispatchEvent(new CustomEvent('takt:widget-locale', { detail: locale })); } catch (_eWl) { /* ignore */ }
     });
   }
 
@@ -956,6 +959,7 @@
         else locale = 'zh-CN';
         applyStaticUi();
         if (j) render(j);
+        try { window.dispatchEvent(new CustomEvent('takt:widget-locale', { detail: locale })); } catch (_eWl2) { /* ignore */ }
         return j;
       })
       .catch(function () { return null; });
@@ -1070,4 +1074,660 @@
 
   fetchUsage(false).then(schedulePoll);
   fetchModelsPrefs();
+  window.addEventListener('takt:models-prefs', function (ev) {
+    if (ev && ev.detail && typeof ev.detail === 'object') {
+      lastModelsPrefs = {
+        showLegacy: ev.detail.showLegacy === true,
+        primaryCount: Number(ev.detail.primaryCount) || lastModelsPrefs.primaryCount || 0,
+        supportedCount: Number(ev.detail.supportedCount) || lastModelsPrefs.supportedCount || 0,
+        legacyCount: Number(ev.detail.legacyCount) || lastModelsPrefs.legacyCount || 0,
+      };
+      if (chkLegacyModels) chkLegacyModels.checked = !!lastModelsPrefs.showLegacy;
+      if (modelFilterBadge && lastModelsPrefs.supportedCount > 0) {
+        modelFilterBadge.textContent = lastModelsPrefs.showLegacy
+          ? (lastModelsPrefs.supportedCount + tt(' 个可用', ' avail'))
+          : (lastModelsPrefs.primaryCount + tt(' 个主力', ' core'));
+      }
+    }
+  });
+})();
+
+
+/* === TAKT Codex-style Model & Reasoning Effort Picker === */
+(function () {
+  'use strict';
+  if (window.__TAKT_CODEX_PICKER_MOUNTED__) return;
+  window.__TAKT_CODEX_PICKER_MOUNTED__ = true;
+
+  var LOCALE_KEY = 'claudebridge.widget.locale';
+  var ALT_LOCALE_KEY = 'claudebridge.locale';
+  var CSS_ID = 'takt-codex-picker-css';
+  var EFFORT_LEVEL_SET = { default: 1, low: 1, medium: 1, high: 1, xhigh: 1, max: 1 };
+
+  function getLocale() {
+    try {
+      var v = localStorage.getItem(LOCALE_KEY) || localStorage.getItem(ALT_LOCALE_KEY) || '';
+      if (v === 'en' || /^en([-_]|$)/i.test(v)) return 'en';
+    } catch (_e) { /* ignore */ }
+    return 'zh-CN';
+  }
+  function tt(zh, en) { return getLocale() === 'en' ? en : zh; }
+
+  function ensureCss() {
+    if (document.getElementById(CSS_ID)) return;
+    var st = document.createElement('style');
+    st.id = CSS_ID;
+    st.textContent = [
+      '.takt-cx-native-hidden{display:none!important}',
+      '.takt-cx-group{display:inline-flex;align-items:center;gap:6px;flex:0 1 auto;min-width:0;max-width:100%}',
+      '.takt-cx-btn{appearance:none;display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:10px;',
+      '  border:1px solid rgba(15,23,42,.12);background:rgba(15,23,42,.04);color:#1e293b;font-size:12px;font-weight:550;line-height:1;',
+      '  cursor:pointer;white-space:nowrap;min-width:0;max-width:100%;transition:background .14s,border-color .14s,box-shadow .14s,transform .08s}',
+      '.takt-cx-btn:hover{background:rgba(15,23,42,.08);border-color:rgba(15,23,42,.2)}',
+      '.takt-cx-btn[aria-expanded="true"]{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.38)}',
+      '.takt-cx-btn:active{transform:translateY(1px)}',
+      'html.dark .takt-cx-btn{border-color:rgba(255,255,255,.1);background:rgba(255,255,255,.05);color:#e6edf7}',
+      'html.dark .takt-cx-btn:hover{background:rgba(255,255,255,.09);border-color:rgba(255,255,255,.18)}',
+      'html.dark .takt-cx-btn[aria-expanded="true"]{background:rgba(91,157,255,.14);border-color:rgba(91,157,255,.45)}',
+      '.takt-cx-model{max-width:176px}',
+      '.takt-cx-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}',
+      '.takt-cx-spark{width:13px;height:13px;flex:0 0 auto;color:#2563eb}',
+      'html.dark .takt-cx-spark{color:#7cb2ff}',
+      '.takt-cx-chev{width:12px;height:12px;flex:0 0 auto;opacity:.6;transition:transform .14s ease}',
+      '.takt-cx-btn[aria-expanded="true"] .takt-cx-chev{transform:rotate(180deg);opacity:.9}',
+      '.takt-cx-bars{display:inline-flex;align-items:flex-end;gap:2px;height:12px;width:15px;flex:0 0 auto}',
+      '.takt-cx-bars i{display:block;width:2.5px;border-radius:1.5px;background:rgba(100,116,139,.32);transition:background .15s}',
+      'html.dark .takt-cx-bars i{background:rgba(148,163,184,.25)}',
+      '.takt-cx-bars i:nth-child(1){height:4px}',
+      '.takt-cx-bars i:nth-child(2){height:6.5px}',
+      '.takt-cx-bars i:nth-child(3){height:9px}',
+      '.takt-cx-bars i:nth-child(4){height:12px}',
+      '.takt-cx-bars.tier-auto i.on{background:#64748b}',
+      'html.dark .takt-cx-bars.tier-auto i.on{background:#8fa4c4}',
+      '.takt-cx-bars.tier-low i.on{background:#38bdf8}',
+      '.takt-cx-bars.tier-med i.on{background:#6366f1}',
+      'html.dark .takt-cx-bars.tier-med i.on{background:#818cf8}',
+      '.takt-cx-bars.tier-high i.on{background:#f59e0b}',
+      '.takt-cx-bars.tier-max i.on{background:#f97316}',
+      '@keyframes taktCxPopIn{from{opacity:0;transform:translateY(4px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}',
+      '.takt-cx-pop{position:fixed;z-index:2147483645;width:min(312px,calc(100vw - 20px));border-radius:14px;',
+      '  border:1px solid rgba(15,23,42,.12);background:rgba(255,255,255,.97);color:#0f172a;',
+      '  box-shadow:0 18px 46px rgba(15,23,42,.18);backdrop-filter:blur(16px);padding:6px;animation:taktCxPopIn .12s ease-out}',
+      'html.dark .takt-cx-pop{border-color:rgba(255,255,255,.12);background:rgba(20,23,31,.96);color:#edf2f7;',
+      '  box-shadow:0 20px 52px rgba(0,0,0,.62)}',
+      '.takt-cx-pop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px 6px;',
+      '  font-size:11px;font-weight:650;letter-spacing:.02em;color:#64748b}',
+      'html.dark .takt-cx-pop-hd{color:#8a96ab}',
+      '.takt-cx-pop-count{padding:1px 6px;border-radius:999px;font-size:10px;background:rgba(100,116,139,.12);color:#475569}',
+      'html.dark .takt-cx-pop-count{background:rgba(255,255,255,.07);color:#a7b4c9}',
+      '.takt-cx-list{display:flex;flex-direction:column;gap:2px;max-height:min(340px,56vh);overflow-y:auto;scrollbar-width:thin}',
+      '.takt-cx-item{appearance:none;width:100%;border:1px solid transparent;border-radius:10px;background:transparent;',
+      '  color:inherit;padding:7px 9px;display:flex;align-items:center;gap:9px;cursor:pointer;text-align:left;transition:background .12s,border-color .12s}',
+      '.takt-cx-item:hover{background:rgba(15,23,42,.05)}',
+      'html.dark .takt-cx-item:hover{background:rgba(255,255,255,.06)}',
+      '.takt-cx-item[aria-checked="true"]{background:rgba(37,99,235,.09);border-color:rgba(37,99,235,.22)}',
+      'html.dark .takt-cx-item[aria-checked="true"]{background:rgba(91,157,255,.12);border-color:rgba(91,157,255,.26)}',
+      '.takt-cx-item-ico{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;background:rgba(100,116,139,.1)}',
+      'html.dark .takt-cx-item-ico{background:rgba(255,255,255,.05)}',
+      '.takt-cx-item-body{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px}',
+      '.takt-cx-item-title{font-size:12.5px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '.takt-cx-item-desc{font-size:11px;line-height:1.3;color:#64748b;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      'html.dark .takt-cx-item-desc{color:#8c98ad}',
+      '.takt-cx-check{width:14px;height:14px;flex:0 0 auto;color:#2563eb;opacity:0}',
+      'html.dark .takt-cx-check{color:#7cb2ff}',
+      '.takt-cx-item[aria-checked="true"] .takt-cx-check{opacity:1}',
+      '.takt-cx-pop-ft{margin-top:5px;padding:7px 8px 4px;border-top:1px solid rgba(15,23,42,.08);display:flex;flex-direction:column;gap:3px}',
+      'html.dark .takt-cx-pop-ft{border-top-color:rgba(255,255,255,.08)}',
+      '.takt-cx-ft-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;cursor:pointer;color:#475569}',
+      'html.dark .takt-cx-ft-row{color:#b6c2d6}',
+      '.takt-cx-ft-row input{margin:0;accent-color:#5b9dff;cursor:pointer}',
+      '.takt-cx-ft-msg{font-size:10.5px;color:#64748b}',
+      'html.dark .takt-cx-ft-msg{color:#8a96ab}',
+      '@media (max-width:640px){.takt-cx-group{gap:4px}.takt-cx-btn{padding:0 8px;height:30px;font-size:11.5px}.takt-cx-model{max-width:132px}}',
+    ].join('');
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function findFiberKey(el) {
+    if (!el) return null;
+    var keys;
+    try { keys = Object.keys(el); } catch (_e) { return null; }
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k.indexOf('__reactFiber$') === 0 || k.indexOf('__reactInternalInstance$') === 0) return k;
+    }
+    return null;
+  }
+
+  function readLiveProps(btn) {
+    if (!btn || !btn.isConnected) return null;
+    var fk = findFiberKey(btn);
+    if (!fk) return null;
+    var cur = btn[fk];
+    for (var hop = 0; cur && hop < 14; hop++) {
+      var p = cur.memoizedProps;
+      if (p && typeof p.onSelectModel === 'function' && typeof p.onSelectEffort === 'function'
+          && Array.isArray(p.modelOptions) && Array.isArray(p.effortOptions)) {
+        return p;
+      }
+      cur = cur.return;
+    }
+    return null;
+  }
+
+  function normalizeEffort(val) {
+    var s = String(val || 'default').toLowerCase().trim();
+    if (EFFORT_LEVEL_SET[s]) return s;
+    if (s === 'extrahigh' || s === 'extra-high' || s === 'extra_high') return 'xhigh';
+    return 'medium';
+  }
+
+  function effortSpec(val) {
+    var key = normalizeEffort(val);
+    if (key === 'default') {
+      return {
+        lit: 2,
+        tier: 'auto',
+        pill: tt('默认', 'Default'),
+        title: tt('默认 · Default', 'Default'),
+        desc: tt('跟随模型与 Claude CLI 默认策略', 'Follow model & CLI default'),
+      };
+    }
+    if (key === 'low') {
+      return {
+        lit: 1,
+        tier: 'low',
+        pill: tt('低', 'Low'),
+        title: tt('低 · Low', 'Low'),
+        desc: tt('极速直答 · 省额度与延迟最低', 'Fast direct replies · lowest quota use'),
+      };
+    }
+    if (key === 'high') {
+      return {
+        lit: 3,
+        tier: 'high',
+        pill: tt('高', 'High'),
+        title: tt('高 · High', 'High'),
+        desc: tt('复杂排障与多文件设计深度思考', 'Deep reasoning for debugging & architecture'),
+      };
+    }
+    if (key === 'xhigh') {
+      return {
+        lit: 4,
+        tier: 'max',
+        pill: tt('极高', 'XHigh'),
+        title: tt('极高 · XHigh', 'XHigh'),
+        desc: tt('疑难系统级长链路多步推演', 'Extra-high multi-step analysis'),
+      };
+    }
+    if (key === 'max') {
+      return {
+        lit: 4,
+        tier: 'max',
+        pill: tt('极限', 'Max'),
+        title: tt('极限 · Max', 'Max'),
+        desc: tt('最高推理预算 · 适合最复杂难题', 'Maximum reasoning budget · slowest'),
+      };
+    }
+    return {
+      lit: 2,
+      tier: 'med',
+      pill: tt('中', 'Medium'),
+      title: tt('中 · Medium', 'Medium'),
+      desc: tt('日常编码与对话均衡档', 'Balanced for daily coding & chat'),
+    };
+  }
+
+  function makeBarsHtml(val) {
+    var spec = effortSpec(val);
+    var html = '<span class="takt-cx-bars tier-' + spec.tier + '" aria-hidden="true">';
+    for (var i = 1; i <= 4; i++) {
+      html += '<i' + (i <= spec.lit ? ' class="on"' : '') + '></i>';
+    }
+    return html + '</span>';
+  }
+
+  function modelDesc(opt) {
+    if (!opt || typeof opt !== 'object') return '';
+    if (opt.isCustom === true) return tt('自定义接入模型', 'Custom model') + (opt.value ? (' · ' + opt.value) : '');
+    var raw = String((opt.label || '') + ' ' + (opt.value || ''));
+    if (/opus/i.test(raw)) return tt('旗舰深度推理与架构设计', 'Flagship reasoning & architecture');
+    if (/sonnet/i.test(raw)) return tt('日常开发主力 · 速度与质量均衡', 'Daily coding workhorse · balanced');
+    if (/fable/i.test(raw)) return tt('长文理解与创意写作', 'Long-context & writing');
+    if (/haiku/i.test(raw)) return tt('极速轻量响应 · 低额度消耗', 'Ultra-fast lightweight replies');
+    return opt.value && opt.label && opt.value !== opt.label ? String(opt.value) : '';
+  }
+
+  function sparkSvg() {
+    return '<svg class="takt-cx-spark" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
+      + '<path d="M8 1.4l1.55 4.05L13.6 7 9.55 8.55 8 12.6 6.45 8.55 2.4 7l4.05-1.55L8 1.4z" fill="currentColor" opacity="0.92"/>'
+      + '<circle cx="12.8" cy="12.4" r="1.15" fill="currentColor" opacity="0.55"/>'
+      + '</svg>';
+  }
+  function chevSvg() {
+    return '<svg class="takt-cx-chev" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
+      + '<path d="M4.2 6.2L8 10l3.8-3.8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '</svg>';
+  }
+  function checkSvg() {
+    return '<svg class="takt-cx-check" viewBox="0 0 16 16" fill="none" aria-hidden="true">'
+      + '<path d="M3.2 8.4l3.1 3.1 6.5-6.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'
+      + '</svg>';
+  }
+
+  var activePop = null;
+
+  function closePopover() {
+    if (!activePop) return;
+    if (activePop.triggerBtn) activePop.triggerBtn.setAttribute('aria-expanded', 'false');
+    if (activePop.el && activePop.el.parentNode) activePop.el.parentNode.removeChild(activePop.el);
+    activePop = null;
+  }
+
+  function positionPopover(pop, trigger) {
+    if (!pop || !trigger || !trigger.isConnected) return;
+    var r = trigger.getBoundingClientRect();
+    var vw = window.innerWidth || 800;
+    var vh = window.innerHeight || 600;
+    var pw = pop.offsetWidth || 290;
+    var ph = pop.offsetHeight || 220;
+    var left = Math.max(10, Math.min(vw - pw - 10, r.left));
+    if (left + pw > vw - 10) left = Math.max(10, vw - pw - 10);
+    var spaceAbove = r.top - 12;
+    var top;
+    if (spaceAbove >= ph || spaceAbove >= vh - r.bottom) {
+      top = Math.max(10, r.top - ph - 8);
+    } else {
+      top = Math.min(vh - ph - 10, r.bottom + 8);
+    }
+    pop.style.left = Math.round(left) + 'px';
+    pop.style.top = Math.round(top) + 'px';
+  }
+
+  function getPrefsCached() {
+    if (window.__TAKT_MODELS_PREFS__) return Promise.resolve(window.__TAKT_MODELS_PREFS__);
+    return fetch('/__takt/claude-models-prefs', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (j) {
+        if (j && j.ok) {
+          window.__TAKT_MODELS_PREFS__ = j;
+          try { window.dispatchEvent(new CustomEvent('takt:models-prefs', { detail: j })); } catch (_e) { /* */ }
+        }
+        return j;
+      })
+      .catch(function () { return null; });
+  }
+
+  function openModelPopover(nativeBtn, triggerBtn) {
+    if (activePop && activePop.kind === 'model' && activePop.triggerBtn === triggerBtn) {
+      closePopover();
+      return;
+    }
+    closePopover();
+    var p = readLiveProps(nativeBtn);
+    if (!p) return;
+
+    ensureCss();
+    var pop = document.createElement('div');
+    pop.className = 'takt-cx-pop';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', tt('选择模型', 'Select model'));
+
+    var opts = Array.isArray(p.modelOptions) ? p.modelOptions : [];
+    var hd = document.createElement('div');
+    hd.className = 'takt-cx-pop-hd';
+    hd.innerHTML = '<span>' + tt('选择模型', 'Select model') + '</span>'
+      + '<span class="takt-cx-pop-count">' + opts.length + tt(' 项', ' avail') + '</span>';
+    pop.appendChild(hd);
+
+    var list = document.createElement('div');
+    list.className = 'takt-cx-list';
+    if (opts.length === 0 && p.modelsLoading) {
+      var loading = document.createElement('div');
+      loading.className = 'takt-cx-item-desc';
+      loading.style.padding = '8px 10px';
+      loading.textContent = tt('正在加载可用模型…', 'Loading models…');
+      list.appendChild(loading);
+    } else {
+      for (var i = 0; i < opts.length; i++) {
+        (function (opt) {
+          var selected = opt.value === p.model;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'takt-cx-item';
+          btn.setAttribute('role', 'menuitemradio');
+          btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+          var title = document.createElement('span');
+          title.className = 'takt-cx-item-title';
+          title.textContent = opt.label || opt.value || '';
+          var descTxt = modelDesc(opt);
+          var body = document.createElement('span');
+          body.className = 'takt-cx-item-body';
+          body.appendChild(title);
+          if (descTxt) {
+            var desc = document.createElement('span');
+            desc.className = 'takt-cx-item-desc';
+            desc.textContent = descTxt;
+            body.appendChild(desc);
+          }
+          var ico = document.createElement('span');
+          ico.className = 'takt-cx-item-ico';
+          ico.innerHTML = sparkSvg();
+          var chk = document.createElement('span');
+          chk.innerHTML = checkSvg();
+          btn.appendChild(ico);
+          btn.appendChild(body);
+          btn.appendChild(chk.firstChild);
+          btn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            var live = readLiveProps(nativeBtn);
+            closePopover();
+            if (live && typeof live.onSelectModel === 'function') {
+              live.onSelectModel(opt.value);
+              scheduleAfterReactUpdate();
+            }
+          });
+          list.appendChild(btn);
+        })(opts[i]);
+      }
+    }
+    pop.appendChild(list);
+
+    var ft = document.createElement('div');
+    ft.className = 'takt-cx-pop-ft';
+    var ftRow = document.createElement('label');
+    ftRow.className = 'takt-cx-ft-row';
+    var ftSpan = document.createElement('span');
+    ftSpan.textContent = tt('显示旧版可用模型', 'Show legacy models');
+    var chk = document.createElement('input');
+    chk.type = 'checkbox';
+    var curPrefs = window.__TAKT_MODELS_PREFS__;
+    chk.checked = !!(curPrefs && curPrefs.showLegacy);
+    var ftMsg = document.createElement('div');
+    ftMsg.className = 'takt-cx-ft-msg';
+    ftMsg.hidden = true;
+    ftRow.appendChild(ftSpan);
+    ftRow.appendChild(chk);
+    ft.appendChild(ftRow);
+    ft.appendChild(ftMsg);
+    pop.appendChild(ft);
+
+    chk.addEventListener('change', function () {
+      var want = !!chk.checked;
+      chk.disabled = true;
+      ftMsg.hidden = false;
+      ftMsg.textContent = tt('保存并刷新模型列表…', 'Saving & reloading models…');
+      fetch('/__takt/claude-models-prefs', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showLegacy: want }),
+      })
+        .then(function (r) { return r.json().catch(function () { return null; }); })
+        .then(function (j) {
+          if (j && j.ok) {
+            window.__TAKT_MODELS_PREFS__ = j;
+            try { window.dispatchEvent(new CustomEvent('takt:models-prefs', { detail: j })); } catch (_e) { /* */ }
+            setTimeout(function () { window.location.reload(); }, 300);
+          } else {
+            chk.checked = !want;
+            chk.disabled = false;
+            ftMsg.textContent = tt('保存失败，请重试', 'Save failed, retry');
+          }
+        })
+        .catch(function () {
+          chk.checked = !want;
+          chk.disabled = false;
+          ftMsg.textContent = tt('保存失败，请重试', 'Save failed, retry');
+        });
+    });
+    if (!curPrefs) {
+      getPrefsCached().then(function (j) {
+        if (j && typeof j.showLegacy === 'boolean' && pop.isConnected) chk.checked = !!j.showLegacy;
+      });
+    }
+
+    document.body.appendChild(pop);
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    activePop = { el: pop, kind: 'model', triggerBtn: triggerBtn, nativeBtn: nativeBtn };
+    positionPopover(pop, triggerBtn);
+  }
+
+  function openEffortPopover(nativeBtn, triggerBtn) {
+    if (activePop && activePop.kind === 'effort' && activePop.triggerBtn === triggerBtn) {
+      closePopover();
+      return;
+    }
+    closePopover();
+    var p = readLiveProps(nativeBtn);
+    if (!p) return;
+
+    ensureCss();
+    var pop = document.createElement('div');
+    pop.className = 'takt-cx-pop';
+    pop.setAttribute('role', 'menu');
+    pop.setAttribute('aria-label', tt('思考强度', 'Reasoning effort'));
+
+    var hd = document.createElement('div');
+    hd.className = 'takt-cx-pop-hd';
+    hd.innerHTML = '<span>' + tt('思考强度', 'Reasoning effort') + '</span>';
+    pop.appendChild(hd);
+
+    var opts = [{ value: 'default', description: '' }].concat(Array.isArray(p.effortOptions) ? p.effortOptions : []);
+    var list = document.createElement('div');
+    list.className = 'takt-cx-list';
+    for (var i = 0; i < opts.length; i++) {
+      (function (opt) {
+        var val = opt && opt.value ? opt.value : 'default';
+        var selected = val === p.effort;
+        var spec = effortSpec(val);
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'takt-cx-item';
+        btn.setAttribute('role', 'menuitemradio');
+        btn.setAttribute('aria-checked', selected ? 'true' : 'false');
+
+        var ico = document.createElement('span');
+        ico.className = 'takt-cx-item-ico';
+        ico.innerHTML = makeBarsHtml(val);
+
+        var body = document.createElement('span');
+        body.className = 'takt-cx-item-body';
+        var title = document.createElement('span');
+        title.className = 'takt-cx-item-title';
+        title.textContent = spec.title;
+        var desc = document.createElement('span');
+        desc.className = 'takt-cx-item-desc';
+        desc.textContent = (opt && opt.description) ? String(opt.description) : spec.desc;
+        body.appendChild(title);
+        body.appendChild(desc);
+
+        var chk = document.createElement('span');
+        chk.innerHTML = checkSvg();
+        btn.appendChild(ico);
+        btn.appendChild(body);
+        btn.appendChild(chk.firstChild);
+        btn.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          var live = readLiveProps(nativeBtn);
+          closePopover();
+          if (live && typeof live.onSelectEffort === 'function') {
+            live.onSelectEffort(val);
+            scheduleAfterReactUpdate();
+          }
+        });
+        list.appendChild(btn);
+      })(opts[i]);
+    }
+    pop.appendChild(list);
+
+    document.body.appendChild(pop);
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    activePop = { el: pop, kind: 'effort', triggerBtn: triggerBtn, nativeBtn: nativeBtn };
+    positionPopover(pop, triggerBtn);
+  }
+
+  function syncGroup(nativeBtn, group) {
+    var p = readLiveProps(nativeBtn);
+    if (!p) {
+      nativeBtn.classList.remove('takt-cx-native-hidden');
+      nativeBtn.removeAttribute('data-takt-native-picker');
+      if (group && group.parentNode) group.parentNode.removeChild(group);
+      if (activePop && activePop.nativeBtn === nativeBtn) closePopover();
+      return false;
+    }
+    var hasModels = (Array.isArray(p.modelOptions) && p.modelOptions.length > 0) || !!p.modelsLoading;
+    var hasEffort = Array.isArray(p.effortOptions) && p.effortOptions.length > 0;
+    if (!hasModels && !hasEffort) {
+      group.style.display = 'none';
+      return true;
+    }
+    group.style.display = '';
+    var modelBtn = group.querySelector('.takt-cx-model');
+    var effortBtn = group.querySelector('.takt-cx-effort');
+
+    if (modelBtn) {
+      modelBtn.style.display = hasModels ? '' : 'none';
+      if (hasModels) {
+        var found = null;
+        for (var i = 0; i < p.modelOptions.length; i++) {
+          if (p.modelOptions[i] && p.modelOptions[i].value === p.model) {
+            found = p.modelOptions[i];
+            break;
+          }
+        }
+        var modelLabel = (found && found.label) || p.model || (p.modelsLoading ? tt('加载模型中…', 'Loading…') : tt('模型', 'Model'));
+        modelBtn.innerHTML = sparkSvg()
+          + '<span class="takt-cx-label"></span>'
+          + chevSvg();
+        modelBtn.querySelector('.takt-cx-label').textContent = modelLabel;
+        modelBtn.title = tt('切换 Claude 模型：', 'Select model: ') + modelLabel;
+      }
+    }
+
+    if (effortBtn) {
+      effortBtn.style.display = hasEffort ? '' : 'none';
+      if (hasEffort) {
+        var spec = effortSpec(p.effort);
+        effortBtn.innerHTML = makeBarsHtml(p.effort)
+          + '<span class="takt-cx-label"></span>'
+          + chevSvg();
+        effortBtn.querySelector('.takt-cx-label').textContent = spec.pill;
+        effortBtn.title = tt('思考强度：', 'Reasoning effort: ') + spec.title;
+      }
+    }
+    return true;
+  }
+
+  function mountForNative(nativeBtn) {
+    if (!nativeBtn || !nativeBtn.parentNode) return;
+    var prev = nativeBtn.previousElementSibling;
+    if (prev && prev.getAttribute('data-takt-codex-picker') === '1') {
+      syncGroup(nativeBtn, prev);
+      return;
+    }
+    ensureCss();
+    nativeBtn.setAttribute('data-takt-native-picker', '1');
+    nativeBtn.classList.add('takt-cx-native-hidden');
+
+    var group = document.createElement('div');
+    group.className = 'takt-cx-group';
+    group.setAttribute('data-takt-codex-picker', '1');
+
+    var modelBtn = document.createElement('button');
+    modelBtn.type = 'button';
+    modelBtn.className = 'takt-cx-btn takt-cx-model';
+    modelBtn.setAttribute('aria-haspopup', 'menu');
+    modelBtn.setAttribute('aria-expanded', 'false');
+    modelBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openModelPopover(nativeBtn, modelBtn);
+    });
+
+    var effortBtn = document.createElement('button');
+    effortBtn.type = 'button';
+    effortBtn.className = 'takt-cx-btn takt-cx-effort';
+    effortBtn.setAttribute('aria-haspopup', 'menu');
+    effortBtn.setAttribute('aria-expanded', 'false');
+    effortBtn.addEventListener('click', function (ev) {
+      ev.stopPropagation();
+      openEffortPopover(nativeBtn, effortBtn);
+    });
+
+    group.appendChild(modelBtn);
+    group.appendChild(effortBtn);
+    nativeBtn.parentNode.insertBefore(group, nativeBtn);
+    syncGroup(nativeBtn, group);
+
+    if (!nativeBtn.__taktCxObserved && typeof MutationObserver === 'function') {
+      nativeBtn.__taktCxObserved = true;
+      var obs = new MutationObserver(function () { syncGroup(nativeBtn, group); });
+      obs.observe(nativeBtn, { childList: true, characterData: true, subtree: true, attributes: true });
+    }
+  }
+
+  function scanAndSync() {
+    var mounted = document.querySelectorAll('[data-takt-codex-picker="1"]');
+    for (var m = 0; m < mounted.length; m++) {
+      var g = mounted[m];
+      var next = g.nextElementSibling;
+      if (!next || next.getAttribute('data-takt-native-picker') !== '1') {
+        if (g.parentNode) g.parentNode.removeChild(g);
+      } else {
+        syncGroup(next, g);
+      }
+    }
+    var footerBtns = document.querySelectorAll('[data-slot="prompt-input-footer"] button[aria-haspopup="menu"]');
+    var cands = footerBtns.length ? footerBtns : document.querySelectorAll('button[aria-haspopup="menu"]');
+    for (var i = 0; i < cands.length; i++) {
+      var b = cands[i];
+      if (!b || b.getAttribute('data-takt-codex-picker')) continue;
+      if (b.closest && b.closest('[data-takt-codex-picker="1"]')) continue;
+      if (readLiveProps(b)) mountForNative(b);
+    }
+  }
+
+  var rafPending = false;
+  function scheduleScan() {
+    if (rafPending) return;
+    rafPending = true;
+    var raf = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+    raf(function () {
+      rafPending = false;
+      scanAndSync();
+    });
+  }
+
+  function scheduleAfterReactUpdate() {
+    scheduleScan();
+    setTimeout(scheduleScan, 80);
+  }
+
+  document.addEventListener('pointerdown', function (ev) {
+    if (!activePop) return;
+    var t = ev.target;
+    if (activePop.el && activePop.el.contains(t)) return;
+    if (t && t.closest && t.closest('[data-takt-codex-picker="1"]')) return;
+    closePopover();
+  }, true);
+
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && activePop) closePopover();
+  });
+
+  window.addEventListener('resize', function () {
+    if (activePop) positionPopover(activePop.el, activePop.triggerBtn);
+  });
+
+  window.addEventListener('takt:widget-locale', function () {
+    closePopover();
+    scheduleScan();
+  });
+
+  if (typeof MutationObserver === 'function' && document.documentElement) {
+    var rootObs = new MutationObserver(scheduleScan);
+    rootObs.observe(document.documentElement, { childList: true, subtree: true });
+  }
+  scanAndSync();
 })();

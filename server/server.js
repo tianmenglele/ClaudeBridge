@@ -6849,11 +6849,13 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       try {
         const wst = vpsWizard.loadState() || {};
         const canRemote = Boolean(wst && (wst.stage === 'done' || wst.stage === 'verify') && bridge.wantsVpsConnection(wst.connection, wst.route));
-        const [upOut, remRes] = await Promise.all([
+        const appUpdater = require('./app-updater');
+        const [upOut, remRes, appRes] = await Promise.all([
           envUpstream.checkUpdates(),
           canRemote
             ? vpsWizard.runRemoteScript(envDesktop.buildRemoteToolsInspectScript(), { timeoutMs: 20000 }).catch((e) => ({ ok: false, error: e && e.message }))
             : Promise.resolve(null),
+          appUpdater.checkAppRelease({ force: true }).catch((e) => ({ error: e && e.message ? e.message : String(e) })),
         ]);
         let remoteExtra = null;
         let remoteError = null;
@@ -6863,9 +6865,42 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           else if (remRes.error) remoteError = remRes.error;
         }
         const summary = envUpstream.getUpdatesSummary(remoteExtra);
-        sendJson(res, 200, { ...summary, errors: upOut.errors || [], remoteError });
+        const errs = [...(upOut.errors || [])];
+        if (appRes && appRes.error) errs.push(appRes.error);
+        sendJson(res, 200, { ...summary, errors: errs, remoteError });
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/updates/app/status') {
+      const appUpdater = require('./app-updater');
+      sendJson(res, 200, { ok: true, app: appUpdater.getAppUpdateSummary(), job: appUpdater.getApplyJob() });
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/updates/app/check') {
+      const appUpdater = require('./app-updater');
+      const envUpstream = require('./env-upstream');
+      try {
+        const app = await appUpdater.checkAppRelease({ force: true });
+        sendJson(res, 200, { ok: true, app, overview: envUpstream.getUpdatesSummary() });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/updates/app/apply') {
+      const appUpdater = require('./app-updater');
+      const body = await readJsonBody(req);
+      try {
+        if (!body || body.confirm !== true) {
+          sendJson(res, 400, { ok: false, error: '需要 confirm=true 才允许执行自动更新' });
+          return;
+        }
+        const result = await appUpdater.applyAppUpdate({ confirm: true });
+        sendJson(res, 200, result);
+      } catch (e) {
+        sendJson(res, Number(e && e.statusCode) || 500, { ok: false, error: e && e.message ? e.message : String(e) });
       }
       return;
     }
@@ -8841,4 +8876,5 @@ server.listen(PORT, '127.0.0.1', () => {
     try { require('./vps-public-direct').resumeIfEnabled(vpsDirectCtx()).catch(() => {}); } catch { /* */ }
   }, 20000);
   if (vpsDirectBootTimer && typeof vpsDirectBootTimer.unref === 'function') vpsDirectBootTimer.unref();
+  try { require('./app-updater').startAutoCheckLoop(); } catch { /* */ }
 });

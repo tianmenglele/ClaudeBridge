@@ -1046,10 +1046,14 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (upBar) {
       upBar.classList.toggle('on', totalUp > 0);
       if (totalUp > 0) {
+        var appUp = upd && upd.app && upd.app.hasUpdate ? upd.app : null;
         var bits = [];
-        if (upd.toolUpdatesCount > 0) bits.push(upd.toolUpdatesCount + ' 个远端核心工具');
-        if (upd.repoUpdatesCount > 0) bits.push(upd.repoUpdatesCount + ' 项上游安全规则');
-        setText('updateNoticeText', '发现 ' + totalUp + ' 项可用更新（' + (bits.join(' + ') || '可前往升级') + '）');
+        if (appUp) bits.push(tt('客户端 v', 'App v') + (appUp.currentVersion || '') + ' → v' + (appUp.latestVersion || ''));
+        if (upd.toolUpdatesCount > 0) bits.push(upd.toolUpdatesCount + tt(' 个远端核心工具', ' remote tool(s)'));
+        if (upd.repoUpdatesCount > 0) bits.push(upd.repoUpdatesCount + tt(' 项上游安全规则', ' upstream rule(s)'));
+        setText('updateNoticeText', appUp
+          ? (tt('发现云桥台新版本 v', 'ClaudeBridge update v') + (appUp.latestVersion || '') + tt(' 可一键更新', ' ready') + (bits.length > 1 ? (' · ' + bits.slice(1).join(' + ')) : ''))
+          : (tt('发现 ', 'Found ') + totalUp + tt(' 项可用更新（', ' update(s) (') + (bits.join(' + ') || tt('可前往升级', 'ready to upgrade')) + ')'));
       }
     }
     postUpdatesBadge(totalUp);

@@ -1,7 +1,7 @@
 ﻿. "$PSScriptRoot\_common.ps1"
 Write-Host '== Starting ClaudeBridge (Windows) ==' -ForegroundColor Green
-$node = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $node) { Fail 'Node.js not found. Install Node.js LTS, then re-run.'; exit 2 }
+$node = Find-NodeExe
+if (-not $node) { Fail 'Node.js not found. Install Node.js LTS or bundle runtime\node\node.exe, then re-run.'; exit 2 }
 if (-not (Test-Path (Join-Path $RepoRoot 'node_modules\node-pty'))) {
   Fail 'Dependencies missing (node_modules). Run npm install in project root once.'; exit 3
 }

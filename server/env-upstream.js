@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const https = require('node:https');
 const cfg = require('../config');
+const appUpdater = require('./app-updater');
 
 const WATCHLIST = [
   {
@@ -132,7 +133,7 @@ function httpGetJson(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
       headers: {
-        'User-Agent': 'TAKT-upstream-watch/1.0',
+        'User-Agent': 'ClaudeBridge-upstream-watch/1.0',
         Accept: 'application/vnd.github+json',
         ...headers,
       },
@@ -164,7 +165,7 @@ function httpGetJson(url, headers = {}) {
 function httpGetText(url) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, {
-      headers: { 'User-Agent': 'TAKT-upstream-watch/1.0' },
+      headers: { 'User-Agent': 'ClaudeBridge-upstream-watch/1.0' },
       timeout: 25000,
     }, (res) => {
       if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) {
@@ -550,9 +551,11 @@ function getUpdatesSummary(extraRemote = null) {
     },
   ];
 
+  const app = appUpdater.getAppUpdateSummary();
+  const appUpdatesCount = app && app.hasUpdate ? 1 : 0;
   const toolUpdatesCount = tools.filter((t) => t.hasUpdate).length;
   const repoUpdatesCount = (up.repos || []).filter((r) => r.status === 'updated').length;
-  const totalUpdates = toolUpdatesCount + repoUpdatesCount;
+  const totalUpdates = appUpdatesCount + toolUpdatesCount + repoUpdatesCount;
 
   return {
     ok: true,
@@ -560,8 +563,10 @@ function getUpdatesSummary(extraRemote = null) {
     syncedAt: state.syncedAt || null,
     remoteCheckedAt: rem.checkedAt || null,
     totalUpdates,
+    appUpdatesCount,
     toolUpdatesCount,
     repoUpdatesCount,
+    app,
     tools,
     upstream: up,
   };

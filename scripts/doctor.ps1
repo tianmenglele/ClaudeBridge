@@ -2,8 +2,8 @@
 Write-Host '== ClaudeBridge doctor (Windows) ==' -ForegroundColor Green
 Write-Host "repo: $RepoRoot"
 Write-Host "data: $($env:TAKT_HOME)  ports: ui=$($env:TAKT_PORT) mcp=$($env:TAKT_MCP_PORT)"
-$node = (Get-Command node -ErrorAction SilentlyContinue)
-if ($node) { Ok "Node.js $(node -v)" } else { Fail 'Node.js missing' }
+$node = Find-NodeExe
+if ($node) { Ok "Node.js $(& $node -v)" } else { Fail 'Node.js missing' }
 if (Test-Path (Join-Path $RepoRoot 'node_modules\node-pty')) { Ok 'npm dependencies installed' } else { Fail 'run npm install' }
 $ssh = (Get-Command ssh -ErrorAction SilentlyContinue)
 if ($ssh) { Ok "ssh: $($ssh.Source)" } else { Fail 'OpenSSH ssh missing' }

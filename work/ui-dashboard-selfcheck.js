@@ -1665,7 +1665,7 @@ async function runLocalMediaHttpChecks() {
 }
 const localMediaHttpChecks = runLocalMediaHttpChecks().catch(e => check('localMediaHttpChecks', false, e.stack || e.message));
 
-const env = { ...process.env, PORT: port, TAKT_PORT: port, TAKT_HOME: selfcheckHome, TAKT_NO_OPEN: '1' };
+const env = { ...process.env, PORT: port, TAKT_PORT: port, TAKT_HOME: selfcheckHome, TAKT_NO_OPEN: '1', CLAUDEBRIDGE_DISABLE_AUTO_UPDATE_CHECK: '1' };
 const p = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
   env,
@@ -1699,7 +1699,15 @@ async function doneBoot() {
     check('dashboardUpdatesSummary', !!(dash.updatesSummary && Array.isArray(dash.updatesSummary.tools)));
 
     const updOv = await (await fetch(`${base}/api/updates/overview`)).json();
-    check('updatesOverviewApi', !!updOv.ok && Array.isArray(updOv.tools) && updOv.tools.length === 2 && !!(updOv.upstream && Array.isArray(updOv.upstream.repos)));
+    check('updatesOverviewApi', !!updOv.ok && !!updOv.app && typeof updOv.app.currentVersion === 'string' && Array.isArray(updOv.tools) && updOv.tools.length === 2 && !!(updOv.upstream && Array.isArray(updOv.upstream.repos)));
+    const appUpSt = await (await fetch(`${base}/api/updates/app/status`)).json();
+    check('appUpdateStatusApi', !!appUpSt.ok && !!appUpSt.app && appUpSt.app.repo === 'tianmenglele/ClaudeBridge' && !!appUpSt.job);
+    const appApplyNoConfirm = await fetch(`${base}/api/updates/app/apply`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: base },
+      body: JSON.stringify({ confirm: false }),
+    });
+    check('appUpdateApplyRequiresConfirm', appApplyNoConfirm.status === 400);
 
     // 多项目（1 主目录 + 多子目录）往返与 .claude/settings.local.json 校验（全部置于临时隔离目录下）
     const tmpBase = path.join(selfcheckHome, 'multiproj_' + Date.now());
@@ -1867,7 +1875,16 @@ async function doneBoot() {
     check('servedSettingsMultiAndChats', /projectTabs/.test(settingsBody) && /btnSaveChats/.test(settingsBody) && /btnPickWork/.test(settingsBody));
 
     const updatesBody = await (await fetch(base + '/updates.html')).text();
-    check('servedUpdatesPage', /btnUpgradeAll/.test(updatesBody) && /btnSyncAllRules/.test(updatesBody) && /btnCheckUpdates/.test(updatesBody) && /item-progress|runJobs/.test(updatesBody));
+    check('servedUpdatesPage', /appUpdatePanel/.test(updatesBody) && /btnApplyAppUpdate/.test(updatesBody) && /btnUpgradeAll/.test(updatesBody) && /btnSyncAllRules/.test(updatesBody) && /btnCheckUpdates/.test(updatesBody) && /item-progress|runJobs/.test(updatesBody));
+    check(
+      'appAutoUpdaterAndReleaseFiles',
+      fs.existsSync(path.join(root, 'server/app-updater.js')) &&
+        fs.existsSync(path.join(root, 'scripts/pack-release.ps1')) &&
+        fs.existsSync(path.join(root, '.github/workflows/release.yml')) &&
+        /ShowBalloonTip/.test(mainForm) &&
+        /BalloonTipClicked/.test(mainForm) &&
+        /_notifiedAppVersion/.test(mainForm)
+    );
 
     const idx = await (await fetch(base + '/')).text();
     check('servedIndexBounce', /cloudcli\/status/.test(idx) && /location\.replace/.test(idx));

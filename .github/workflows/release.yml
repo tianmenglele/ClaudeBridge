@@ -1,0 +1,88 @@
+name: Release Portable Build
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (optional, defaults to v<package.json version>)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint & syntax check
+        run: |
+          npm run lint
+          npm run check
+
+      - name: Run Windows tests & selfcheck
+        run: |
+          npm run test:win-all
+          npm run test:selfcheck
+
+      - name: Resolve release tag
+        id: rel
+        shell: pwsh
+        run: |
+          $tag = "${{ github.event.inputs.tag }}"
+          if ([string]::IsNullOrWhiteSpace($tag) -and "${{ github.ref_type }}" -eq "tag") {
+            $tag = "${{ github.ref_name }}"
+          }
+          if ([string]::IsNullOrWhiteSpace($tag)) {
+            $pkg = Get-Content package.json -Raw | ConvertFrom-Json
+            $tag = "v$($pkg.version)"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Build & pack ready-to-run Windows x64 ZIP
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-release.ps1 -Tag "${{ steps.rel.outputs.tag }}"
+
+      - name: Upload assets to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.rel.outputs.tag }}
+        shell: pwsh
+        run: |
+          $zip = "dist/ClaudeBridge-win-x64-$env:TAG.zip"
+          $sums = "dist/SHA256SUMS.txt"
+          if (-not (Test-Path $zip)) { throw "Missing $zip" }
+          $notes = @"
+          ## 云桥台 · ClaudeBridge $env:TAG
+
+          ### 开箱即用（Windows x64 便携版，免安装 Node.js）
+          1. 下载下方 **`ClaudeBridge-win-x64-$env:TAG.zip`** 并解压到任意文件夹。
+          2. 直接双击文件夹里的 **`ClaudeBridge.exe`** 即可使用（内置便携 `Node.js` 运行时、生产依赖与图形外壳；现有 `~/.claudebridge` 或 `~/.takt-ai` 配置自动保留）。
+
+          ### GitHub 自动更新
+          - 打开软件后后台每 30 分钟自动检测 GitHub 最新 Release；发现新版本会在托盘气泡和主页提醒。
+          - 前往 **组件更新（Updates）** 页面点击 **立即更新并重启**，将自动校验 `SHA256SUMS.txt` 并覆盖升级，个人配置与数据目录完全保留。
+          "@
+          gh release view "$env:TAG" > $null 2>&1
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:TAG" "$zip" "$sums" --clobber
+          } else {
+            gh release create "$env:TAG" "$zip" "$sums" --title "ClaudeBridge $env:TAG" --notes "$notes" --generate-notes
+          }

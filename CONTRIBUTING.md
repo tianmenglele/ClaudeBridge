@@ -5,7 +5,7 @@ Thanks for helping! The project is intentionally small and dependency-light (`no
 ## Dev setup
 
 ```bash
-git clone https://github.com/<your-username>/ClaudeBridge.git && cd ClaudeBridge
+git clone https://github.com/tianmenglele/ClaudeBridge.git && cd ClaudeBridge
 bash scripts/install.sh
 # Run an isolated instance that doesn't touch your real data / ports:
 export CLAUDEBRIDGE_HOME=/tmp/claudebridge-dev CLAUDEBRIDGE_PORT=3190 CLAUDEBRIDGE_MCP_PORT=18890 CLAUDEBRIDGE_EDA_PORT=49790

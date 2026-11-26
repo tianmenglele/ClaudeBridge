@@ -24,7 +24,7 @@ static class SelfCheckRunner
         try
         {
             var svc = new ServiceManager(paths);
-            report["node"] = ServiceManager.FindNode();
+            report["node"] = ServiceManager.FindNode(paths.RepoRoot);
             report["depsOk"] = Directory.Exists(Path.Combine(paths.RepoRoot, "node_modules", "node-pty"));
             report["taktHome"] = svc.TaktHome;
 

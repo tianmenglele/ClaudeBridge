@@ -55,6 +55,16 @@ function Fail($m){
     ) -join "`n" | Set-Content -LiteralPath $failPath -Encoding utf8
   } catch {}
 }
+function Find-NodeExe {
+  foreach ($cand in @($env:CLAUDEBRIDGE_NODE, $env:TAKT_NODE)) {
+    if ($cand -and (Test-Path -LiteralPath $cand)) { return $cand }
+  }
+  $bundled = Join-Path $RepoRoot 'runtime\node\node.exe'
+  if (Test-Path -LiteralPath $bundled) { return $bundled }
+  $cmd = Get-Command node -ErrorAction SilentlyContinue
+  if ($cmd) { return $cmd.Source }
+  return $null
+}
 function PortListening([int]$Port){
   # Fast loopback probe — avoid slow Get-NetTCPConnection
   try {

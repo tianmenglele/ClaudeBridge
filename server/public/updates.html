@@ -167,6 +167,40 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
     <div class="msg" id="upMsg"></div>
 
+    <section class="panel" id="appUpdatePanel">
+      <div class="panel-hd">
+        <h2>云桥台客户端 <span class="tag" id="appUpdateBadge">检测中…</span></h2>
+        <span id="appRepoHint">GitHub Releases 自动检查与一键升级</span>
+      </div>
+      <div class="tool-card" id="appUpdateCard">
+        <div class="tool-main">
+          <div class="tool-info">
+            <div class="tool-title">
+              <b id="appUpdateTitle">ClaudeBridge（云桥台桌面端）</b>
+              <a class="tag" id="appReleaseLink" href="https://github.com/tianmenglele/ClaudeBridge/releases" target="_blank" rel="noopener">GitHub Releases ↗</a>
+            </div>
+            <div class="ver-row">
+              <span>当前版本：<strong id="appCurVer">v1.0.0</strong></span>
+              <span>最新发布：<strong id="appLatestVer">待检查</strong></span>
+              <span id="appCheckedHint"></span>
+            </div>
+            <details id="appNotesBox" hidden style="margin-top:4px">
+              <summary style="cursor:pointer;font-size:12px;color:#8eb6ff">查看本版更新说明</summary>
+              <pre class="mono" id="appNotesPre" style="margin-top:6px;max-height:140px"></pre>
+            </details>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <button type="button" id="btnCheckAppOnly">检查客户端版本</button>
+            <button type="button" class="primary" id="btnApplyAppUpdate" hidden>立即更新并重启</button>
+          </div>
+        </div>
+        <div class="item-progress" id="appApplyProgress">
+          <div class="ip-head"><span class="ip-phase" id="appApplyPhase"></span><span class="ip-pct" id="appApplyPct"></span></div>
+          <div class="ip-bar"><i id="appApplyFill"></i></div>
+        </div>
+      </div>
+    </section>
+
     <section class="panel" id="toolsPanel">
       <div class="panel-hd">
         <h2>VPS 远端组件</h2>
@@ -225,6 +259,7 @@ function statusTag(st, label){
 
 var lastOverview = null;
 var batchBusy = false;
+var appApplyPollTimer = null;
 /** @type {Record<string,{state:string,phase:string,error:string,kind:string,idleLabel:string,elapsed:number}>} */
 var itemStates = {};
 var itemTimers = {};
@@ -411,8 +446,125 @@ function progressHtml(){
     + '</div>';
 }
 
+function stopAppApplyPoll(){
+  if (appApplyPollTimer) { clearInterval(appApplyPollTimer); appApplyPollTimer = null; }
+}
+
+function appPhaseText(job){
+  var p = (job && job.phase) || '';
+  if (p === 'starting') return tt('正在准备下载更新包…', 'Preparing download…');
+  if (p === 'downloading') {
+    var mbDone = ((Number(job.downloadedBytes) || 0) / (1024 * 1024)).toFixed(1);
+    var mbTot = ((Number(job.totalBytes) || 0) / (1024 * 1024)).toFixed(1);
+    return tt('正在从 GitHub 下载便携更新包… ', 'Downloading update package… ') + (Number(job.totalBytes) > 0 ? (mbDone + ' / ' + mbTot + ' MB') : (mbDone + ' MB'));
+  }
+  if (p === 'verifying') return tt('正在校验 SHA-256 文件完整性…', 'Verifying SHA-256 checksum…');
+  if (p === 'extracting') return tt('正在解压覆盖文件（保留个人配置与数据）…', 'Extracting package (preserving user data)…');
+  if (p === 'restarting') return tt('新版本已就绪，正在自动重启云桥台…', 'Package verified — restarting ClaudeBridge…');
+  if (p === 'error') return String((job && job.error) || tt('自动更新失败', 'Auto-update failed'));
+  return '';
+}
+
+function renderAppUpdate(app, jobOverride){
+  var a = app || {};
+  var job = jobOverride || a.job || {};
+  var card = $('appUpdateCard');
+  var badge = $('appUpdateBadge');
+  var curEl = $('appCurVer');
+  var latEl = $('appLatestVer');
+  var chkEl = $('appCheckedHint');
+  var relLink = $('appReleaseLink');
+  var notesBox = $('appNotesBox');
+  var notesPre = $('appNotesPre');
+  var btnCheckOnly = $('btnCheckAppOnly');
+  var btnApply = $('btnApplyAppUpdate');
+  var prog = $('appApplyProgress');
+  var ph = $('appApplyPhase');
+  var pctEl = $('appApplyPct');
+  var fill = $('appApplyFill');
+
+  if (curEl) curEl.textContent = 'v' + (a.currentVersion || '1.0.0');
+  if (latEl) {
+    latEl.textContent = a.latestVersion
+      ? ('v' + a.latestVersion)
+      : (a.noReleaseYet ? tt('暂无 Release（已推源码）', 'No releases yet') : tt('待检查', 'Not checked'));
+  }
+  if (chkEl) {
+    chkEl.textContent = a.checkedAt ? (tt('检查于 ', 'Checked ') + String(a.checkedAt).replace('T', ' ').slice(0, 19)) : '';
+  }
+  if (relLink && a.releaseUrl) relLink.href = a.releaseUrl;
+  if (notesBox && notesPre) {
+    if (a.notes && String(a.notes).trim()) {
+      notesBox.hidden = false;
+      notesPre.textContent = String(a.notes).trim();
+    } else {
+      notesBox.hidden = true;
+    }
+  }
+  if (card) {
+    card.classList.remove('has-up', 'is-running', 'is-done', 'is-error');
+    if (job && job.phase === 'error') card.classList.add('is-error');
+    else if (job && (job.running || job.relaunchScheduled)) card.classList.add('is-running');
+    else if (a.hasUpdate) card.classList.add('has-up');
+  }
+  if (badge) {
+    if (a.error) { badge.className = 'tag err'; badge.textContent = tt('检查异常', 'Check failed'); }
+    else if (a.hasUpdate) { badge.className = 'tag upd'; badge.textContent = tt('发现新版本 v', 'New v') + (a.latestVersion || ''); }
+    else if (a.checkedAt) { badge.className = 'tag ok'; badge.textContent = tt('已是最新', 'Up to date'); }
+    else { badge.className = 'tag'; badge.textContent = tt('待检查', 'Pending'); }
+  }
+  if (btnApply) {
+    if (a.hasUpdate) {
+      btnApply.hidden = false;
+      btnApply.className = 'warn-btn';
+      btnApply.disabled = !!(job && job.running);
+      btnApply.textContent = a.canAutoApply
+        ? (job && job.running ? tt('自动更新中…', 'Updating…') : tt('立即更新并重启', 'Update & restart now'))
+        : tt('打开 Releases 下载', 'Download on GitHub');
+    } else {
+      btnApply.hidden = true;
+    }
+  }
+  if (btnCheckOnly) btnCheckOnly.disabled = !!(job && job.running);
+
+  if (prog && ph && pctEl && fill) {
+    var active = !!(job && (job.running || job.relaunchScheduled || job.phase === 'error'));
+    prog.classList.remove('on', 'is-running', 'is-done', 'is-error');
+    if (active) {
+      var isErr = job.phase === 'error';
+      var isDone = !!job.relaunchScheduled && !isErr;
+      prog.classList.add('on', isErr ? 'is-error' : (isDone ? 'is-done' : 'is-running'));
+      ph.textContent = appPhaseText(job);
+      var pctNum = Math.max(0, Math.min(100, Number(job.pct) || 0));
+      pctEl.textContent = isErr ? tt('失败', 'Failed') : (pctNum + '%');
+      fill.style.width = (isErr ? 100 : pctNum) + '%';
+    }
+  }
+}
+
+function startAppApplyPoll(){
+  stopAppApplyPoll();
+  appApplyPollTimer = setInterval(async function(){
+    try {
+      var st = await api('/api/updates/app/status');
+      renderAppUpdate(st.app, st.job);
+      if (st.job && !st.job.running) {
+        stopAppApplyPoll();
+        if (st.job.relaunchScheduled) {
+          showMsg('ok', tt('更新包已校验并启动后台替换，云桥台即将自动重启到最新版本…', 'Update verified; ClaudeBridge is restarting with the new version…'));
+        } else if (st.job.phase === 'error') {
+          showMsg('err', tt('客户端自动更新失败：', 'Client auto-update failed: ') + (st.job.error || ''));
+        }
+      }
+    } catch (_e) {
+      /* Service is restarting during replacement — expected once updater stops Node */
+    }
+  }, 500);
+}
+
 function renderOverview(data){
   lastOverview = data || {};
+  renderAppUpdate(lastOverview.app || null);
   var total = Number(lastOverview.totalUpdates) || 0;
   postBadge(total);
 
@@ -729,6 +881,52 @@ function collectAllRuleJobs(){
   });
 }
 
+$('btnCheckAppOnly').onclick = async function(){
+  var btn = $('btnCheckAppOnly');
+  var old = btn.textContent;
+  btn.disabled = true; btn.textContent = tt('正在检查…', 'Checking…');
+  try {
+    var res = await api('/api/updates/app/check', { method: 'POST', body: '{}' });
+    if (res.overview) renderOverview(res.overview);
+    else if (res.app) renderAppUpdate(res.app);
+    var a = res.app || {};
+    if (a.error) showMsg('err', tt('检查客户端更新失败：', 'App check failed: ') + a.error);
+    else if (a.hasUpdate) showMsg('ok', tt('发现新版本 v', 'Found new version v') + a.latestVersion + tt('，可点击「立即更新并重启」。', ' — click Update & restart now.'));
+    else showMsg('ok', tt('当前云桥台客户端已是最新版本（v', 'ClaudeBridge is up to date (v') + (a.currentVersion || '1.0.0') + ').');
+  } catch (e) {
+    showMsg('err', tt('检查客户端更新失败：', 'App check failed: ') + (e.message || e));
+  } finally {
+    btn.disabled = false; btn.textContent = old;
+  }
+};
+$('btnApplyAppUpdate').onclick = async function(){
+  var a = (lastOverview && lastOverview.app) || {};
+  if (!a.canAutoApply) {
+    if (a.releaseUrl) window.open(a.releaseUrl, '_blank', 'noopener');
+    return;
+  }
+  var ok = window.confirm(
+    tt(
+      '即将从 GitHub Releases 下载并自动更新到 v' + (a.latestVersion || '') + '：\n\n'
+      + '1. 全程校验 SHA-256 并自动备份当前 ClaudeBridge.exe\n'
+      + '2. 自动保留你的 .claudebridge / .takt-ai 配置与数据目录\n'
+      + '3. 下载完成后会自动重启桌面端并短暂重连本机服务\n\n是否立即开始更新？',
+      'Download and update to v' + (a.latestVersion || '') + ' from GitHub Releases:\n\n'
+      + '1. Verifies SHA-256 and backs up current ClaudeBridge.exe\n'
+      + '2. Preserves all ~/.claudebridge / ~/.takt-ai user data\n'
+      + '3. Automatically restarts ClaudeBridge once unpacked\n\nProceed now?'
+    )
+  );
+  if (!ok) return;
+  try {
+    showMsg('info', tt('正在后台下载并校验更新包，请勿关闭窗口…', 'Downloading and verifying update package…'));
+    var res = await api('/api/updates/app/apply', { method: 'POST', body: JSON.stringify({ confirm: true }) });
+    renderAppUpdate(res.app || a, res.job);
+    startAppApplyPoll();
+  } catch (e) {
+    showMsg('err', tt('启动自动更新失败：', 'Failed to start auto-update: ') + (e.message || e));
+  }
+};
 $('btnCheckUpdates').onclick = checkAll;
 $('btnUpgradeAll').onclick = function(){
   runJobs(collectPendingUpdateJobs());

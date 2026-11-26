@@ -1,5 +1,6 @@
 # Dependencies & build outputs
 node_modules/
+dist/
 build/
 desktop/.build/
 desktop/.swiftpm/

@@ -34,6 +34,8 @@ sealed partial class MainForm : Form
     bool _setupMode = true;
     int _pendingUpdatesCount;
     long _lastUpdatesProbeTick;
+    string _notifiedAppVersion = "";
+    bool _balloonActionAppUpdate;
     bool _webviewReady;
     Task? _webviewInitTask;
     CoreWebView2Environment? _webviewEnv;
@@ -355,6 +357,21 @@ sealed partial class MainForm : Form
                     BeginInvoke(new Action(ShowTrayPopup));
             };
             _tray.DoubleClick += (_, _) => ShowFromTray();
+            _tray.BalloonTipClicked += (_, _) =>
+            {
+                if (!_balloonActionAppUpdate) return;
+                _balloonActionAppUpdate = false;
+                try
+                {
+                    BeginInvoke(new Action(() =>
+                    {
+                        ShowFromTray();
+                        if (!WizardBusyBlocks(NavLabel("updates")))
+                            _ = Safe(() => OpenAppPageAsync("/updates.html"));
+                    }));
+                }
+                catch { }
+            };
         }
         catch
         {
@@ -2269,6 +2286,7 @@ sealed partial class MainForm : Form
             try { httpReady = _svc.IsReady(st); }
             catch { httpReady = false; }
             int? updCount = null;
+            string? notifyNewVer = null;
             if (httpReady && shouldProbeUpdates)
             {
                 try
@@ -2278,6 +2296,17 @@ sealed partial class MainForm : Form
                     using var doc = System.Text.Json.JsonDocument.Parse(json);
                     if (doc.RootElement.TryGetProperty("totalUpdates", out var tu) && tu.ValueKind == System.Text.Json.JsonValueKind.Number)
                         updCount = tu.GetInt32();
+                    if (doc.RootElement.TryGetProperty("app", out var appEl) && appEl.ValueKind == System.Text.Json.JsonValueKind.Object)
+                    {
+                        var appHasUp = appEl.TryGetProperty("hasUpdate", out var hu) && hu.ValueKind == System.Text.Json.JsonValueKind.True;
+                        var latestVer = appEl.TryGetProperty("latestVersion", out var lv) && lv.ValueKind == System.Text.Json.JsonValueKind.String
+                            ? (lv.GetString() ?? "").Trim() : "";
+                        if (appHasUp && !string.IsNullOrEmpty(latestVer) && !string.Equals(latestVer, _notifiedAppVersion, StringComparison.OrdinalIgnoreCase))
+                        {
+                            _notifiedAppVersion = latestVer;
+                            notifyNewVer = latestVer;
+                        }
+                    }
                 }
                 catch { }
             }
@@ -2288,6 +2317,20 @@ sealed partial class MainForm : Form
                 {
                     if (IsDisposed) return;
                     if (updCount.HasValue) UpdatePendingBadge(updCount.Value);
+                    if (!string.IsNullOrEmpty(notifyNewVer) && !_opts.MainFormE2E && !_opts.GuiVerify && _tray != null)
+                    {
+                        try
+                        {
+                            _tray.Visible = true;
+                            _balloonActionAppUpdate = true;
+                            _tray.ShowBalloonTip(
+                                6000,
+                                AppI18n.T("云桥台发现新版本 v" + notifyNewVer, "ClaudeBridge v" + notifyNewVer + " available"),
+                                AppI18n.T("点击打开「组件更新」一键下载并自动重启升级", "Click to open Updates and install automatically"),
+                                ToolTipIcon.Info);
+                        }
+                        catch { }
+                    }
                     var portUp = ServiceManager.PortListening(st.UiPort);
                     if (httpReady)
                     {

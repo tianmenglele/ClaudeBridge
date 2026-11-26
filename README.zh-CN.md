@@ -26,7 +26,7 @@
   - **渠道一（隔离浏览器）**：检测到受支持的安全浏览器与活跃 VPS SOCKS5 SSH 隧道后，拉起完全隔离的独立 Chrome/Edge 配置实例（`--proxy-server=socks5://127.0.0.1:<port>` 与 `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"`，隧道中断自动拒连不漏直连），且 `/__takt/open-reset-browser` 严格禁止跨设备端远程触发（返回 HTTP `403`）。
   - **渠道二（命令行重置）**：支持一键复制 `/limit-reset` 并在对话或终端中快速重置 5 小时限额窗口。
 - **全端中英双语实时切换（`zh-CN` ↔ `en`）**：覆盖 WinForms 桌面壳（`AppI18n.cs` + `MainForm.cs`）、全部 Web 控制台页面（`claudebridge-i18n.js` / `claudebridge-shell.js`）及 CloudCLI 额度悬浮条（`claudebridge-quota.js`），点击 `EN / 中` 即时同步切换并持久化至 `~/.claudebridge/ui-prefs.json`（自动兼容已有 `~/.takt-ai`）。
-- **Windows 单文件原生桌面壳（`ClaudeBridge.exe`）**：基于 `.NET 8 WinForms + WebView2`，配备黑曜石深色主题、定制桥拱品牌图标、任务栏 `AppUserModelId` 分组标识与紧凑系统托盘状态卡，新装默认使用 `~/.claudebridge` 并自动兼容旧版 `~/.takt-ai` 配置。
+- **Windows 原生桌面壳（`ClaudeBridge.exe`）与 GitHub 自动更新**：基于 `.NET 8 WinForms + WebView2`，配备黑曜石深色主题与定制图标；支持后台静默检测 GitHub Releases（系统托盘气泡推送 + 主页横幅提醒 + SHA-256 校验一键热更新与自动重启）、随包内置便携 Node 运行时免安装开箱即用，并完全兼容旧版 `~/.takt-ai` 配置。
 
 ---
 
@@ -66,9 +66,15 @@ flowchart LR
 
 ## 快速开始（Windows）
 
-### 方式一：单文件桌面壳启动（推荐）
+### 方式一：下载开箱即用便携包（推荐，免装 Node.js）
 
-1. 获取或本地构建 `ClaudeBridge.exe`（同步输出至仓库根目录及 `winapp/publish/`）：
+1. 前往 **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** 下载最新的 **`ClaudeBridge-win-x64-v*.zip`** 并解压到任意目录。
+2. 直接双击目录里的 **`ClaudeBridge.exe`** 启动（已内置便携 `Node.js` 与运行依赖，现有 `~/.claudebridge` / `~/.takt-ai` 配置自动保留）。
+3. 后续当 GitHub 发布新 Release 时，软件会收到推送（托盘气泡 + 概览主页提醒），进入 **组件更新** 点 **立即更新并重启** 即可全自动校验 SHA-256 升级。
+
+### 方式二：从源码编译 / 打包便携版
+
+1. 获取或本地构建 `ClaudeBridge.exe`（也可用 `npm run pack:win` 直接打完整便携 ZIP）：
    ```powershell
    npm install
    npm run build:win

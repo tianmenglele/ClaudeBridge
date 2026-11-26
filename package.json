@@ -4,6 +4,14 @@
   "description": "ClaudeBridge / 云桥台: local-first workbench for VPS Claude Code and CloudCLI with privacy shield, live quota, cross-device LAN QR and fail-closed reset browser",
   "license": "MIT",
   "private": false,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/tianmenglele/ClaudeBridge.git"
+  },
+  "homepage": "https://github.com/tianmenglele/ClaudeBridge#readme",
+  "bugs": {
+    "url": "https://github.com/tianmenglele/ClaudeBridge/issues"
+  },
   "type": "commonjs",
   "engines": {
     "node": ">=22.13.0"
@@ -32,7 +40,8 @@
     "test:claude-chats": "node tests/claude-chats-sftp.js",
     "test:selfcheck": "node work/ui-dashboard-selfcheck.js",
     "build:win": "winapp\\build.cmd",
-    "test:win-all": "node tests/wizard-mock.js && node tests/wizard-negative.js && node tests/wizard-env-liveness.js && node tests/wizard-env-desktop.js && node tests/wizard-routes.js && node tests/wizard-env-rescue.js && node tests/mcp-no-curl-flash.js && node tests/windows-hide-spawn.js && node tests/windows-smoke.js && node tests/claude-chats-sftp.js && node tests/collab-claude-bridge.js"
+    "pack:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-release.ps1",
+    "test:win-all": "node tests/wizard-mock.js && node tests/wizard-negative.js && node tests/wizard-env-liveness.js && node tests/wizard-env-desktop.js && node tests/wizard-routes.js && node tests/wizard-env-rescue.js && node tests/mcp-no-curl-flash.js && node tests/windows-hide-spawn.js && node tests/windows-smoke.js && node tests/claude-chats-sftp.js && node tests/collab-claude-bridge.js && node tests/app-updater.js"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

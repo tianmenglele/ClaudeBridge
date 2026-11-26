@@ -45,7 +45,7 @@ Then install **Claude Code** for the SSH user (see the [official docs](https://d
 ## 3. Install and start the client
 
 ```bash
-git clone https://github.com/<your-username>/ClaudeBridge.git
+git clone https://github.com/tianmenglele/ClaudeBridge.git
 cd ClaudeBridge
 bash scripts/install.sh      # prerequisite check + npm install + node-pty sanity test
 bash scripts/start.sh        # workbench :3080 + MCP server :18765 (+ Syncthing via brew if installed)

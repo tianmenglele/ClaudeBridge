@@ -26,7 +26,7 @@
   - **Option 1**: Launches an isolated Chrome/Edge session routed fail-closed through an ephemeral VPS SOCKS5 SSH tunnel (`--proxy-server=socks5://127.0.0.1:<port>` + `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"`) with loopback-only control (`/__takt/open-reset-browser` rejects LAN requests with HTTP `403`).
   - **Option 2**: One-click copy `/limit-reset` for chat/terminal limit-reset cards.
 - **Live Bilingual UI (`zh-CN` ↔ `en`)**: Instant `EN / 中` language switcher synchronized across the Web UI (`server/public/claudebridge-i18n.js`), CloudCLI quota overlay, and native WinForms shell (`winapp/ClaudeBridge/AppI18n.cs`), persisted to `~/.claudebridge/ui-prefs.json` (`locale`; automatically falls back to existing `~/.takt-ai`).
-- **Windows Native Single-File Shell (`ClaudeBridge.exe`)**: Obsidian dark `.NET 8` WinForms + WebView2 desktop shell with custom brand icon, taskbar `AppUserModelId` (`ClaudeBridge.Workbench.Desktop`), compact system tray status popup, and automatic backward compatibility with legacy `~/.takt-ai` user configs.
+- **Windows Native Single-File Shell (`ClaudeBridge.exe`) + GitHub Auto-Update**: Obsidian dark `.NET 8` WinForms + WebView2 desktop shell with custom brand icon, taskbar `AppUserModelId`, compact system tray popup, automatic background GitHub Release checks (tray push + home banner + SHA-256 verified 1-click self-update), bundled portable Node runtime support, and seamless compatibility with existing `~/.takt-ai` configs.
 
 ---
 
@@ -66,9 +66,15 @@ flowchart LR
 
 ## Quick Start (Windows)
 
-### Option A: Single-File Desktop Shell (Recommended)
+### Option A: Ready-to-Run Portable ZIP (Recommended — Zero Preinstall)
 
-1. Build or obtain `ClaudeBridge.exe` (output to repository root & `winapp/publish/`):
+1. Download **`ClaudeBridge-win-x64-v*.zip`** from **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** and extract it to any folder.
+2. Double-click **`ClaudeBridge.exe`** inside the extracted folder (bundles portable Node.js runtime + dependencies; no extra install required).
+3. Whenever a new GitHub Release is published, ClaudeBridge pushes a tray notification & home banner — open **Updates** → **Update & restart now** to download, verify SHA-256, and restart automatically.
+
+### Option B: Build from Source
+
+1. Build or obtain `ClaudeBridge.exe` (or package a full portable ZIP via `npm run pack:win`):
    ```powershell
    npm install
    npm run build:win

@@ -45,7 +45,7 @@ ssh my-server 'bash -s' < scripts/remote-bootstrap.sh
 ## 3. 安装并启动客户端
 
 ```bash
-git clone https://github.com/<your-username>/ClaudeBridge.git
+git clone https://github.com/tianmenglele/ClaudeBridge.git
 cd ClaudeBridge
 bash scripts/install.sh      # 检查依赖 + npm install + node-pty 自检
 bash scripts/start.sh        # 工作台 :3080 + MCP 服务 :18765（已装 brew syncthing 时一并启动）

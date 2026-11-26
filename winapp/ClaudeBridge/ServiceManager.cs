@@ -306,7 +306,7 @@ sealed class ServiceManager
 
     public void EnsureNodeAndDeps()
     {
-        if (string.IsNullOrEmpty(FindNode()))
+        if (string.IsNullOrEmpty(FindNode(_paths.RepoRoot)))
             throw new InvalidOperationException(
                 "未找到 Node.js。请安装 Node.js LTS，或把 node.exe 加入 PATH。本程序不会静默联网安装。");
         var pty = Path.Combine(_paths.RepoRoot, "node_modules", "node-pty");
@@ -314,8 +314,17 @@ sealed class ServiceManager
             throw new InvalidOperationException(
                 "项目依赖未安装（缺少 node_modules\\node-pty）。请在项目目录手动运行一次 npm install。本程序不会自动联网安装依赖。");
     }
-    public static string? FindNode()
+    public static string? FindNode(string? repoRoot = null)
     {
+        if (!string.IsNullOrWhiteSpace(repoRoot))
+        {
+            try
+            {
+                var bundled = Path.Combine(repoRoot, "runtime", "node", "node.exe");
+                if (File.Exists(bundled)) return bundled;
+            }
+            catch { }
+        }
         var path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (var dir in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {

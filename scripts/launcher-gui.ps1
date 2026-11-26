@@ -97,8 +97,8 @@ function Read-TailLogs([int]$Lines = 80) {
 }
 
 function Invoke-StartServices {
-  $node = Get-Command node -ErrorAction SilentlyContinue
-  if (-not $node) { throw '未找到 Node.js。请先安装 Node.js LTS，然后重新双击「启动」。本工具不会静默联网安装。' }
+  $node = Find-NodeExe
+  if (-not $node) { throw '未找到 Node.js。请先安装 Node.js LTS（或确保随包附带 runtime\node\node.exe），然后重新启动。' }
   if (-not (Test-Path -LiteralPath (Join-Path $RepoRoot 'node_modules\node-pty'))) {
     throw '项目依赖未安装（缺少 node_modules）。请在项目目录手动运行一次 npm install 后再启动。本工具不会自动联网安装依赖。'
   }
@@ -155,8 +155,8 @@ if ($SelfCheck) {
   }
   try {
     Write-BC 'begin'
-    $node = Get-Command node -ErrorAction SilentlyContinue
-    $report.node = if ($node) { $node.Source } else { $null }
+    $node = Find-NodeExe
+    $report.node = $node
     $report.depsOk = [bool](Test-Path -LiteralPath (Join-Path $RepoRoot 'node_modules\node-pty'))
     $report.launcherCmd = Join-Path $RepoRoot 'start-gui.cmd'
     $report.launcherCmdExists = [bool](Test-Path -LiteralPath $report.launcherCmd)

@@ -108,13 +108,20 @@ function verifyCollabAuth(req, expectedToken) {
 
 /** Map AIDeck model hint → `claude -p --model` arg ('' = omit / default). */
 function normalizeClaudeModelArg(modelHint) {
-  const s = String(modelHint == null ? '' : modelHint).trim();
+  let s = String(modelHint == null ? '' : modelHint).trim();
   if (!s || /^auto$/i.test(s) || /^default$/i.test(s)) return '';
 
-  const OFFICIAL_ID = /^[a-zA-Z0-9._:-]{2,64}$/;
-  if (s.startsWith('claude-') && OFFICIAL_ID.test(s)) return s;
+  const paren = /\(([^()]+)\)\s*$/.exec(s);
+  if (paren && paren[1]) {
+    s = paren[1].trim();
+    if (!s || /^auto$/i.test(s) || /^default$/i.test(s)) return '';
+  }
+
+  const OFFICIAL_ID = /^claude-[a-zA-Z0-9._:-]{1,64}(?:\[[a-zA-Z0-9._-]{1,16}\])?$/;
+  if (OFFICIAL_ID.test(s)) return s;
 
   const lower = s.toLowerCase();
+  if (lower.includes('fable')) return 'claude-fable-5-2';
   if (lower.includes('opus')) return 'opus';
   if (lower.includes('sonnet')) return 'sonnet';
   if (lower.includes('haiku')) return 'haiku';

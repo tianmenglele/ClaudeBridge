@@ -71,6 +71,13 @@ function testNormalizeClaudeModelArg() {
   assert.equal(collab.normalizeClaudeModelArg('opus'), 'opus');
   assert.equal(collab.normalizeClaudeModelArg('Claude Sonnet'), 'sonnet');
   assert.equal(collab.normalizeClaudeModelArg('haiku'), 'haiku');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Opus 5.5 (claude-opus-5-5)'), 'claude-opus-5-5');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Sonnet 5.5 (claude-sonnet-5-5)'), 'claude-sonnet-5-5');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Haiku 5.5 (claude-haiku-5-5)'), 'claude-haiku-5-5');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Fable 5.2 (claude-fable-5-2)'), 'claude-fable-5-2');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Fable 5.2 [1M] (claude-fable-5-2[1m])'), 'claude-fable-5-2[1m]');
+  assert.equal(collab.normalizeClaudeModelArg('claude-fable-5-2[1m]'), 'claude-fable-5-2[1m]');
+  assert.equal(collab.normalizeClaudeModelArg('Claude Fable'), 'claude-fable-5-2');
   assert.equal(collab.normalizeClaudeModelArg('claude-sonnet-4-20250514'), 'claude-sonnet-4-20250514');
   assert.equal(collab.normalizeClaudeModelArg('claude-opus-4-1'), 'claude-opus-4-1');
   assert.equal(collab.normalizeClaudeModelArg('!!!weird!!!'), 'sonnet');

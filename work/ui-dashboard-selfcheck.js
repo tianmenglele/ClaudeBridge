@@ -380,22 +380,15 @@ check(
   'homeVpsDiskMonitorCleanup',
   /id="vpsDiskPanel"/.test(home) &&
     /id="vpsDiskBarFill"/.test(home) &&
+    /id="vpsDiskPctBig"/.test(home) &&
     /btnVpsDiskCleanup/.test(home) &&
-    /btnVpsDiskRefresh/.test(home) &&
-    /btnVpsDiskGuardAll/.test(home) &&
-    /btnHomeDgJournal/.test(home) &&
-    /btnHomeDgLogrotate/.test(home) &&
-    /btnHomeDgPruneNow/.test(home) &&
-    /btnHomeDgCron/.test(home) &&
     /vpsDiskSnap/.test(home) &&
     /scheduleVpsDiskProbe/.test(home) &&
-    /scheduleVpsDiskGuardProbe/.test(home) &&
     /renderVpsDiskUi/.test(home) &&
     /\/api\/vps\/disk/.test(home) &&
     /\/api\/vps\/disk-cleanup/.test(home) &&
-    /\/api\/vps\/disk-guard\/status/.test(home) &&
-    /\/api\/vps\/disk-guard\/apply/.test(home) &&
-    /runVpsDiskCleanup/.test(home)
+    /runVpsDiskCleanup/.test(home) &&
+    /\/maintain\.html#diskGuard/.test(home)
 );
 check('homeNoUndefinedQuotaCooldown', !/updateRefreshCooldownBtn/.test(home) && /updateRefreshQuotaBtn/.test(home));
 check(

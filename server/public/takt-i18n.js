@@ -1606,6 +1606,16 @@
     '读取版本与定时中…': 'Reading builds & schedule…',
     '立即清理旧版': 'Prune builds now',
     '保存每日定时': 'Save daily schedule',
+    'VPS 节点': 'VPS node',
+    'VPS 磁盘': 'VPS disk',
+    '高级 →': 'Advanced →',
+    '一键清理': 'Clean up',
+    '探测中…': 'Probing…',
+    '当前工作区': 'Active workspace',
+    '配置 →': 'Configure →',
+    '隧道': 'Tunnel',
+    '健康': 'Healthy',
+    '紧': 'Tight',
 
   };
 

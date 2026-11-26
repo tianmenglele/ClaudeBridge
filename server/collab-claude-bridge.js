@@ -129,6 +129,20 @@ function normalizeClaudeModelArg(modelHint) {
   return 'sonnet';
 }
 
+const VALID_CLAUDE_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max']);
+
+/** Normalize AIDeck effort hint → `claude -p --effort` arg ('' = omit / auto). */
+function normalizeClaudeEffortArg(effortHint, modelArg = '') {
+  const s = String(effortHint == null ? '' : effortHint).trim().toLowerCase();
+  if (!s || s === 'auto' || s === 'default') return '';
+  if (!VALID_CLAUDE_EFFORTS.has(s)) return '';
+
+  const modelLower = String(modelArg || '').trim().toLowerCase();
+  if (/haiku-4-5/.test(modelLower)) return '';
+  if (/(?:opus|sonnet)-4-6/.test(modelLower) && s === 'xhigh') return 'high';
+  return s;
+}
+
 function hasSensitivePathFragment(localProjectDir) {
   const raw = String(localProjectDir || '');
   const norm = raw.replace(/\\/g, '/');
@@ -261,6 +275,7 @@ import base64, json, os, shutil, subprocess, sys
 payload = json.loads(base64.b64decode('${payloadB64}').decode('utf-8'))
 prompt = payload.get('prompt') or ''
 model = (payload.get('model') or '').strip()
+effort = (payload.get('effort') or '').strip()
 session_id = (payload.get('sessionId') or '').strip()
 allowed = payload.get('allowedTools') or []
 disallowed = payload.get('disallowedTools') or []
@@ -293,6 +308,8 @@ cwd = work_dir if work_dir and os.path.isdir(work_dir) else os.path.expanduser('
 cmd = [claude_bin, '-p', '--output-format', 'json', '--permission-mode', 'dontAsk']
 if model:
     cmd.extend(['--model', model])
+if effort:
+    cmd.extend(['--effort', effort])
 if session_id:
     cmd.extend(['--resume', session_id])
 if allowed:
@@ -368,11 +385,12 @@ print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
 /**
  * Build remote shell command. Caller MUST use sshExec.execCommand (not runRemoteScript).
  */
-function buildRemoteClaudeCommand({ sanitizedPrompt, mode, modelArg, sessionId, remoteWorkDir }) {
+function buildRemoteClaudeCommand({ sanitizedPrompt, mode, modelArg, effortArg, sessionId, remoteWorkDir }) {
   const tools = buildAllowedToolsForMode(mode);
   const payload = {
     prompt: String(sanitizedPrompt == null ? '' : sanitizedPrompt),
     model: String(modelArg || ''),
+    effort: String(effortArg || ''),
     sessionId: String(sessionId || ''),
     allowedTools: tools.allowedTools,
     disallowedTools: tools.disallowedTools,
@@ -640,6 +658,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
   }
 
   const modelArg = normalizeClaudeModelArg(params.model);
+  const effortArg = normalizeClaudeEffortArg(params.effort, modelArg);
   const remoteWorkDir = String(
     params.remoteWorkDir
       || (conn && conn.remoteWorkDir)
@@ -649,6 +668,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
     sanitizedPrompt: prepared.sanitizedPrompt,
     mode,
     modelArg,
+    effortArg,
     sessionId: params.sessionId || '',
     remoteWorkDir,
   });
@@ -665,6 +685,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
       reply: '',
       sessionId: '',
       model: '',
+      effortArg,
       durationMs: null,
       usage: null,
     };
@@ -681,6 +702,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
     mode,
     virtualPath: prepared.virtualPath,
     modelArg,
+    effortArg,
     truncatedByWizard: false,
   };
 }
@@ -746,6 +768,7 @@ async function handleCollabHttp(req, res, deps = {}) {
 module.exports = {
   verifyCollabAuth,
   normalizeClaudeModelArg,
+  normalizeClaudeEffortArg,
   resolveProjectVirtualPath,
   buildAllowedToolsForMode,
   prepareSanitizedPrompt,

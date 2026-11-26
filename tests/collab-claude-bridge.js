@@ -85,6 +85,25 @@ function testNormalizeClaudeModelArg() {
   console.log('normalizeClaudeModelArg: ok');
 }
 
+function testNormalizeClaudeEffortArg() {
+  assert.equal(collab.normalizeClaudeEffortArg(''), '');
+  assert.equal(collab.normalizeClaudeEffortArg(null), '');
+  assert.equal(collab.normalizeClaudeEffortArg('auto'), '');
+  assert.equal(collab.normalizeClaudeEffortArg('default'), '');
+  assert.equal(collab.normalizeClaudeEffortArg('low', 'claude-opus-5-5'), 'low');
+  assert.equal(collab.normalizeClaudeEffortArg('MEDIUM', 'claude-sonnet-5-5'), 'medium');
+  assert.equal(collab.normalizeClaudeEffortArg('high', 'claude-fable-5-2'), 'high');
+  assert.equal(collab.normalizeClaudeEffortArg('xhigh', 'claude-opus-5-5'), 'xhigh');
+  assert.equal(collab.normalizeClaudeEffortArg('max', 'claude-opus-5-5'), 'max');
+  assert.equal(collab.normalizeClaudeEffortArg('max; rm -rf /', 'claude-opus-5-5'), '');
+  assert.equal(collab.normalizeClaudeEffortArg('ultra', 'claude-opus-5-5'), '');
+  assert.equal(collab.normalizeClaudeEffortArg('high', 'claude-haiku-4-5-20251001'), '');
+  assert.equal(collab.normalizeClaudeEffortArg('xhigh', 'claude-opus-4-6'), 'high');
+  assert.equal(collab.normalizeClaudeEffortArg('xhigh', 'claude-sonnet-4-6'), 'high');
+  assert.equal(collab.normalizeClaudeEffortArg('high', 'claude-opus-4-6'), 'high');
+  console.log('normalizeClaudeEffortArg: ok');
+}
+
 function testResolveAndSanitize() {
   // Avoid os.tmpdir() on Windows (often under AppData) — AppData is a blocked fragment.
   const tmp = path.join(__dirname, '..', 'work', '_collab-unit-' + process.pid);
@@ -241,6 +260,7 @@ function testParseAndExecuteE2E() {
       prompt: 'hello from collab ' + 'x'.repeat(100),
       mode: 'discuss',
       model: 'Claude Sonnet',
+      effort: 'xhigh',
       sessionId: 'sess-prev-abc',
       localProjectDir: workspace,
       timeoutMs: 20000,
@@ -262,6 +282,7 @@ function testParseAndExecuteE2E() {
     assert.equal(out.ok, true);
     assert.equal(out.reply.length, 5000, 'reply must not be truncated at 4000');
     assert.equal(out.sessionId, sessionNew);
+    assert.equal(out.effortArg, 'xhigh');
     assert.equal(out.truncatedByWizard, false);
     assert.match(capturedCmd, /python3 -c/);
     // Outer b64 = python source; inner b64 = JSON payload (sessionId lives there).
@@ -269,11 +290,13 @@ function testParseAndExecuteE2E() {
     assert.ok(outer, 'remote cmd should embed base64 python');
     const py = Buffer.from(outer[1], 'base64').toString('utf8');
     assert.match(py, /--resume/);
+    assert.match(py, /--effort/);
     const inner = /b64decode\('([A-Za-z0-9+/=]+)'\)/.exec(py);
     assert.ok(inner, 'python should embed base64 JSON payload');
     const payloadJson = Buffer.from(inner[1], 'base64').toString('utf8');
     assert.match(payloadJson, /sess-prev-abc/);
     assert.match(payloadJson, /"sessionId":"sess-prev-abc"/);
+    assert.match(payloadJson, /"effort":"xhigh"/);
     assert.doesNotMatch(capturedCmd, /runRemoteScript/);
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
     console.log('parseRemoteClaudeOutput + executeCollabClaude e2e: ok');
@@ -373,12 +396,13 @@ async function testHttpIsolated() {
 
     const execOk = await httpRequest(port, 'POST', '/api/collab/claude-exec', {
       headers: { Authorization: `Bearer ${TOKEN}` },
-      body: { prompt: 'ping', mode: 'discuss', model: 'haiku' },
+      body: { prompt: 'ping', mode: 'discuss', model: 'haiku', effort: 'auto' },
     });
     assert.equal(execOk.status, 200);
     assert.equal(execOk.body.ok, true);
     assert.equal(execOk.body.reply, 'http-ok-reply');
     assert.equal(execOk.body.sessionId, 'sess-http-1');
+    assert.equal(execOk.body.effortArg, '');
 
     // Source wiring smoke (server.js mounts the same paths)
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'server.js'), 'utf8');
@@ -397,6 +421,7 @@ async function testHttpIsolated() {
 async function main() {
   testVerifyCollabAuth();
   testNormalizeClaudeModelArg();
+  testNormalizeClaudeEffortArg();
   testResolveAndSanitize();
   testBuildAllowedToolsForMode();
   await testParseAndExecuteE2E();

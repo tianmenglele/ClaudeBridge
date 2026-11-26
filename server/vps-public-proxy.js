@@ -96,7 +96,8 @@ function isMediaDataPath(p) {
   return p === '/__takt_local_media__'
     || p === '/__takt/claude-usage'
     || p === '/__takt/reset-cards'
-    || p === '/__takt/check-reset-cards';
+    || p === '/__takt/check-reset-cards'
+    || p === '/__takt/claude-models-prefs';
 }
 
 function hasBearer(req) {
@@ -157,6 +158,54 @@ function appendSetCookie(outHeaders, line) {
   outHeaders['set-cookie'] = [].concat(prev || [], line);
 }
 
+function filterModelsViaBridge(rawBuf, cb) {
+  let done = false;
+  const finish = (buf) => {
+    if (done) return;
+    done = true;
+    cb(buf);
+  };
+  try {
+    const req2 = http.request(
+      {
+        host: '127.0.0.1',
+        port: MEDIA_UP,
+        path: '/__takt/claude-models/filter',
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'content-length': rawBuf.length,
+          'x-takt-media-bridge-token': BRIDGE,
+        },
+        agent: false,
+        timeout: 2000,
+      },
+      (res2) => {
+        const c2 = [];
+        res2.on('data', (d) => c2.push(d));
+        res2.on('end', () => {
+          if ((res2.statusCode || 500) !== 200) return finish(rawBuf);
+          const body = Buffer.concat(c2);
+          try {
+            const parsed = JSON.parse(body.toString('utf8'));
+            if (parsed && (parsed.data || parsed.models)) return finish(body);
+          } catch { /* fallback to upstream */ }
+          finish(rawBuf);
+        });
+        res2.on('error', () => finish(rawBuf));
+      }
+    );
+    req2.on('timeout', () => {
+      try { req2.destroy(); } catch { /* */ }
+      finish(rawBuf);
+    });
+    req2.on('error', () => finish(rawBuf));
+    req2.end(rawBuf);
+  } catch {
+    finish(rawBuf);
+  }
+}
+
 function proxy(req, res, port, toMedia) {
   const headers = Object.assign({}, req.headers);
   headers.host = '127.0.0.1:' + port;
@@ -165,6 +214,7 @@ function proxy(req, res, port, toMedia) {
   if (toMedia) {
     delete headers.cookie;
     delete headers.authorization;
+    delete headers.origin;
     headers['x-takt-media-bridge-token'] = BRIDGE;
   } else {
     // Force identity so HTML inject never concatenates into gzip/br payloads.
@@ -178,11 +228,12 @@ function proxy(req, res, port, toMedia) {
     const outHeaders = Object.assign({}, upRes.headers);
     const isHtml = !toMedia && req.method === 'GET' && ct.indexOf('text/html') >= 0;
     const authBody = !toMedia && needsAuthBody(p) && status === 200;
+    const isClaudeModels = !toMedia && req.method === 'GET' && status === 200 && /^\/api\/providers\/claude\/models(?:\?|$)/i.test(p) && ct.indexOf('application/json') >= 0;
     const mintEasy = !toMedia && !authBody && shouldMintCookie(req, p, status, null);
 
     if (mintEasy) appendSetCookie(outHeaders, mintCookieLine());
 
-    if (toMedia || (!isHtml && !authBody)) {
+    if (toMedia || (!isHtml && !authBody && !isClaudeModels)) {
       res.writeHead(status, outHeaders);
       upRes.pipe(res);
       return;
@@ -194,6 +245,15 @@ function proxy(req, res, port, toMedia) {
       const raw = Buffer.concat(chunks);
       if (authBody && shouldMintCookie(req, p, status, raw)) {
         appendSetCookie(outHeaders, mintCookieLine());
+      }
+      if (isClaudeModels) {
+        filterModelsViaBridge(raw, (outBuf) => {
+          delete outHeaders['content-encoding'];
+          outHeaders['content-length'] = outBuf.length;
+          res.writeHead(status, outHeaders);
+          res.end(outBuf);
+        });
+        return;
       }
       if (isHtml) {
         const buf = Buffer.from(inject(raw.toString('utf8')), 'utf8');
@@ -224,7 +284,8 @@ function proxy(req, res, port, toMedia) {
 function handler(req, res) {
   const p = pathOnly(req.url);
   if (isMediaUiPath(p) || isMediaDataPath(p)) {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
+    const allowPost = p === '/__takt/claude-models-prefs' && req.method === 'POST';
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !allowPost) return sendJson(res, 405, { ok: false, error: 'method not allowed' });
     if (isCrossSite(req)) return sendJson(res, 403, { ok: false, error: 'cross-site media denied' });
     if (isMediaDataPath(p) && !hasLoginCookie(req)) {
       const err = (p === '/__takt/claude-usage' || p === '/__takt/reset-cards' || p === '/__takt/check-reset-cards')

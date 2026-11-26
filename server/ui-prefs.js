@@ -65,6 +65,13 @@ function normalizeCloseAction(raw) {
   return CLOSE_ACTIONS.includes(s) ? s : 'ask';
 }
 
+function normalizeClaudeModels(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    showLegacy: src.showLegacy === true,
+  };
+}
+
 function defaults() {
   return {
     workDir: '',
@@ -74,6 +81,7 @@ function defaults() {
     projects: [],
     locale: 'zh-CN',
     closeAction: 'ask',
+    claudeModels: normalizeClaudeModels({}),
     localTools: {
       activeScheme: 'A',
       godotBin: '',
@@ -878,6 +886,9 @@ function load() {
         }
         if (raw.locale != null) out.locale = normalizeLocale(raw.locale);
         if (raw.closeAction != null) out.closeAction = normalizeCloseAction(raw.closeAction);
+        if (raw.claudeModels && typeof raw.claudeModels === 'object') {
+          out.claudeModels = normalizeClaudeModels(raw.claudeModels);
+        }
         if (raw.updatedAt) out.updatedAt = raw.updatedAt;
       }
     }
@@ -886,6 +897,7 @@ function load() {
   }
   out.locale = normalizeLocale(out.locale);
   out.closeAction = normalizeCloseAction(out.closeAction);
+  out.claudeModels = normalizeClaudeModels(out.claudeModels);
   if (!out.projects.length && (out.workDir || out.extraDirs.length)) {
     out.projects = normalizeProjects([], out.workDir, out.extraDirs);
   }
@@ -941,6 +953,12 @@ function save(partial) {
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'closeAction')) {
     cur.closeAction = normalizeCloseAction(partial.closeAction);
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'claudeModels') && partial.claudeModels && typeof partial.claudeModels === 'object') {
+    cur.claudeModels = normalizeClaudeModels({
+      ...(cur.claudeModels || {}),
+      ...partial.claudeModels,
+    });
   }
 
   const hasProjectsField = partial && Object.prototype.hasOwnProperty.call(partial, 'projects') && Array.isArray(partial.projects);
@@ -1012,6 +1030,7 @@ module.exports = {
   normalizeCloudcliRemoteAccess,
   normalizeLocale,
   normalizeCloseAction,
+  normalizeClaudeModels,
   CLOSE_ACTIONS,
   describeLocalTools,
   detectLocalTools,

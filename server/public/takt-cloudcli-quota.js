@@ -286,7 +286,14 @@
     '        请勿用当前设备的本地直连网络打开 claude.ai。建议回到主控电脑，在云桥台点击「VPS 隔离浏览器」打开重置页；',
     '        或先把本设备代理切到同一 VPS 出口节点，再打开 claude.ai/settings/usage 点击 Reset for free。完成后点下方「刷新额度」同步。',
     '      </div>',
-    '      <p class="rc-msg" id="widgetResetMsg"></p>',
+        '      <p class="rc-msg" id="widgetResetMsg"></p>',
+    '    </div>',
+    '    <div class="win-block" id="modelFilterBox" style="margin:6px 0;padding:6px 9px">',
+    '      <label style="display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:11.5px;color:#e6e1d8;cursor:pointer">',
+    '        <span style="display:inline-flex;align-items:center;gap:6px"><input type="checkbox" id="chkLegacyModels" style="margin:0;accent-color:#e6c07b"/> <span id="lblLegacyModels">显示旧版可用模型</span></span>',
+    '        <span id="modelFilterBadge" style="font-size:10.5px;color:#9a958a">—</span>',
+    '      </label>',
+    '      <div id="modelFilterMsg" style="font-size:10.5px;color:#9a958a;margin-top:3px"></div>',
     '    </div>',
     '    <div class="tier-legend" id="tierLegend" role="note">',
     '      <span class="tl ok" id="tlOk">● ≥50% 充足</span>',
@@ -316,6 +323,11 @@
   var btnWidgetCopyReset = $('#btnWidgetCopyReset', root);
   var remoteResetGuide = $('#remoteResetGuide', root);
   var widgetResetMsg = $('#widgetResetMsg', root);
+  var chkLegacyModels = $('#chkLegacyModels', root);
+  var lblLegacyModels = $('#lblLegacyModels', root);
+  var modelFilterBadge = $('#modelFilterBadge', root);
+  var modelFilterMsg = $('#modelFilterMsg', root);
+  var lastModelsPrefs = { showLegacy: false, primaryCount: 0, supportedCount: 0, legacyCount: 0 };
   var lastResetCard = { checked: false, available: false, count: null, source: 'unknown', note: '' };
   var cooldownTimer = null;
   var btnWidgetLocale = $('#btnWidgetLocale', root);
@@ -358,6 +370,79 @@
     var left = Math.max(12, (window.innerWidth || 360) - pillW - 12 - safeInset('right'));
     var top = Math.max(52, 12 + safeInset('top') + 44); // below typical title / hamburger
     return { left: left, top: top };
+  }
+  function applyModelsFilterUi(st) {
+    if (st && typeof st === 'object') {
+      lastModelsPrefs = {
+        showLegacy: st.showLegacy === true,
+        primaryCount: Number(st.primaryCount) || 0,
+        supportedCount: Number(st.supportedCount) || 0,
+        legacyCount: Number(st.legacyCount) || 0,
+      };
+    }
+    if (lblLegacyModels) lblLegacyModels.textContent = tt('显示旧版可用模型', 'Show legacy models');
+    if (chkLegacyModels) chkLegacyModels.checked = !!lastModelsPrefs.showLegacy;
+    if (modelFilterBadge) {
+      if (lastModelsPrefs.supportedCount > 0) {
+        modelFilterBadge.textContent = lastModelsPrefs.showLegacy
+          ? (lastModelsPrefs.supportedCount + tt(' 个可用', ' avail'))
+          : (lastModelsPrefs.primaryCount + tt(' 个主力', ' core'));
+      } else {
+        modelFilterBadge.textContent = lastModelsPrefs.showLegacy ? tt('全部可用', 'All avail') : tt('精简主力', 'Core only');
+      }
+    }
+    if (modelFilterMsg && !modelFilterMsg.dataset.sticky) {
+      modelFilterMsg.textContent = lastModelsPrefs.showLegacy
+        ? tt('已展开当前账号支持的全部可用旧版（仍过滤不支持项）', 'Showing all supported legacy models (unsupported hidden)')
+        : tt('默认仅显示最新可用主力模型 · 开启后可展开全部可用旧版', 'Showing latest supported core models · toggle for legacy');
+    }
+  }
+  function fetchModelsPrefs() {
+    return fetch('/__takt/claude-models-prefs', { credentials: 'same-origin', cache: 'no-store' })
+      .then(function (r) { return r.json().catch(function () { return null; }); })
+      .then(function (j) {
+        if (j && j.ok) applyModelsFilterUi(j);
+        return j;
+      })
+      .catch(function () { return null; });
+  }
+  if (chkLegacyModels) {
+    chkLegacyModels.addEventListener('change', function () {
+      var want = !!chkLegacyModels.checked;
+      chkLegacyModels.disabled = true;
+      if (modelFilterMsg) {
+        modelFilterMsg.dataset.sticky = '1';
+        modelFilterMsg.textContent = tt('正在保存并刷新模型列表…', 'Saving & reloading model list…');
+      }
+      fetch('/__takt/claude-models-prefs', {
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ showLegacy: want }),
+      })
+        .then(function (r) { return r.json().catch(function () { return null; }); })
+        .then(function (j) {
+          if (j && j.ok) {
+            applyModelsFilterUi(j);
+            setTimeout(function () { window.location.reload(); }, 350);
+          } else {
+            chkLegacyModels.checked = !want;
+            if (modelFilterMsg) {
+              delete modelFilterMsg.dataset.sticky;
+              modelFilterMsg.textContent = tt('保存失败，请重试', 'Save failed, retry');
+            }
+          }
+        })
+        .catch(function () {
+          chkLegacyModels.checked = !want;
+          if (modelFilterMsg) {
+            delete modelFilterMsg.dataset.sticky;
+            modelFilterMsg.textContent = tt('保存失败，请重试', 'Save failed, retry');
+          }
+        })
+        .then(function () { chkLegacyModels.disabled = false; });
+    });
   }
   locale = readLocale();
   function applyResetCardUi(rc) {
@@ -430,6 +515,7 @@
     if (tlOk) tlOk.textContent = tt('● ≥50% 充足', '● ≥50% OK');
     if (tlWarn) tlWarn.textContent = tt('● 20–49% 注意', '● 20–49% Watch');
     if (tlBad) tlBad.textContent = tt('● <20% 告急', '● <20% Critical');
+    applyModelsFilterUi(lastModelsPrefs);
     applyResetCardUi(lastResetCard);
     if (btnWidgetCopyReset) {
       var copyLabel = tt('复制 /limit-reset', 'Copy /limit-reset');
@@ -983,4 +1069,5 @@
   });
 
   fetchUsage(false).then(schedulePoll);
+  fetchModelsPrefs();
 })();

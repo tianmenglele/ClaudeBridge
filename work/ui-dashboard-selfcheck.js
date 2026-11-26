@@ -1049,6 +1049,89 @@ check('chatsListSessions', /listLocalChatSessions/.test(mount) && /\.ssh/.test(m
 check('serverChatsSyncApi', /syncVpsChatsToLocalAsync/.test(serverJs) && /\/api\/claude-chats\/sync/.test(serverJs) && /scheduleChatsSyncBackground/.test(serverJs));
 check('serverTunnelCacheTopLevel', /Module-level SSH reverse-tunnel probe cache/.test(serverJs) || /must NOT live inside createServer/.test(serverJs));
 check('serverClaudeUsageRoute', /\/api\/claude\/usage/.test(serverJs) && /claudeUsage\.fetchClaudeUsage|require\('\.\/claude-usage'\)/.test(serverJs));
+const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'));
+{
+  const uiPrefsSrc = fs.readFileSync(path.join(root, 'server/ui-prefs.js'), 'utf8');
+  const quotaProxySrc = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+  const vpsPublicProxySrc = fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8');
+  const mockSupported = [
+    { value: 'default', resolvedModel: 'claude-opus-5-5' },
+    { value: 'opus', resolvedModel: 'claude-opus-5-5' },
+    { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5' },
+    { value: 'fable', resolvedModel: 'claude-fable-5-2' },
+    { value: 'haiku', resolvedModel: 'claude-haiku-5-5' },
+    { value: 'claude-fable-5-1', resolvedModel: 'claude-fable-5-1' },
+    { value: 'claude-haiku-4-5-20251001', resolvedModel: 'claude-haiku-4-5-20251001' },
+    { value: 'claude-sonnet-5', resolvedModel: 'claude-sonnet-5' },
+    { value: 'claude-opus-5', resolvedModel: 'claude-opus-5' },
+    { value: 'claude-fable-5', resolvedModel: 'claude-fable-5' },
+    { value: 'claude-opus-4-8', resolvedModel: 'claude-opus-4-8' },
+    { value: 'claude-opus-4-7', resolvedModel: 'claude-opus-4-7' },
+    { value: 'claude-opus-4-6', resolvedModel: 'claude-opus-4-6' },
+    { value: 'claude-sonnet-4-6', resolvedModel: 'claude-sonnet-4-6' },
+  ];
+  const mockUpstream = {
+    success: true,
+    data: {
+      provider: 'claude',
+      models: {
+        OPTIONS: [
+          { value: 'best', label: 'Best available', isCustom: false },
+          { value: 'fable', label: 'Fable', isCustom: false },
+          { value: 'sonnet', label: 'Sonnet', isCustom: false },
+          { value: 'sonnet[1m]', label: 'Sonnet (1M context)', isCustom: false },
+          { value: 'opus', label: 'Opus', isCustom: false },
+          { value: 'opus[1m]', label: 'Opus (1M context)', isCustom: false },
+          { value: 'haiku', label: 'Haiku', isCustom: false },
+          { value: 'opusplan', label: 'Opus Plan', isCustom: false },
+          { value: 'claude-fable-5-2', label: 'Fable 5.2', isCustom: false },
+          { value: 'claude-fable-5-1', label: 'Fable 5.1', isCustom: false },
+          { value: 'claude-fable-5', label: 'Fable 5', isCustom: false },
+          { value: 'claude-opus-5-5', label: 'Opus 5.5', isCustom: false },
+          { value: 'claude-opus-5', label: 'Opus 5', isCustom: false },
+          { value: 'claude-opus-4-8', label: 'Opus 4.8', isCustom: false },
+          { value: 'claude-opus-4-7', label: 'Opus 4.7', isCustom: false },
+          { value: 'claude-opus-4-6', label: 'Opus 4.6', isCustom: false },
+          { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5', isCustom: false },
+          { value: 'claude-sonnet-5', label: 'Sonnet 5', isCustom: false },
+          { value: 'claude-sonnet-4-6', label: 'Sonnet 4.6', isCustom: false },
+          { value: 'claude-haiku-5-5', label: 'Haiku 5.5', isCustom: false },
+          { value: 'claude-haiku-4-5-20251001', label: 'Haiku 4.5', isCustom: false },
+          { value: 'my-custom-gateway-model', label: 'My Custom', isCustom: true },
+        ],
+        DEFAULT: 'best',
+        CUSTOM_MODELS_ONLY: false,
+      },
+    },
+  };
+  const coreOnly = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, mockSupported, { showLegacy: false });
+  const coreOpts = coreOnly.data.models.OPTIONS.map((o) => o.value);
+  const withLegacy = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, mockSupported, { showLegacy: true });
+  const legacyOpts = withLegacy.data.models.OPTIONS.map((o) => o.value);
+  const passthrough = claudeModelsFilter.filterClaudeModelsPayload(mockUpstream, null, { showLegacy: false });
+  check(
+    'claudeModelsFilterCore',
+    JSON.stringify(coreOpts) === JSON.stringify(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-haiku-5-5', 'my-custom-gateway-model']) &&
+      coreOnly.data.models.DEFAULT === 'claude-opus-5-5' &&
+      !coreOpts.includes('best') &&
+      !coreOpts.includes('opusplan') &&
+      !coreOpts.includes('sonnet[1m]') &&
+      !coreOpts.includes('opus[1m]') &&
+      legacyOpts.length === 14 &&
+      legacyOpts.includes('claude-opus-4-6') &&
+      !legacyOpts.includes('best') &&
+      !legacyOpts.includes('opusplan') &&
+      passthrough === mockUpstream &&
+      /normalizeClaudeModels/.test(uiPrefsSrc) &&
+      /filterClaudeModels/.test(quotaProxySrc) &&
+      /\/__takt\/claude-models-prefs/.test(quotaProxySrc) &&
+      /claude-models-filter/.test(bridge) &&
+      /\/__takt\/claude-models-prefs/.test(serverJs) &&
+      /\/__takt\/claude-models\/filter/.test(serverJs) &&
+      /\/__takt\/claude-models\/filter/.test(vpsPublicProxySrc) &&
+      /chkLegacyModels/.test(fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8'))
+  );
+}
 check(
   'serverCloudcliRemoteAccessApi',
   /\/api\/cloudcli\/remote-access/.test(serverJs) &&

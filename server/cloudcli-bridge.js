@@ -149,6 +149,38 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
         return false;
       }
     },
+    filterClaudeModels: async (payload) => {
+      const filterMod = require('./claude-models-filter');
+      const uiPrefs = require('./ui-prefs');
+      const supported = await filterMod.getSupportedModelsCached({ vpsWizard: require('./vps-wizard') });
+      const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
+      return filterMod.filterClaudeModelsPayload(payload, supported, { showLegacy: cm.showLegacy });
+    },
+    getModelsPrefs: () => {
+      const filterMod = require('./claude-models-filter');
+      const uiPrefs = require('./ui-prefs');
+      const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
+      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
+      return {
+        showLegacy: cm.showLegacy,
+        primaryCount: summary.primaryCount,
+        supportedCount: summary.supportedCount,
+        legacyCount: summary.legacyCount,
+      };
+    },
+    setModelsPrefs: (showLegacy) => {
+      const filterMod = require('./claude-models-filter');
+      const uiPrefs = require('./ui-prefs');
+      const saved = uiPrefs.save({ claudeModels: { showLegacy: !!showLegacy } });
+      const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
+      const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
+      return {
+        showLegacy: cm.showLegacy,
+        primaryCount: summary.primaryCount,
+        supportedCount: summary.supportedCount,
+        legacyCount: summary.legacyCount,
+      };
+    },
   });
   try {
     if (handle.ready) await handle.ready;
@@ -1466,6 +1498,11 @@ async function ensureReady(ctx = {}) {
   if (tun.ok) {
     steps.push('tunnel_ok');
     const auth = await probeAuth();
+    try {
+      require('./claude-models-filter')
+        .getSupportedModelsCached({ vpsWizard: require('./vps-wizard') })
+        .catch(() => {});
+    } catch { /* ignore prewarm */ }
     return {
       ok: true,
       url: CLOUDCLI_URL,

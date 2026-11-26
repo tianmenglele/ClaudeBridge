@@ -257,6 +257,9 @@ function createCloudCliQuotaProxy(opts) {
   const getRemoteAccessEnabled = opts && typeof opts.getRemoteAccessEnabled === 'function'
     ? opts.getRemoteAccessEnabled
     : null;
+  const filterClaudeModels = opts && typeof opts.filterClaudeModels === 'function' ? opts.filterClaudeModels : null;
+  const getModelsPrefs = opts && typeof opts.getModelsPrefs === 'function' ? opts.getModelsPrefs : null;
+  const setModelsPrefs = opts && typeof opts.setModelsPrefs === 'function' ? opts.setModelsPrefs : null;
   if (!Number.isInteger(upstreamPort) || upstreamPort <= 0) {
     throw new Error('createCloudCliQuotaProxy: invalid upstreamPort');
   }
@@ -410,6 +413,44 @@ function createCloudCliQuotaProxy(opts) {
       return;
     }
 
+    if (urlPath === '/__takt/claude-models-prefs' || urlPath.startsWith('/__takt/claude-models-prefs?')) {
+      const sitePref = String((clientReq.headers && clientReq.headers['sec-fetch-site']) || '').toLowerCase();
+      if (sitePref === 'cross-site') {
+        try { clientReq.resume(); } catch { /* ignore */ }
+        sendJson(clientRes, 403, { ok: false, error: 'cross-site denied' });
+        return;
+      }
+      if (method === 'GET') {
+        Promise.resolve()
+          .then(() => (getModelsPrefs ? getModelsPrefs() : { showLegacy: false, primaryCount: 0, supportedCount: 0, legacyCount: 0 }))
+          .then((st) => sendJson(clientRes, 200, { ok: true, ...(st || {}) }))
+          .catch((e) => sendJson(clientRes, 500, { ok: false, error: e && e.message ? e.message : String(e) }));
+        return;
+      }
+      if (method === 'POST') {
+        let bridgeTok = null;
+        try { bridgeTok = getBridgeToken ? getBridgeToken() : null; } catch { bridgeTok = null; }
+        let remoteOn = false;
+        try { remoteOn = getRemoteAccessEnabled ? !!getRemoteAccessEnabled() : false; } catch { remoteOn = false; }
+        const allowPost = canLaunchOnHost(clientReq)
+          || (originIsLoopbackOrAbsent(clientReq.headers && clientReq.headers.origin) && (isLoopbackPeer(clientReq) || (remoteOn && mediaAuth.isTrustedLanOrTailscale(mediaAuth.peerAddress(clientReq)) && mediaAuth.hasValidMediaCookie(clientReq))))
+          || (bridgeTok && mediaAuth.hasValidBridgeToken(clientReq, bridgeTok));
+        if (!allowPost) {
+          try { clientReq.resume(); } catch { /* ignore */ }
+          sendJson(clientRes, 403, { ok: false, error: 'models prefs update denied' });
+          return;
+        }
+        readJsonBody(clientReq)
+          .then((body) => (setModelsPrefs ? setModelsPrefs(body && body.showLegacy === true) : { showLegacy: !!(body && body.showLegacy === true) }))
+          .then((st) => sendJson(clientRes, 200, { ok: true, ...(st || {}) }))
+          .catch((e) => sendJson(clientRes, 500, { ok: false, error: e && e.message ? e.message : String(e) }));
+        return;
+      }
+      try { clientReq.resume(); } catch { /* ignore */ }
+      sendJson(clientRes, 405, { ok: false, error: 'method not allowed' });
+      return;
+    }
+
     if (method === 'GET' && (urlPath === '/__takt/quota-widget.js' || urlPath.startsWith('/__takt/quota-widget.js?'))) {
       const body = Buffer.from(readWidgetJs(), 'utf8');
       clientRes.writeHead(200, {
@@ -512,8 +553,12 @@ function createCloudCliQuotaProxy(opts) {
         const isHtml = method === 'GET' && ct.includes('text/html');
         const status = upRes.statusCode || 502;
         const needAuthBody = /\/api\/auth\/status(?:\?|$)/i.test(urlPath) && status === 200;
+        const needModelsFilter = method === 'GET' && status === 200
+          && /^\/api\/providers\/claude\/models(?:\?|$)/i.test(urlPath)
+          && ct.includes('application/json')
+          && typeof filterClaudeModels === 'function';
 
-        if (!isHtml && !needAuthBody) {
+        if (!isHtml && !needAuthBody && !needModelsFilter) {
           copyResponseHeaders(upRes.headers, clientRes, {
             dropEncoding: false,
             dropLength: false,
@@ -533,6 +578,26 @@ function createCloudCliQuotaProxy(opts) {
           let raw = Buffer.concat(chunks);
           if (needAuthBody && mediaAuth.shouldMintMediaCookie(clientReq, urlPath, status, raw)) {
             mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
+          }
+          if (needModelsFilter) {
+            Promise.resolve()
+              .then(() => {
+                const parsed = JSON.parse(raw.toString('utf8'));
+                return filterClaudeModels(parsed);
+              })
+              .catch(() => null)
+              .then((filtered) => {
+                const out = filtered ? Buffer.from(JSON.stringify(filtered), 'utf8') : raw;
+                copyResponseHeaders(upRes.headers, clientRes, {
+                  dropEncoding: true,
+                  dropLength: true,
+                  softenCsp: false,
+                });
+                clientRes.setHeader('Content-Length', out.length);
+                clientRes.writeHead(status);
+                clientRes.end(out);
+              });
+            return;
           }
           if (!isHtml) {
             copyResponseHeaders(upRes.headers, clientRes, {

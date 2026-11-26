@@ -4804,14 +4804,18 @@ const server = http.createServer(async (req, res) => {
     // VPS media/quota bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
     // Allow loopback peers, or requests with a valid X-Takt-Media-Bridge-Token.
     if (
-      (req.method === 'GET' || req.method === 'HEAD')
-      && (u.pathname === '/__takt_local_media__'
-        || u.pathname === '/__takt/local-media.js'
-        || u.pathname === '/__takt_local_media_ui.js'
-        || u.pathname === '/__takt/quota-widget.js'
-        || u.pathname === '/__takt/claude-usage'
-        || u.pathname === '/__takt/reset-cards'
-        || u.pathname === '/__takt/check-reset-cards')
+      (
+        (req.method === 'GET' || req.method === 'HEAD')
+        && (u.pathname === '/__takt_local_media__'
+          || u.pathname === '/__takt/local-media.js'
+          || u.pathname === '/__takt_local_media_ui.js'
+          || u.pathname === '/__takt/quota-widget.js'
+          || u.pathname === '/__takt/claude-usage'
+          || u.pathname === '/__takt/reset-cards'
+          || u.pathname === '/__takt/check-reset-cards'
+          || u.pathname === '/__takt/claude-models-prefs')
+      )
+      || (req.method === 'POST' && (u.pathname === '/__takt/claude-models-prefs' || u.pathname === '/__takt/claude-models/filter'))
     ) {
       const mediaAuth = require('./media-auth');
       const localMedia = require('./local-media-serve');
@@ -4827,6 +4831,40 @@ const server = http.createServer(async (req, res) => {
         || (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken));
       if (!allow) {
         sendJson(res, 403, { ok: false, exists: false, error: 'local media denied (bridge token or loopback required)' });
+        return;
+      }
+      if (u.pathname === '/__takt/claude-models-prefs') {
+        try {
+          const filterMod = require('./claude-models-filter');
+          if (req.method === 'POST') {
+            const body = await readJsonBody(req);
+            const saved = uiPrefs.save({ claudeModels: { showLegacy: !!(body && body.showLegacy === true) } });
+            const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
+            const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached());
+            sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, ...summary });
+            return;
+          }
+          const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
+          const cached = filterMod.peekSupportedModelsCached()
+            || await filterMod.getSupportedModelsCached({ vpsWizard }).catch(() => null);
+          const summary = filterMod.summarizeSupportedModels(cached);
+          sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, ...summary });
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+        }
+        return;
+      }
+      if (u.pathname === '/__takt/claude-models/filter') {
+        try {
+          const filterMod = require('./claude-models-filter');
+          const body = await readJsonBody(req, 512 * 1024);
+          const supported = await filterMod.getSupportedModelsCached({ vpsWizard });
+          const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
+          const filtered = filterMod.filterClaudeModelsPayload(body, supported, { showLegacy: cm.showLegacy });
+          sendJson(res, 200, filtered || body);
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+        }
         return;
       }
       if (u.pathname === '/__takt/quota-widget.js') {

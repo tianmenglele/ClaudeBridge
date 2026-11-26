@@ -23,7 +23,7 @@ start_one() { # name  port  script  args...
   fail "$name did not come up — see $LOG_DIR/$name.log"
 }
 
-c_green "== Starting TAKT-UI-CC =="
+c_green "== Starting ClaudeBridge =="
 start_one mcp-server "$TAKT_MCP_PORT" "$REPO_ROOT/mcp-server/server.js" --http
 start_one workbench  "$TAKT_PORT"     "$REPO_ROOT/server/server.js"
 

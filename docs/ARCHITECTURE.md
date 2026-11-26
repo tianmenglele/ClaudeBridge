@@ -2,17 +2,17 @@
 
 > 简体中文版: [zh-CN/ARCHITECTURE.md](zh-CN/ARCHITECTURE.md)
 
-TAKT-UI-CC has three runtime pieces on your Mac and a very small footprint on each server.
+ClaudeBridge has three runtime pieces on your local workstation and a very small footprint on each server.
 
 ```mermaid
 flowchart TB
   subgraph Mac
     direction TB
-    APP["Desktop app (Swift) — WKWebView + SwiftTerm\nor any browser at http://127.0.0.1:3080"]
+    APP["Desktop app (Windows WinForms / macOS Swift)\nor any browser at http://127.0.0.1:3080"]
     WB["server/server.js  (:3080, loopback)\nREST /api/* · WebSocket /ws/term · static UI"]
-    DB[("SQLite  $TAKT_HOME/takt-workbench.sqlite\nprojects · sessions · node_status · tags · project_tags")]
+    DB[("SQLite  $CLAUDEBRIDGE_HOME/claudebridge.sqlite\nprojects · sessions · node_status · tags · project_tags")]
     MCP["mcp-server/server.js  (:18765, loopback)\nJSON-RPC /mcp · watchdog every 5 s"]
-    FS["$TAKT_HOME/work, work2 …  (local mirrors)"]
+    FS["$CLAUDEBRIDGE_HOME/work, work2 …  (local mirrors)"]
     SYN["Syncthing (local)"]
     APP <-->|HTTP/WS| WB
     WB <--> DB
@@ -36,14 +36,14 @@ flowchart TB
 
 ## 1. Node registry
 
-`$TAKT_HOME/nodes.json` is the single source of truth for machines:
+`$CLAUDEBRIDGE_HOME/nodes.json` (falling back to `$TAKT_HOME` / `~/.takt-ai`) is the single source of truth for machines:
 
 ```json
 { "nodes": [{
   "id": "node-1", "name": "Home Server", "badge": "HOME",
   "sshHost": "home-server",                 // alias from ~/.ssh/config
   "remoteWorkDir": "/home/dev/work",        // where projects live on the server
-  "localWorkDir": "/Users/me/.takt-ai/work",// its local mirror
+  "localWorkDir": "/Users/me/.claudebridge/work",// its local mirror
   "localWorkAlias": "work",
   "syncthingFolderId": "takt-work",
   "syncthingDeviceId": "XXXXXXX-…",         // filled in automatically
@@ -96,7 +96,7 @@ Two interchangeable engines (switch in the top bar):
 
 ## 4. File area
 
-Right-hand tree and preview use the **local mirror** only (`/api/files`, `/api/file-content`, `/api/raw-file`). Paths coming from the terminal (`/home/dev/work/x/y.png`) are mapped to the mirror by comparing against each node's `remoteWorkDir`. Preview limits: images ≤ 12 MB, HTML ≤ 2 MB, code/text ≤ 200 KB, binaries skipped. Mutating endpoints (`move`, `upload`, `mkdir`) refuse any path outside `$TAKT_HOME`.
+Right-hand tree and preview use the **local mirror** only (`/api/files`, `/api/file-content`, `/api/raw-file`). Paths coming from the terminal (`/home/dev/work/x/y.png`) are mapped to the mirror by comparing against each node's `remoteWorkDir`. Preview limits: images ≤ 12 MB, HTML ≤ 2 MB, code/text ≤ 200 KB, binaries skipped. Mutating endpoints (`move`, `upload`, `mkdir`) refuse any path outside `$CLAUDEBRIDGE_HOME`.
 
 ## 5. MCP server and watchdog
 
@@ -115,4 +115,4 @@ See [SECURITY.md](SECURITY.md). In short: both HTTP servers listen on loopback o
 
 ## 7. Process model
 
-`scripts/start.sh` launches `mcp-server` and `workbench` as detached processes (new session via `setsid`), writes pid files to `$TAKT_HOME/run/` and logs to `$TAKT_HOME/logs/`. The workbench also supervises the MCP server (restarts it if `/system-status` stops answering).
+`scripts/start.sh` launches `mcp-server` and `workbench` as detached processes (new session via `setsid`), writes pid files to `$CLAUDEBRIDGE_HOME/run/` and logs to `$CLAUDEBRIDGE_HOME/logs/`. The workbench also supervises the MCP server (restarts it if `/system-status` stops answering).

@@ -3229,7 +3229,7 @@
 })();
 </script>
 
-<link rel="stylesheet" href="/takt-shell.css">
+<link rel="stylesheet" href="/claudebridge-shell.css">
 </head>
 <body>
 <!-- TAKT_LAYOUT_NAV -->
@@ -3437,7 +3437,7 @@
             <span class="brand-mark">
               <svg class="icon" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
             </span>
-            <span class="brand-name">TAKT</span>
+            <span class="brand-name">ClaudeBridge</span>
             <span class="brand-sub">工作台</span>
             <button class="btn btn-icon btn-ghost" id="btnSettings" type="button" title="外观与显示设置" aria-label="外观与显示设置">
               <svg class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
@@ -3578,7 +3578,7 @@
             <div class="dockterm-native" id="docktermNativeChat" hidden>
               <div class="cloudcli-skin__bar">
                 <strong>内置对话</strong>
-                <span>TAKT DockTerm（非 CloudCLI 皮）</span>
+                <span>ClaudeBridge DockTerm（备用终端视图）</span>
                 <span class="spacer"></span>
                 <button type="button" class="btn btn-primary" id="btnUseCloudcliSkin">回到 CloudCLI 皮</button>
               </div>
@@ -3712,7 +3712,7 @@
             </div>
 
             <div class="file-path-bar" id="rootDropBar" title="把文件拖到这里可移回项目根目录">
-              <span class="file-path-text" id="currentSessionCwdLabel">/Users/will/.takt-ai/work</span>
+              <span class="file-path-text" id="currentSessionCwdLabel">~/.claudebridge/work</span>
               <span class="machine-badge" id="rightNodeBadge">未连接</span>
             </div>
 
@@ -4099,7 +4099,7 @@
             badge: 'KR-1',
             sshHost: 'korea-claude',
             remoteWorkDir: '/root/work',
-            localWorkDir: '/Users/will/.takt-ai/work',
+            localWorkDir: '~/.claudebridge/work',
             localWorkAlias: 'work',
             enabled: true,
           }
@@ -5250,7 +5250,7 @@
             } else if (msg.type === 'exit') {
               tabObj.exited = true;
               const code = (msg.exitCode != null) ? ` (code ${msg.exitCode})` : '';
-              tabObj.term.write(`\r\n\x1b[38;5;244m[TAKT] 会话已结束${code}。按任意键重新连接远端终端…\x1b[0m\r\n`);
+              tabObj.term.write(`\r\n\x1b[38;5;244m[ClaudeBridge] 会话已结束${code}。按任意键重新连接远端终端…\x1b[0m\r\n`);
               try { ws.close(); } catch {}
               renderTabBar();
             }
@@ -5275,7 +5275,7 @@
             if (tabObj.exited) {
               tabObj.exited = false;
               try {
-                tabObj.term.write('\r\n\x1b[38;5;244m[TAKT] 正在重新连接…\x1b[0m\r\n');
+                tabObj.term.write('\r\n\x1b[38;5;244m[ClaudeBridge] 正在重新连接…\x1b[0m\r\n');
               } catch {}
               // Drop stale socket so ensureWebTerminalConnected always opens a fresh PTY.
               try { if (tabObj.ws) tabObj.ws.close(); } catch {}
@@ -5526,7 +5526,7 @@
       // ============================================================================
       function toLocalMacPath(p, nodeId = currentFilesNodeId) {
         const node = getNodeInfo(nodeId);
-        const localRoot = node.localWorkDir || '/Users/will/.takt-ai/work';
+        const localRoot = node.localWorkDir || '~/.claudebridge/work';
         const remoteRoot = (node.remoteWorkDir || '/root/work').replace(/\/+$/, '') || '/root/work';
         const clean = String(p || '').trim().replace(/\/+$/, '');
         if (!clean || clean === remoteRoot || clean === localRoot) {
@@ -6454,7 +6454,7 @@
         for (const n of nodesData) {
           const opt = document.createElement('option');
           opt.value = n.id;
-          opt.textContent = `${n.badge} · ${n.name} (${n.sshHost || '本地待绑定'} ↔ ~/.takt-ai/${n.localWorkAlias})`;
+          opt.textContent = `${n.badge} · ${n.name} (${n.sshHost || '本地待绑定'} ↔ ~/.claudebridge/${n.localWorkAlias})`;
           if (n.id === preferredNodeId) opt.selected = true;
           sel.appendChild(opt);
         }
@@ -6600,7 +6600,7 @@
                 <span>${escapeHtml(n.name)}</span>
               </div>
               <div class="node-card-meta">
-                SSH: ${escapeHtml(n.sshHost || '未绑定 (仅 Mac 本地目录已就绪)')} · 本地: ~/.takt-ai/${escapeHtml(alias)} · Syncthing: ${escapeHtml(n.syncthingFolderId)}
+                SSH: ${escapeHtml(n.sshHost || '未绑定 (仅 Mac 本地目录已就绪)')} · 本地: ~/.claudebridge/${escapeHtml(alias)} · Syncthing: ${escapeHtml(n.syncthingFolderId)}
               </div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
@@ -6724,7 +6724,7 @@
             if (data.logs && data.logs.length > 0) {
               showToast(`已保存 ${data.node.badge} · ${data.node.localWorkAlias}: ${data.logs.join(' / ')}`);
             } else {
-              showToast(`已保存节点 ${data.node.badge} · 本地目录 ~/.takt-ai/${data.node.localWorkAlias} 已就绪`);
+              showToast(`已保存节点 ${data.node.badge} · 本地目录 ~/.claudebridge/${data.node.localWorkAlias} 已就绪`);
             }
             nodeManagerDialog.close();
           } else {

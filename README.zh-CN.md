@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="server/public/takt-icon.svg" alt="云桥台 ClaudeBridge 图标" width="76" height="76" />
+<img src="server/public/claudebridge-icon.svg" alt="云桥台 ClaudeBridge 图标" width="76" height="76" />
 
 # 云桥台 · ClaudeBridge
 
@@ -20,13 +20,13 @@
 
 - **代码与聊天留本机 + Privacy Shield 隐私防风控盾**：支持按项目配置 `1 主目录 + 多关联子目录`（同步写入 `_extra_dirs` 联接与 `.claude/settings.local.json`）以及独立聊天归档目录 `chatsDir`；`mcp-server/privacy-shield.js` 将真实路径映射为 `/workspace`、`/extra/<alias>` 与 `/chats`，屏蔽本机用户名、主机名与盘符并拦截 `.ssh` 路径访问。
 - **方案 A 本机 MCP 安全桥接（`:18765`，零本机 Shell）**：经 `ssh -R` 反向隧道让远端 Claude 安全读写已授权项目，并调用本机 **Godot**、**Blender** 或显式白名单工具（`local_custom_tool_run`），同时禁止开放任意本机 Shell 执行。
-- **CloudCLI 网页实时 Claude 额度监控悬浮窗（`takt-cloudcli-quota.js`）**：向本机代理后的 CloudCLI 页面（`127.0.0.1:3001`）无侵入注入轻量额度悬浮胶囊与详情面板，**严格仅通过 VPS 出口拉取 Claude OAuth 用量**（60 秒服务端缓存 + 手动刷新防频控倒计时），实时展示 `5h` / `7d` / `Sonnet` / `Opus` / `Extra Usage` 与本地会话 Token 消耗。
-- **按需开启的跨端访问与离线二维码（`takt-offline-qr.js`）**：默认严格仅监听 `127.0.0.1` 回环地址；用户勾选确认安全须知后，可按需开启局域网 / Tailscale 跨设备访问，生成零外网依赖的离线二维码，并在远程访问端顶部自动展示持久化安全提示横幅。
+- **CloudCLI 网页实时 Claude 额度监控悬浮窗（`claudebridge-quota.js`）**：向本机代理后的 CloudCLI 页面（`127.0.0.1:3001`）无侵入注入轻量额度悬浮胶囊与详情面板，**严格仅通过 VPS 出口拉取 Claude OAuth 用量**（60 秒服务端缓存 + 手动刷新防频控倒计时），实时展示 `5h` / `7d` / `Sonnet` / `Opus` / `Extra Usage` 与本地会话 Token 消耗。
+- **按需开启的跨端访问与离线二维码（`claudebridge-offline-qr.js`）**：默认严格仅监听 `127.0.0.1` 回环地址；用户勾选确认安全须知后，可按需开启局域网 / Tailscale 跨设备访问，生成零外网依赖的离线二维码，并在远程访问端顶部自动展示持久化安全提示横幅。
 - **Fail-Closed 强制 VPS 出口的 Claude 重置卡浏览器**：
   - **渠道一（隔离浏览器）**：检测到受支持的安全浏览器与活跃 VPS SOCKS5 SSH 隧道后，拉起完全隔离的独立 Chrome/Edge 配置实例（`--proxy-server=socks5://127.0.0.1:<port>` 与 `--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE 127.0.0.1"`，隧道中断自动拒连不漏直连），且 `/__takt/open-reset-browser` 严格禁止跨设备端远程触发（返回 HTTP `403`）。
   - **渠道二（命令行重置）**：支持一键复制 `/limit-reset` 并在对话或终端中快速重置 5 小时限额窗口。
-- **全端中英双语实时切换（`zh-CN` ↔ `en`）**：覆盖 WinForms 桌面壳（`AppI18n.cs` + `MainForm.cs`）、全部 Web 控制台页面（`takt-i18n.js` / `takt-shell.js`）及 CloudCLI 额度悬浮条（`takt-cloudcli-quota.js`），点击 `EN / 中` 即时同步切换并持久化至 `%USERPROFILE%\.takt-ai\ui-prefs.json`（`locale`）。
-- **Windows 单文件原生桌面壳（`ClaudeBridge.exe`）**：基于 `.NET 8 WinForms + WebView2`，配备黑曜石深色主题、定制桥拱品牌图标、任务栏 `AppUserModelId` 分组标识与紧凑系统托盘状态卡，完全兼容旧版 `~/.takt-ai` 用户配置。
+- **全端中英双语实时切换（`zh-CN` ↔ `en`）**：覆盖 WinForms 桌面壳（`AppI18n.cs` + `MainForm.cs`）、全部 Web 控制台页面（`claudebridge-i18n.js` / `claudebridge-shell.js`）及 CloudCLI 额度悬浮条（`claudebridge-quota.js`），点击 `EN / 中` 即时同步切换并持久化至 `~/.claudebridge/ui-prefs.json`（自动兼容已有 `~/.takt-ai`）。
+- **Windows 单文件原生桌面壳（`ClaudeBridge.exe`）**：基于 `.NET 8 WinForms + WebView2`，配备黑曜石深色主题、定制桥拱品牌图标、任务栏 `AppUserModelId` 分组标识与紧凑系统托盘状态卡，新装默认使用 `~/.claudebridge` 并自动兼容旧版 `~/.takt-ai` 配置。
 
 ---
 
@@ -40,7 +40,7 @@ flowchart LR
     CLIPROXY["CloudCLI 桥接代理 :3001\n（默认 127.0.0.1；按需开跨端与二维码）"]
     MCP["本机 MCP 服务 :18765\nPrivacy Shield · Godot · Blender"]
     SOCKS["临时 SOCKS5 重置卡浏览器\n（Fail-Closed 隔离 Chrome/Edge）"]
-    LOCAL[("本机项目与聊天归档\n~/.takt-ai · _extra_dirs")]
+    LOCAL[("本机项目与聊天归档\n~/.claudebridge · _extra_dirs")]
     EXE <--> WB
     WB <--> CLIPROXY
     WB --- LOCAL
@@ -106,7 +106,7 @@ bash scripts/start.sh
 | `npm run lint` | 运行 ESLint 检查全部后端与前端脚本 |
 | `npm run check` | 校验核心 JS 与 Shell 脚本基础语法 |
 | `npm run test:win-all` | 运行全部 10 项 Windows / 向导 / CSP / 静默子进程 / SFTP 自动化测试 |
-| `npm run test:selfcheck` | 使用隔离临时 `TAKT_HOME` 运行仪表盘自检（`work/ui-dashboard-selfcheck.js`） |
+| `npm run test:selfcheck` | 使用隔离临时 `CLAUDEBRIDGE_HOME` 运行仪表盘自检（`work/ui-dashboard-selfcheck.js`） |
 | `npm run build:win` | 发布 `ClaudeBridge.exe`（`win-x64` 单文件并校验哈希同步至根目录） |
 | `npm run doctor:win` | 一键体检本机依赖、SSH 指纹、隧道与节点健康状态 |
 | `powershell -ExecutionPolicy Bypass -File scripts/generate-app-icon.ps1` | 重新生成 `.ico`、`256px` `.png` 与 `.svg` 品牌图标资源 |
@@ -116,9 +116,9 @@ bash scripts/start.sh
 ## 安全与数据兼容性说明
 
 - **默认仅限回环地址**：工作台（`:3080`）、MCP（`:18765`）与 CloudCLI 代理（`:3001`）默认仅绑定 `127.0.0.1`，并对所有请求校验 `Host` / `Origin`；只有用户显式确认提示后才开放跨设备局域网代理。
-- **MCP Bearer Token 鉴权**：随机 Token 存放于 `~/.takt-ai/mcp-token`（权限 `0600`），保护反向隧道接口。
+- **MCP Bearer Token 鉴权**：随机 Token 存放于 `~/.claudebridge/mcp-token`（或既有 `~/.takt-ai/mcp-token`，权限 `0600`），保护反向隧道接口。
 - **方案 A 禁用任意本机 Shell**：只开放已授权目录文件读写、专用聊天目录工具，以及用户手动配置的 Godot/Blender/自定义工具白名单。
-- **配置目录无感继承**：继续兼容 `%USERPROFILE%\.takt-ai` 数据目录（含 `ui-prefs.json`、`nodes.json` 与 SQLite 历史），平滑升级不丢任何原有配置；自检脚本运行在系统临时目录，绝不覆盖用户真实配置。
+- **配置目录无感兼容**：新安装默认使用 `~/.claudebridge` 与 `CLAUDEBRIDGE_*` 环境变量，同时自动识别并保留既有 `~/.takt-ai` 目录及 `TAKT_*` 变量（含 `ui-prefs.json`、`nodes.json` 与 SQLite 历史），老用户平滑升级零重配；自检脚本运行在系统临时目录，绝不覆盖真实配置。
 
 ---
 

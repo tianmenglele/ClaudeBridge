@@ -3,7 +3,7 @@ using System.Drawing.Drawing2D;
 using System.Reflection;
 using System.Runtime.InteropServices;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 /// <summary>
 /// Loads the embedded multi-size ClaudeBridge application icon and enforces

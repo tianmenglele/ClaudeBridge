@@ -7,7 +7,7 @@ using System.Net.NetworkInformation;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-namespace TaktWindows;
+namespace ClaudeBridge;
 sealed class ServiceStatus
 {
     public bool Ok { get; set; }
@@ -26,13 +26,9 @@ sealed class ServiceManager
     public ServiceManager(AppPaths paths)
     {
         _paths = paths;
-        TaktHome = Environment.GetEnvironmentVariable("TAKT_HOME") ?? "";
-        if (string.IsNullOrWhiteSpace(TaktHome))
-            TaktHome = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".takt-ai");
-        UiPort = ParsePort(Environment.GetEnvironmentVariable("TAKT_PORT"), 3080);
-        McpPort = ParsePort(Environment.GetEnvironmentVariable("TAKT_MCP_PORT"), 18765);
+        TaktHome = AppPaths.ResolveDataHome();
+        UiPort = AppPaths.ResolvePort("CLAUDEBRIDGE_PORT", "TAKT_PORT", 3080);
+        McpPort = AppPaths.ResolvePort("CLAUDEBRIDGE_MCP_PORT", "TAKT_MCP_PORT", 18765);
         Directory.CreateDirectory(TaktHome);
         Directory.CreateDirectory(Path.Combine(TaktHome, "run"));
         Directory.CreateDirectory(Path.Combine(TaktHome, "logs"));
@@ -360,11 +356,25 @@ sealed class ServiceManager
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        psi.Environment["CLAUDEBRIDGE_HOME"] = TaktHome;
         psi.Environment["TAKT_HOME"] = TaktHome;
+        psi.Environment["CLAUDEBRIDGE_PORT"] = UiPort.ToString();
         psi.Environment["TAKT_PORT"] = UiPort.ToString();
+        psi.Environment["CLAUDEBRIDGE_MCP_PORT"] = McpPort.ToString();
         psi.Environment["TAKT_MCP_PORT"] = McpPort.ToString();
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TAKT_REQUIRE_MCP_TOKEN")))
+        var reqTok = Environment.GetEnvironmentVariable("CLAUDEBRIDGE_REQUIRE_MCP_TOKEN");
+        if (string.IsNullOrEmpty(reqTok))
+            reqTok = Environment.GetEnvironmentVariable("TAKT_REQUIRE_MCP_TOKEN");
+        if (string.IsNullOrEmpty(reqTok))
+        {
+            psi.Environment["CLAUDEBRIDGE_REQUIRE_MCP_TOKEN"] = "1";
             psi.Environment["TAKT_REQUIRE_MCP_TOKEN"] = "1";
+        }
+        else
+        {
+            psi.Environment["CLAUDEBRIDGE_REQUIRE_MCP_TOKEN"] = reqTok;
+            psi.Environment["TAKT_REQUIRE_MCP_TOKEN"] = reqTok;
+        }
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 start.ps1");
         // Drain async to avoid pipe deadlock; keep for diagnosis.
         var stdoutBuf = new StringBuilder();
@@ -488,11 +498,25 @@ sealed class ServiceManager
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        psi.Environment["CLAUDEBRIDGE_HOME"] = TaktHome;
         psi.Environment["TAKT_HOME"] = TaktHome;
+        psi.Environment["CLAUDEBRIDGE_PORT"] = UiPort.ToString();
         psi.Environment["TAKT_PORT"] = UiPort.ToString();
+        psi.Environment["CLAUDEBRIDGE_MCP_PORT"] = McpPort.ToString();
         psi.Environment["TAKT_MCP_PORT"] = McpPort.ToString();
-        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("TAKT_REQUIRE_MCP_TOKEN")))
+        var reqTok = Environment.GetEnvironmentVariable("CLAUDEBRIDGE_REQUIRE_MCP_TOKEN");
+        if (string.IsNullOrEmpty(reqTok))
+            reqTok = Environment.GetEnvironmentVariable("TAKT_REQUIRE_MCP_TOKEN");
+        if (string.IsNullOrEmpty(reqTok))
+        {
+            psi.Environment["CLAUDEBRIDGE_REQUIRE_MCP_TOKEN"] = "1";
             psi.Environment["TAKT_REQUIRE_MCP_TOKEN"] = "1";
+        }
+        else
+        {
+            psi.Environment["CLAUDEBRIDGE_REQUIRE_MCP_TOKEN"] = reqTok;
+            psi.Environment["TAKT_REQUIRE_MCP_TOKEN"] = reqTok;
+        }
         using var p = Process.Start(psi) ?? throw new InvalidOperationException("无法启动 start.ps1");
         var stdoutBuf = new StringBuilder();
         var stderrBuf = new StringBuilder();
@@ -554,8 +578,11 @@ sealed class ServiceManager
             RedirectStandardOutput = false,
             RedirectStandardError = false,
         };
+        psi.Environment["CLAUDEBRIDGE_HOME"] = TaktHome;
         psi.Environment["TAKT_HOME"] = TaktHome;
+        psi.Environment["CLAUDEBRIDGE_PORT"] = UiPort.ToString();
         psi.Environment["TAKT_PORT"] = UiPort.ToString();
+        psi.Environment["CLAUDEBRIDGE_MCP_PORT"] = McpPort.ToString();
         psi.Environment["TAKT_MCP_PORT"] = McpPort.ToString();
         using var p = Process.Start(psi);
         if (p is null) return;

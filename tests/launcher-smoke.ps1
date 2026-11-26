@@ -20,9 +20,9 @@ foreach ($rel in @('scripts\launcher-gui.ps1','scripts\start.ps1','scripts\stop.
   if ($errs -and $errs.Count) { throw "Parse failed $rel : $($errs[0])" }
 }
 
-# 2) Chinese launcher cmd exists
-$cmdPath = Join-Path $RepoRoot '启动.cmd'
-if (-not (Test-Path -LiteralPath $cmdPath)) { throw '启动.cmd missing' }
+# 2) GUI launcher cmd exists
+$cmdPath = Join-Path $RepoRoot 'start-gui.cmd'
+if (-not (Test-Path -LiteralPath $cmdPath)) { throw 'start-gui.cmd missing' }
 
 # 3) SelfCheck
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $RepoRoot 'scripts\launcher-gui.ps1') -SelfCheck -SelfCheckOut $out -NoBrowser

@@ -47,4 +47,4 @@ jobs:
       - run: npm install --no-audit --no-fund
       - run: npm run test:win-all
       - run: npm run test:selfcheck
-      - run: dotnet build winapp/TaktWindows/TaktWindows.csproj -c Release -p:Platform=x64
+      - run: dotnet build winapp/ClaudeBridge/ClaudeBridge.csproj -c Release -p:Platform=x64

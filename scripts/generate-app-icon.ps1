@@ -2,7 +2,7 @@
 Add-Type -AssemblyName System.Drawing
 
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-$AssetDir = Join-Path $RepoRoot 'winapp\TaktWindows\Assets'
+$AssetDir = Join-Path $RepoRoot 'winapp\ClaudeBridge\Assets'
 $PublicDir = Join-Path $RepoRoot 'server\public'
 New-Item -ItemType Directory -Force -Path $AssetDir, $PublicDir | Out-Null
 
@@ -196,7 +196,7 @@ $sizes = @(16, 20, 24, 32, 48, 64, 128, 256)
 $icoApp = Join-Path $AssetDir 'claudebridge.ico'
 $icoWeb = Join-Path $PublicDir 'favicon.ico'
 $png256 = Join-Path $AssetDir 'claudebridge-icon-256.png'
-$svgWeb = Join-Path $PublicDir 'takt-icon.svg'
+$svgWeb = Join-Path $PublicDir 'claudebridge-icon.svg'
 
 Write-MultiSizeIco $icoApp $sizes
 Copy-Item -LiteralPath $icoApp -Destination $icoWeb -Force
@@ -244,7 +244,8 @@ $svgContent = @'
 # Remove legacy brand assets
 foreach ($legacy in @(
   (Join-Path $AssetDir 'takt.ico'),
-  (Join-Path $AssetDir 'takt-icon-256.png')
+  (Join-Path $AssetDir 'takt-icon-256.png'),
+  (Join-Path $PublicDir 'takt-icon.svg')
 )) {
   if (Test-Path -LiteralPath $legacy) { Remove-Item -LiteralPath $legacy -Force }
 }

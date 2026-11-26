@@ -38,7 +38,7 @@ check(
     /createCloudCliQuotaProxy/.test(bridge) &&
     /startQuotaProxy|quotaProxyHandle/.test(bridge)
 );
-const localMediaUi = fs.readFileSync(path.join(root, 'server/public/takt-local-media.js'), 'utf8');
+const localMediaUi = fs.readFileSync(path.join(root, 'server/public/claudebridge-local-media.js'), 'utf8');
 const localMediaServe = fs.readFileSync(path.join(root, 'server/local-media-serve.js'), 'utf8');
 check(
   'cloudcliLocalMediaProxy',
@@ -46,7 +46,7 @@ check(
     /__takt\/local-media\.js/.test(quotaProxyJs) &&
     /isLoopbackPeer|LOOPBACK_ADDRS/.test(quotaProxyJs) &&
     /local-media-serve/.test(quotaProxyJs) &&
-    /takt-local-media\.js/.test(quotaProxyJs)
+    /claudebridge-local-media\.js/.test(quotaProxyJs)
 );
 check(
   'cloudcliLocalMediaServeSecurity',
@@ -99,7 +99,7 @@ check(
     /resolveBindHostFromPrefs/.test(bridge) &&
     /cloudcliRemoteAccess/.test(bridge)
 );
-const taktCloudcliQuota = fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8');
+const taktCloudcliQuota = fs.readFileSync(path.join(root, 'server/public/claudebridge-quota.js'), 'utf8');
 check(
   'taktCloudcliQuotaWidget',
   /__TAKT_CLOUDCLI_QUOTA_MOUNTED__/.test(taktCloudcliQuota) &&
@@ -164,7 +164,7 @@ check(
   );
 })();
 
-const openJs = fs.readFileSync(path.join(root, 'server/public/takt-open-workbench.js'), 'utf8');
+const openJs = fs.readFileSync(path.join(root, 'server/public/claudebridge-open-workbench.js'), 'utf8');
 check('openUsesEnsure', /\/api\/cloudcli\/ensure/.test(openJs));
 check('openCloudcliPrimary', /CloudCLI/.test(openJs) && /dockterm/i.test(openJs));
 
@@ -207,7 +207,7 @@ check(
     /cur\.closeAction\s*=\s*normalizeCloseAction/.test(prefsJs) &&
     /closeAction:\s*'ask'/.test(prefsJs)
 );
-const i18nJs = fs.readFileSync(path.join(root, 'server/public/takt-i18n.js'), 'utf8');
+const i18nJs = fs.readFileSync(path.join(root, 'server/public/claudebridge-i18n.js'), 'utf8');
 check(
   'i18nCloseAction',
   /关闭按钮行为/.test(i18nJs) && /Close button behavior/.test(i18nJs)
@@ -315,7 +315,7 @@ check(
   let miss = 0;
   let sample = '';
   try {
-    vm.runInNewContext(i18nJs, sandbox, { filename: 'takt-i18n.js' });
+    vm.runInNewContext(i18nJs, sandbox, { filename: 'claudebridge-i18n.js' });
     const TI = sandbox.TaktI18n || sandbox.window.TaktI18n;
     if (!TI || typeof TI.setLocale !== 'function' || typeof TI.t !== 'function') {
       check('i18nAllPagesStaticZeroMiss', false, 'TaktI18n missing');
@@ -348,7 +348,7 @@ check('indexSafeFit', /safeFitTerminal/.test(html));
 const home = fs.readFileSync(path.join(root, 'server/public/home.html'), 'utf8');
 check('homeDashboardApi', /\/api\/dashboard/.test(home));
 check('homeCloudcliCta', /启动工作台/.test(home) && /CloudCLI/.test(home) && /data-open-workbench/.test(home));
-check('homeOpenScript', /takt-open-workbench\.js/.test(home));
+check('homeOpenScript', /claudebridge-open-workbench\.js/.test(home));
 check('homeConfiguredGate', /stage === 'done' && accessOk/.test(home));
 check('homeReconfig', /重新配置/.test(home));
 check('homeNoDupCards', !/打开监测|打开急救|打开维护|打开能力|设置目录|聊天记录目录|项目文件目录|快捷设置|能力一览|DockTerm 兜底/.test(home));
@@ -399,7 +399,7 @@ check(
     /btnRemoteAccessInfo/.test(home) &&
     /remoteAccessBadge/.test(home) &&
     /remoteAccessQr/.test(home) &&
-    /takt-offline-qr\.js/.test(home) &&
+    /claudebridge-offline-qr\.js/.test(home) &&
     /\/api\/cloudcli\/remote-access/.test(home) &&
     /LAYOUT-20261118-redesign-v3/.test(fs.readFileSync(path.join(root, 'server/server.js'), 'utf8'))
 );
@@ -439,7 +439,7 @@ check(
     /__takt_local_media__/.test(serverSrcForMedia) &&
     /getActiveBridgeToken/.test(serverSrcForMedia) &&
     /hasValidBridgeToken/.test(serverSrcForMedia) &&
-    /takt-local-media\.js/.test(serverSrcForMedia)
+    /claudebridge-local-media\.js/.test(serverSrcForMedia)
 );
 check(
   'vpsProxyAuthCookieAndIdentity',
@@ -459,7 +459,7 @@ check(
     /login required for claude usage|hasLoginCookie/.test(vpsProxySrc) &&
     /__takt\/quota-widget\.js/.test(serverSrcForMedia) &&
     /__takt\/claude-usage/.test(serverSrcForMedia) &&
-    /takt-cloudcli-quota\.js/.test(serverSrcForMedia) &&
+    /claudebridge-quota\.js/.test(serverSrcForMedia) &&
     /scrubSecrets/.test(serverSrcForMedia) &&
     /refresh/.test(serverSrcForMedia) &&
     /__takt\/quota-widget\.js/.test(vpsDirectSrc) &&
@@ -507,7 +507,7 @@ check(
     /ServerAliveInterval=15/.test(vpsDirectSrc) &&
     /ServerAliveCountMax=4/.test(vpsDirectSrc)
 );
-const offlineQr = fs.readFileSync(path.join(root, 'server/public/takt-offline-qr.js'), 'utf8');
+const offlineQr = fs.readFileSync(path.join(root, 'server/public/claudebridge-offline-qr.js'), 'utf8');
 check(
   'homeOfflineQrEncoder',
   /taktDrawQr/.test(offlineQr) &&
@@ -890,17 +890,17 @@ check('maintainClean', /btnRdpFwd/.test(maintain) && !/id="antiBan"|id="btnSsh"|
 check('welcomeNoDupWb', !/data-open-workbench/.test(welcome));
 check('wizardNoDupWb', !/data-open-workbench/.test(fs.readFileSync(path.join(root, 'server/public/wizard.html'), 'utf8')));
 
-const shellCss = fs.readFileSync(path.join(root, 'server/public/takt-shell.css'), 'utf8');
+const shellCss = fs.readFileSync(path.join(root, 'server/public/claudebridge-shell.css'), 'utf8');
 check('shellCompact', /takt-compact|--takt-bg/.test(shellCss) && /#090b10/.test(shellCss) && /::-webkit-scrollbar-thumb/.test(shellCss));
 check('shellHideAppnav', (/html\.in-webview nav\.appnav|html\.takt-shell nav\.appnav/.test(shellCss)) && /display:none !important/.test(shellCss));
-const shellJsFile = fs.readFileSync(path.join(root, 'server/public/takt-shell.js'), 'utf8');
+const shellJsFile = fs.readFileSync(path.join(root, 'server/public/claudebridge-shell.js'), 'utf8');
 check('shellJsInWebview', /in-webview/.test(shellJsFile) && /chrome\.webview/.test(shellJsFile));
 check('prefsHealBroken', /pruneExtraDirLinks/.test(prefsJs) && /isBrokenLink/.test(prefsJs));
 
-const openWorkbench = fs.readFileSync(path.join(root, 'server/public/takt-open-workbench.js'), 'utf8');
+const openWorkbench = fs.readFileSync(path.join(root, 'server/public/claudebridge-open-workbench.js'), 'utf8');
 check('shellDetectWebview', /chrome\.webview/.test(openWorkbench) && /in-webview|takt-shell/.test(openWorkbench));
 
-const mainForm = fs.readFileSync(path.join(root, 'winapp/TaktWindows/MainForm.cs'), 'utf8');
+const mainForm = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/MainForm.cs'), 'utf8');
 check('shellEnsure', /\/api\/cloudcli\/ensure/.test(mainForm));
 check('shellCloudCliUrl', /IsCloudCliUrl/.test(mainForm) && /127\.0\.0\.1:3001/.test(mainForm));
 check('shellManualLaunchNoAutoDirect', !/TryAutoDirectWorkbenchAsync/.test(mainForm) && /EnterDailyModeAsync\(st, openBrowser: false\)/.test(mainForm));
@@ -927,7 +927,7 @@ check(
 );
 check('shellTrayMenu', /打开 CloudCLI 工作台/.test(mainForm) && /显示桌面管家/.test(mainForm) && /退出云桥台/.test(mainForm));
 {
-  const appI18nCsPath = path.join(root, 'winapp/TaktWindows/AppI18n.cs');
+  const appI18nCsPath = path.join(root, 'winapp/ClaudeBridge/AppI18n.cs');
   const appI18nCs = fs.existsSync(appI18nCsPath) ? fs.readFileSync(appI18nCsPath, 'utf8') : '';
   check(
     'winappI18nSupport',
@@ -936,17 +936,17 @@ check('shellTrayMenu', /打开 CloudCLI 工作台/.test(mainForm) && /显示桌�
   );
 }
 check('shellSingleFlightWebView', /_webviewInitTask/.test(mainForm) && /EnsureWebViewCoreAsync/.test(mainForm) && /HasConfiguredWorkbenchOnDisk/.test(mainForm));
-const trayPopupCs = fs.readFileSync(path.join(root, 'winapp/TaktWindows/TrayPopupForm.cs'), 'utf8');
+const trayPopupCs = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/TrayPopupForm.cs'), 'utf8');
 check('trayCompactFlyout', /class TrayPopupForm/.test(trayPopupCs) && /260,\s*182/.test(trayPopupCs) && /ShowTrayPopup/.test(mainForm));
-const programCs = fs.readFileSync(path.join(root, 'winapp/TaktWindows/Program.cs'), 'utf8');
+const programCs = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/Program.cs'), 'utf8');
 check('shellWakeEvent', /WakeEventName/.test(programCs) && /TrySignalWakeExisting/.test(programCs));
-const csprojText = fs.readFileSync(path.join(root, 'winapp/TaktWindows/TaktWindows.csproj'), 'utf8');
-const appIconCs = fs.readFileSync(path.join(root, 'winapp/TaktWindows/AppIcon.cs'), 'utf8');
+const csprojText = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/ClaudeBridge.csproj'), 'utf8');
+const appIconCs = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/AppIcon.cs'), 'utf8');
 check(
   'shellAppAndTaskbarIcon',
-  fs.existsSync(path.join(root, 'winapp/TaktWindows/Assets/claudebridge.ico')) &&
+  fs.existsSync(path.join(root, 'winapp/ClaudeBridge/Assets/claudebridge.ico')) &&
     fs.existsSync(path.join(root, 'server/public/favicon.ico')) &&
-    fs.existsSync(path.join(root, 'server/public/takt-icon.svg')) &&
+    fs.existsSync(path.join(root, 'server/public/claudebridge-icon.svg')) &&
     /<ApplicationIcon>Assets\\claudebridge\.ico<\/ApplicationIcon>/.test(csprojText) &&
     /ClaudeBridge\.app\.ico/.test(csprojText + appIconCs) &&
     /ClaudeBridge\.Workbench\.Desktop/.test(appIconCs) &&
@@ -955,7 +955,7 @@ check(
     /ShowInTaskbar\s*=\s*true/.test(mainForm) &&
     /AppIcon\.ApplyToWindow/.test(mainForm)
 );
-const taktIconSvg = fs.readFileSync(path.join(root, 'server/public/takt-icon.svg'), 'utf8');
+const taktIconSvg = fs.readFileSync(path.join(root, 'server/public/claudebridge-icon.svg'), 'utf8');
 check(
   'shellSidebarGraphicBrandMark',
   /_brandMarkBmp/.test(mainForm) &&
@@ -971,7 +971,7 @@ check(
     !/<text[\s>]/.test(taktIconSvg)
 );
 
-const svc = fs.readFileSync(path.join(root, 'winapp/TaktWindows/ServiceManager.cs'), 'utf8');
+const svc = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/ServiceManager.cs'), 'utf8');
 check('shellPrefix1817', /LAYOUT-20261118-/.test(svc));
 check('shellExactVersion', /LAYOUT-20261118-redesign-v3/.test(svc));
 check('shellSoftRestart', /RestartServicesForUpgrade/.test(svc) && /RequiredUiAssetsVersionExact/.test(svc));
@@ -1133,9 +1133,9 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       /\/__takt\/claude-models-prefs/.test(serverJs) &&
       /\/__takt\/claude-models\/filter/.test(serverJs) &&
       /\/__takt\/claude-models\/filter/.test(vpsPublicProxySrc) &&
-      /chkLegacyModels/.test(fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8'))
+      /chkLegacyModels/.test(fs.readFileSync(path.join(root, 'server/public/claudebridge-quota.js'), 'utf8'))
   );
-  const quotaWidgetSrc = fs.readFileSync(path.join(root, 'server/public/takt-cloudcli-quota.js'), 'utf8');
+  const quotaWidgetSrc = fs.readFileSync(path.join(root, 'server/public/claudebridge-quota.js'), 'utf8');
   check(
     'codexModelEffortPickerUi',
     /__TAKT_CODEX_PICKER_MOUNTED__/.test(quotaWidgetSrc) &&
@@ -1779,17 +1779,18 @@ async function doneBoot() {
 
     for (const page of [
       '/', '/home.html', '/settings.html', '/bridge.html', '/updates.html', '/wizard.html', '/welcome.html',
-      '/takt-open-workbench.js', '/takt-shell.js', '/takt-i18n.js', '/monitor.html', '/rescue.html', '/maintain.html',
-      '/tools.html', '/more.html', '/takt-shell.css', '/favicon.ico', '/takt-icon.svg',
+      '/claudebridge-open-workbench.js', '/claudebridge-shell.js', '/claudebridge-i18n.js', '/monitor.html', '/rescue.html', '/maintain.html',
+      '/tools.html', '/more.html', '/claudebridge-shell.css', '/favicon.ico', '/claudebridge-icon.svg',
+      '/takt-shell.css', '/takt-shell.js', '/takt-i18n.js', '/takt-icon.svg',
     ]) {
       const r = await fetch(base + page);
       check('page ' + page, r.status === 200);
     }
     {
-      const i18nRes = await fetch(base + '/takt-i18n.js');
+      const i18nRes = await fetch(base + '/claudebridge-i18n.js');
       const i18nBody = await i18nRes.text();
       check(
-        'page /takt-i18n.js',
+        'page /claudebridge-i18n.js',
         i18nRes.status === 200 &&
           /TaktI18n/.test(i18nBody) &&
           /taktSetLocale/.test(i18nBody) &&
@@ -1820,9 +1821,9 @@ async function doneBoot() {
       }).catch(() => null);
     }
     {
-      const qrRes = await fetch(base + '/takt-offline-qr.js');
+      const qrRes = await fetch(base + '/claudebridge-offline-qr.js');
       const qrBody = await qrRes.text();
-      check('page /takt-offline-qr.js', qrRes.status === 200 && /taktDrawQr/.test(qrBody));
+      check('page /claudebridge-offline-qr.js', qrRes.status === 200 && /taktDrawQr/.test(qrBody));
     }
     {
       // Ensure default-closed state before asserting GET enabled===false
@@ -1855,7 +1856,7 @@ async function doneBoot() {
 
     for (const page of ['/home.html', '/settings.html', '/bridge.html', '/updates.html', '/monitor.html', '/rescue.html', '/maintain.html', '/tools.html', '/more.html', '/welcome.html', '/wizard.html']) {
       const body = await (await fetch(base + page)).text();
-      check('pageShell ' + page, /takt-shell\.(css|js)/.test(body) && /#090b10|#0a0c10|takt-shell\.css/.test(body));
+      check('pageShell ' + page, /claudebridge-shell\.(css|js)/.test(body) && /#090b10|#0a0c10|claudebridge-shell\.css/.test(body));
     }
 
     const homeBody = await (await fetch(base + '/home.html')).text();

@@ -6,7 +6,7 @@
       "badge": "HOME",
       "sshHost": "home-server",
       "remoteWorkDir": "/home/dev/work",
-      "localWorkDir": "%USERPROFILE%\\.takt-ai\\work",
+      "localWorkDir": "%USERPROFILE%\\.claudebridge\\work",
       "localWorkAlias": "work",
       "syncthingFolderId": "takt-work",
       "syncthingDeviceId": "",

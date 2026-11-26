@@ -1,5 +1,5 @@
 . "$PSScriptRoot\_common.ps1"
-Write-Host '== TAKT-UI-CC install (Windows) ==' -ForegroundColor Green
+Write-Host '== ClaudeBridge install (Windows) ==' -ForegroundColor Green
 $node = Get-Command node -ErrorAction SilentlyContinue
 if (-not $node) { Fail 'Node.js >= 22.13 required'; exit 1 }
 Ok "Node.js $(node -v)"

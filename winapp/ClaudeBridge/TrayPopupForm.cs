@@ -1,7 +1,7 @@
 using System.Drawing;
 using System.Runtime.InteropServices;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 /// <summary>
 /// Compact dark tray popup (260×182): status / ports / dirs / uptime + three actions.

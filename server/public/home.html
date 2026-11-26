@@ -3,7 +3,7 @@
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
 <title>概览主页 · 云桥台</title>
-<link rel="icon" type="image/svg+xml" href="/takt-icon.svg"/>
+<link rel="icon" type="image/svg+xml" href="/claudebridge-icon.svg"/>
 <link rel="alternate icon" href="/favicon.ico"/>
 <style>
 :root{
@@ -358,9 +358,9 @@ html[lang="en"] .foot-bar .one-job{font-size:11px!important;line-height:1.2!impo
 html[lang="en"] .cmd-hero .lead{font-size:12px;line-height:1.35}
 html[lang="en"].takt-en-compact .shell{gap:8px}
 </style>
-<link rel="stylesheet" href="/takt-shell.css">
-<script src="/takt-i18n.js"></script>
-<script src="/takt-shell.js"></script>
+<link rel="stylesheet" href="/claudebridge-shell.css">
+<script src="/claudebridge-i18n.js"></script>
+<script src="/claudebridge-shell.js"></script>
 </head><body class="takt-compact takt-dashboard">
 <nav class="appnav" aria-label="日常工具">
   <a class="on" href="/home.html">概览主页</a>
@@ -375,8 +375,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   <a class="cfg-dim" id="cfgLink" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
 </nav>
-<script src="/takt-offline-qr.js"></script>
-<script src="/takt-open-workbench.js"></script>
+<script src="/claudebridge-offline-qr.js"></script>
+<script src="/claudebridge-open-workbench.js"></script>
 <main>
   <div class="shell">
     <section class="setup-banner" id="setupBanner" role="status">
@@ -602,7 +602,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     <details class="adv">
       <summary>防火墙放行命令（管理员）</summary>
       <p class="hint" id="remoteFwDetail" style="margin:6px 0"></p>
-      <div class="url-row"><code id="remoteFwCmd">netsh advfirewall firewall add rule name="TAKT CloudCLI 3001" dir=in action=allow protocol=TCP localport=3001 profile=private</code>
+      <div class="url-row"><code id="remoteFwCmd">netsh advfirewall firewall add rule name="ClaudeBridge CloudCLI 3001" dir=in action=allow protocol=TCP localport=3001 profile=private</code>
         <button type="button" class="sm" id="btnCopyFwCmd">复制</button></div>
     </details>
   </div>

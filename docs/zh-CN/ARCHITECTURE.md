@@ -2,18 +2,18 @@
 
 > English: [ARCHITECTURE.md](../ARCHITECTURE.md)
 
-TAKT-UI-CC 在你的 Mac 上有三个运行单元，每台服务器上只有很小的占用。架构图见英文版（Mermaid）；下面是要点。
+云桥台（ClaudeBridge）在你的本机有三个运行单元，每台服务器上只有很小的占用。架构图见英文版（Mermaid）；下面是要点。
 
 ## 1. 节点注册表
 
-`$TAKT_HOME/nodes.json` 是机器的唯一数据源：
+`$CLAUDEBRIDGE_HOME/nodes.json`（自动兼容旧版 `$TAKT_HOME` / `~/.takt-ai`）是机器的唯一数据源：
 
 ```json
 { "nodes": [{
   "id": "node-1", "name": "Home Server", "badge": "HOME",
   "sshHost": "home-server",                 // ~/.ssh/config 里的别名
   "remoteWorkDir": "/home/dev/work",        // 服务器上项目所在目录
-  "localWorkDir": "/Users/me/.takt-ai/work",// 它在本机的镜像
+  "localWorkDir": "/Users/me/.claudebridge/work",// 它在本机的镜像
   "localWorkAlias": "work",
   "syncthingFolderId": "takt-work",
   "syncthingDeviceId": "XXXXXXX-…",         // 自动填入
@@ -64,7 +64,7 @@ TAKT-UI-CC 在你的 Mac 上有三个运行单元，每台服务器上只有很�
 
 ## 4. 文件区
 
-右侧文件树与预览**只读本地镜像**（`/api/files`、`/api/file-content`、`/api/raw-file`）。终端里出现的路径（`/home/dev/work/x/y.png`）会按各节点 `remoteWorkDir` 映射到镜像。预览上限：图片 ≤ 12 MB、HTML ≤ 2 MB、代码/文本 ≤ 200 KB，二进制跳过。写操作（`move`、`upload`、`mkdir`）拒绝 `$TAKT_HOME` 之外的路径。
+右侧文件树与预览**只读本地镜像**（`/api/files`、`/api/file-content`、`/api/raw-file`）。终端里出现的路径（`/home/dev/work/x/y.png`）会按各节点 `remoteWorkDir` 映射到镜像。预览上限：图片 ≤ 12 MB、HTML ≤ 2 MB、代码/文本 ≤ 200 KB，二进制跳过。写操作（`move`、`upload`、`mkdir`）拒绝 `$CLAUDEBRIDGE_HOME` 之外的路径。
 
 ## 5. MCP 服务与看门狗
 
@@ -83,4 +83,4 @@ TAKT-UI-CC 在你的 Mac 上有三个运行单元，每台服务器上只有很�
 
 ## 7. 进程模型
 
-`scripts/start.sh` 以脱离终端的独立会话（`setsid`）启动 `mcp-server` 和 `workbench`，pid 写入 `$TAKT_HOME/run/`，日志在 `$TAKT_HOME/logs/`。工作台还会监管 MCP 服务（`/system-status` 不响应就重启它）。
+`scripts/start.sh` 以脱离终端的独立会话（`setsid`）启动 `mcp-server` 和 `workbench`，pid 写入 `$CLAUDEBRIDGE_HOME/run/`，日志在 `$CLAUDEBRIDGE_HOME/logs/`。工作台还会监管 MCP 服务（`/system-status` 不响应就重启它）。

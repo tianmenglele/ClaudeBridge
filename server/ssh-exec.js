@@ -17,8 +17,8 @@ const creds = require('./ssh-credentials');
 function askpassLauncherPath() {
   const dir = cfg.RUN_DIR;
   fs.mkdirSync(dir, { recursive: true });
-  const cmdPath = path.join(dir, 'takt-askpass.cmd');
-  const script = path.join(__dirname, 'takt-askpass.js');
+  const cmdPath = path.join(dir, 'claudebridge-askpass.cmd');
+  const script = path.join(__dirname, 'claudebridge-askpass.js');
   const node = process.execPath;
   const body = `@echo off\r\n"${node}" "${script}"\r\n`;
   fs.writeFileSync(cmdPath, body, { encoding: 'utf8' });

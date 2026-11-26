@@ -14,15 +14,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
     var nativeTabs: [String: LocalProcessTerminalView] = [:]
     var activeTabId: String?
     var engineMode: String = "native"
-    // Where the TAKT-UI-CC checkout lives. Written into Info.plist (TAKTRepoPath) by scripts/build-app.sh;
-    // can be overridden at runtime with the TAKT_REPO environment variable.
+    // Where the ClaudeBridge checkout lives. Written into Info.plist (ClaudeBridgeRepoPath) by scripts/build-app.sh;
+    // can be overridden at runtime with the CLAUDEBRIDGE_REPO (or legacy TAKT_REPO) environment variable.
     let repoPath: String = {
+        if let env = ProcessInfo.processInfo.environment["CLAUDEBRIDGE_REPO"], !env.isEmpty { return env }
         if let env = ProcessInfo.processInfo.environment["TAKT_REPO"], !env.isEmpty { return env }
+        if let plist = Bundle.main.object(forInfoDictionaryKey: "ClaudeBridgeRepoPath") as? String, !plist.isEmpty { return plist }
         if let plist = Bundle.main.object(forInfoDictionaryKey: "TAKTRepoPath") as? String, !plist.isEmpty { return plist }
         return FileManager.default.currentDirectoryPath
     }()
     var workbenchURLString: String {
-        let port = ProcessInfo.processInfo.environment["TAKT_PORT"] ?? "3080"
+        let port = ProcessInfo.processInfo.environment["CLAUDEBRIDGE_PORT"]
+            ?? ProcessInfo.processInfo.environment["TAKT_PORT"]
+            ?? "3080"
         return "http://127.0.0.1:\(port)"
     }
     var launcherScriptPath: String { repoPath + "/server/native-ssh-session.sh" }
@@ -48,7 +52,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
             backing: .buffered,
             defer: false
         )
-        window.title = "TAKT-UI-CC"
+        window.title = "ClaudeBridge"
         window.appearance = NSAppearance(named: .darkAqua)
         window.backgroundColor = NSColor(srgbRed: 0.035, green: 0.039, blue: 0.051, alpha: 1.0)
         window.titlebarAppearsTransparent = true
@@ -229,7 +233,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
         DispatchQueue.global(qos: .utility).async {
             let task = Process()
             task.executableURL = URL(fileURLWithPath: "/bin/bash")
-            task.arguments = ["-c", "'\(script)' </dev/null >/tmp/takt-workbench-boot.log 2>&1 &"]
+            task.arguments = ["-c", "'\(script)' </dev/null >/tmp/claudebridge-workbench-boot.log 2>&1 &"]
             var env = ProcessInfo.processInfo.environment
             env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:" + (env["PATH"] ?? "")
             task.environment = env
@@ -336,7 +340,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
         mainMenu.addItem(appMenuItem)
         let appMenu = NSMenu()
         appMenuItem.submenu = appMenu
-        appMenu.addItem(withTitle: "关于 TAKT-UI-CC", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "关于 ClaudeBridge", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
         appMenu.addItem(withTitle: "刷新工作台界面", action: #selector(reloadPage(_:)), keyEquivalent: "r")
         appMenu.addItem(withTitle: "切换 DockTerm 对话/终端视图", action: #selector(toggleDocktermView(_:)), keyEquivalent: "e")
@@ -347,7 +351,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigationDe
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(withTitle: "全部显示", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: "")
         appMenu.addItem(NSMenuItem.separator())
-        appMenu.addItem(withTitle: "退出 TAKT-UI-CC", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenu.addItem(withTitle: "退出 ClaudeBridge", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
 
         // Edit Menu
         let editMenuItem = NSMenuItem()

@@ -12,7 +12,7 @@ $ProgressPreference = 'SilentlyContinue'
 if ($ShowLaunchError -ge 0) {
   Add-Type -AssemblyName System.Windows.Forms
   $msg = "启动器未能正常运行（退出码 $ShowLaunchError）。请确认已安装 PowerShell 与 Node.js，且项目已 npm install。不会静默联网安装依赖。"
-  [System.Windows.Forms.MessageBox]::Show($msg, 'TAKT 启动器', 'OK', 'Error') | Out-Null
+  [System.Windows.Forms.MessageBox]::Show($msg, '云桥台 · ClaudeBridge 启动器', 'OK', 'Error') | Out-Null
   exit $ShowLaunchError
 }
 
@@ -158,7 +158,7 @@ if ($SelfCheck) {
     $node = Get-Command node -ErrorAction SilentlyContinue
     $report.node = if ($node) { $node.Source } else { $null }
     $report.depsOk = [bool](Test-Path -LiteralPath (Join-Path $RepoRoot 'node_modules\node-pty'))
-    $report.launcherCmd = Join-Path $RepoRoot '启动.cmd'
+    $report.launcherCmd = Join-Path $RepoRoot 'start-gui.cmd'
     $report.launcherCmdExists = [bool](Test-Path -LiteralPath $report.launcherCmd)
     Write-BC 'before Get-ServiceSummary'
     $before = Get-ServiceSummary
@@ -206,7 +206,7 @@ Add-Type -AssemblyName System.Drawing
 [System.Windows.Forms.Application]::EnableVisualStyles()
 
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'TAKT 工作台启动器'
+$form.Text = '云桥台 · ClaudeBridge 工作台启动器'
 $form.Size = New-Object System.Drawing.Size(560, 420)
 $form.StartPosition = 'CenterScreen'
 $form.Font = New-Object System.Drawing.Font('Microsoft YaHei UI', 10)
@@ -214,7 +214,7 @@ $form.MinimizeBox = $true
 $form.MaximizeBox = $false
 
 $lblTitle = New-Object System.Windows.Forms.Label
-$lblTitle.Text = 'TAKT 可视化入口（浏览器界面，不是独立 exe）'
+$lblTitle.Text = '云桥台 ClaudeBridge 可视化入口（浏览器界面，不是独立 exe）'
 $lblTitle.AutoSize = $true
 $lblTitle.Location = New-Object System.Drawing.Point(16, 14)
 $form.Controls.Add($lblTitle)
@@ -234,7 +234,7 @@ $form.Controls.Add($txtUrl)
 
 function Refresh-Ui {
   $s = Get-ServiceSummary
-  $lblStatus.Text = "状态：$($s.summary)`r`nMCP 端口：$($s.status.mcpPort) · TAKT_HOME：$($env:TAKT_HOME)"
+  $lblStatus.Text = "状态：$($s.summary)`r`nMCP 端口：$($s.status.mcpPort) · 数据目录：$($env:CLAUDEBRIDGE_HOME)"
   $txtUrl.Text = $s.status.uiUrl
   return $s
 }
@@ -291,7 +291,7 @@ $form.Controls.Add($lblErr)
 
 function Show-Err([string]$m) {
   $lblErr.Text = $m
-  [System.Windows.Forms.MessageBox]::Show($m, 'TAKT 启动器', 'OK', 'Error') | Out-Null
+  [System.Windows.Forms.MessageBox]::Show($m, '云桥台 · ClaudeBridge 启动器', 'OK', 'Error') | Out-Null
 }
 
 $btnRefresh.Add_Click({ try { [void](Refresh-Ui); $lblErr.Text = '' } catch { Show-Err "$_" } })
@@ -322,7 +322,7 @@ $btnStart.Add_Click({
 })
 $btnLogs.Add_Click({
   $logForm = New-Object System.Windows.Forms.Form
-  $logForm.Text = 'TAKT 日志（脱敏）'
+  $logForm.Text = '云桥台 · ClaudeBridge 日志（脱敏）'
   $logForm.Size = New-Object System.Drawing.Size(720, 480)
   $tb = New-Object System.Windows.Forms.TextBox
   $tb.Multiline = $true

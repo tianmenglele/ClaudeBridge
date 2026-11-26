@@ -10,7 +10,7 @@
         var svgLink = doc.createElement('link');
         svgLink.rel = 'icon';
         svgLink.type = 'image/svg+xml';
-        svgLink.href = '/takt-icon.svg';
+        svgLink.href = '/claudebridge-icon.svg';
         doc.head.appendChild(svgLink);
       }
       if (!doc.head.querySelector('link[rel="alternate icon"]')) {
@@ -37,7 +37,7 @@
         return;
       }
       var s = doc.createElement('script');
-      s.src = '/takt-i18n.js';
+      s.src = '/claudebridge-i18n.js';
       s.async = false;
       s.setAttribute('data-takt-i18n', '1');
       s.onload = function () { try { cb && cb(); } catch (_e3) { /* ignore */ } };

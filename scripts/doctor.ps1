@@ -1,5 +1,5 @@
 . "$PSScriptRoot\_common.ps1"
-Write-Host '== TAKT-UI-CC doctor (Windows) ==' -ForegroundColor Green
+Write-Host '== ClaudeBridge doctor (Windows) ==' -ForegroundColor Green
 Write-Host "repo: $RepoRoot"
 Write-Host "data: $($env:TAKT_HOME)  ports: ui=$($env:TAKT_PORT) mcp=$($env:TAKT_MCP_PORT)"
 $node = (Get-Command node -ErrorAction SilentlyContinue)

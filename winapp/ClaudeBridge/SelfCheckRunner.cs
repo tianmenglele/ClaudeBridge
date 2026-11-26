@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 static class SelfCheckRunner
 {
@@ -51,7 +51,8 @@ static class SelfCheckRunner
             report["ok"] = ok;
 
             var home = svc.TaktHome;
-            if (home.Contains("takt-", StringComparison.OrdinalIgnoreCase) &&
+            if ((home.Contains("takt-", StringComparison.OrdinalIgnoreCase) ||
+                 home.Contains("claudebridge-", StringComparison.OrdinalIgnoreCase)) &&
                 (home.Contains("Temp", StringComparison.OrdinalIgnoreCase) ||
                  home.Contains("tmp", StringComparison.OrdinalIgnoreCase)))
             {
@@ -61,7 +62,7 @@ static class SelfCheckRunner
             else
             {
                 report["stoppedIsolated"] = false;
-                report["stopNote"] = "Non-temp TAKT_HOME left running (do not kill user services)";
+                report["stopNote"] = "Non-temp CLAUDEBRIDGE_HOME left running (do not kill user services)";
             }
 
             WriteOut(opts.SelfCheckOut, report);

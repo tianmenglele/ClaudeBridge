@@ -2,7 +2,7 @@
 # Diagnoses the local install and every configured Linux node. Read-only.
 . "$(dirname "$0")/_common.sh"
 
-c_green "== TAKT-UI-CC doctor =="
+c_green "== ClaudeBridge doctor =="
 echo "repo: $REPO_ROOT"
 echo "data: $TAKT_HOME   ports: ui=$TAKT_PORT mcp=$TAKT_MCP_PORT"
 echo

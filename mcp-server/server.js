@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * TAKT-UI-CC — local MCP server ("mac-industrial-mcp")
+ * ClaudeBridge (云桥台) — local MCP server ("mac-industrial-mcp")
  * --------------------------------------------------------------------------------------
  * Runs on YOUR machine (macOS) and is reverse-tunnelled (ssh -R) to every Linux node, so that
  * Claude Code running remotely can drive local applications and hardware:
@@ -16,7 +16,7 @@
  *
  * Every tool is optional: tools whose application is not installed simply return an error message.
  * SECURITY: binds to 127.0.0.1 only and requires `Authorization: Bearer <token>` on /mcp
- * (token file: $TAKT_HOME/mcp-token). Do NOT expose this port to a network.
+ * (token file: $CLAUDEBRIDGE_HOME/mcp-token). Do NOT expose this port to a network.
  */
 
 const http = require('node:http');
@@ -3138,7 +3138,7 @@ if (process.argv.includes('--stdio')) {
 
     const urlObj = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
 
-    // Security floor: require Bearer token by default. Opt out with TAKT_REQUIRE_MCP_TOKEN=0.
+    // Security floor: require Bearer token by default. Opt out with CLAUDEBRIDGE_REQUIRE_MCP_TOKEN=0.
     const isMcpEndpoint = urlObj.pathname === '/mcp' || urlObj.pathname === '/messages' || urlObj.pathname === '/sse';
     if (isMcpEndpoint && cfg.requireMcpToken()) {
       const auth = String(req.headers.authorization || '');

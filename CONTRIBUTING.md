@@ -5,10 +5,10 @@ Thanks for helping! The project is intentionally small and dependency-light (`no
 ## Dev setup
 
 ```bash
-git clone https://github.com/willwill85/TAKT-UI-CC.git && cd TAKT-UI-CC
+git clone https://github.com/<your-username>/ClaudeBridge.git && cd ClaudeBridge
 bash scripts/install.sh
 # Run an isolated instance that doesn't touch your real data / ports:
-export TAKT_HOME=/tmp/takt-dev TAKT_PORT=3190 TAKT_MCP_PORT=18890 TAKT_EDA_PORT=49790
+export CLAUDEBRIDGE_HOME=/tmp/claudebridge-dev CLAUDEBRIDGE_PORT=3190 CLAUDEBRIDGE_MCP_PORT=18890 CLAUDEBRIDGE_EDA_PORT=49790
 bash scripts/start.sh
 ```
 
@@ -25,5 +25,5 @@ CI runs the same plus a smoke test (`scripts/smoke-test.sh`): fresh data dir →
 
 - No machine-specific paths, IPs, host names or device ids in code or docs — everything goes through `config.js` / env vars / `nodes.json`.
 - Anything that executes commands on the user's machine must stay behind the MCP token and loopback binding.
-- The UI is a single file (`server/public/index.html`); keep it dependency-free (no build step).
-- i18n: UI strings are currently Chinese. A string-table refactor is the most welcome contribution — open an issue first.
+- The Web UI pages under `server/public/` are dependency-free static HTML/JS/CSS; avoid introducing a heavy frontend build step.
+- i18n: Keep new UI strings added to `server/public/claudebridge-i18n.js` (and `winapp/ClaudeBridge/AppI18n.cs` for native shell UI) so `zh-CN` and `en` stay in sync.

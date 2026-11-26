@@ -2,7 +2,7 @@
 
 ## 参考来源与许可边界
 
-| 来源 | 学到什么 | TAKT 怎么做 |
+| 来源 | 学到什么 | 云桥台（ClaudeBridge）怎么做 |
 |---|---|---|
 | [siteboon/claudecodeui](https://github.com/siteboon/claudecodeui)（CloudCLI，**AGPL-3.0**） | 本机/远程网页管 Claude 会话、隧道打开 | **不内嵌源码**；本机给 npm/npx 命令；远程可选装 + `SSH -L 3001` |
 | [Muchuaner/safe-code](https://github.com/Muchuaner/safe-code)（**MIT**） | VPS 一键环境、中文/时区、CloudCLI 隧道、远程桌面、目录同步思路 | 自研脚本：zh locale、timezone、noVNC、CloudCLI 启停；目录同步继续用 Syncthing |
@@ -29,6 +29,6 @@
 | 动作 | 做什么 | 不做 |
 |---|---|---|
 | 检查更新 | 读 GitHub 最新提交 / 发布；CloudCLI 另查 npm `latest` | 不改本机文件 |
-| 同步规则 | 拉取 README 到 `~/.takt-ai/upstream/rules/`，抽出保活/选路/隧道等**实践摘要**，写入能力页「边界」 | **不**把 AGPL/GPL 源码并入 TAKT；**不**自动改安装脚本 |
+| 同步规则 | 拉取 README 到 `$CLAUDEBRIDGE_HOME/upstream/rules/`（默认 `~/.claudebridge`，兼容 `~/.takt-ai`），抽出保活/选路/隧道等**实践摘要**，写入能力页「边界」 | **不**把 AGPL/GPL 源码并入云桥台；**不**自动改安装脚本 |
 
-状态落在 `~/.takt-ai/upstream/state.json`。可选环境变量 `TAKT_GITHUB_TOKEN`（或 `GITHUB_TOKEN`）提高 API 限额。FAswitch 为本地闭源安装包，无法用 GitHub 检测。
+状态落在 `$CLAUDEBRIDGE_HOME/upstream/state.json`。可选环境变量 `CLAUDEBRIDGE_GITHUB_TOKEN`（或 `TAKT_GITHUB_TOKEN` / `GITHUB_TOKEN`）提高 API 限额。FAswitch 为本地闭源安装包，无法用 GitHub 检测。

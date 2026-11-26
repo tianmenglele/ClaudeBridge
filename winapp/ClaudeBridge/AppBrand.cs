@@ -1,6 +1,6 @@
-namespace TaktWindows;
+namespace ClaudeBridge;
 
-/// <summary>User-facing product name (paths may still say TAKT / .takt-ai for compatibility).</summary>
+/// <summary>User-facing product name (with backward compatibility for legacy ~/.takt-ai configs).</summary>
 static class AppBrand
 {
     public const string Name = "云桥台";

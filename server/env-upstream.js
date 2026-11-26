@@ -193,7 +193,7 @@ function httpGetText(url) {
 
 function githubHeaders() {
   const h = {};
-  const token = String(process.env.TAKT_GITHUB_TOKEN || process.env.GITHUB_TOKEN || '').trim();
+  const token = String(process.env.CLAUDEBRIDGE_GITHUB_TOKEN || process.env.TAKT_GITHUB_TOKEN || process.env.GITHUB_TOKEN || '').trim();
   if (token) h.Authorization = `Bearer ${token}`;
   return h;
 }

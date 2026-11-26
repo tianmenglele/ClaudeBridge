@@ -9,8 +9,8 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 
-const WIDGET_FILE = path.join(__dirname, 'public', 'takt-cloudcli-quota.js');
-const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'takt-local-media.js');
+const WIDGET_FILE = path.join(__dirname, 'public', 'claudebridge-quota.js');
+const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'claudebridge-local-media.js');
 const localMedia = require('./local-media-serve');
 const mediaAuth = require('./media-auth');
 
@@ -175,7 +175,7 @@ function readWidgetJs() {
   try {
     return fs.readFileSync(WIDGET_FILE, 'utf8');
   } catch (e) {
-    return `/* takt-cloudcli-quota missing: ${e && e.message ? e.message : e} */`;
+    return `/* claudebridge-quota missing: ${e && e.message ? e.message : e} */`;
   }
 }
 
@@ -183,7 +183,7 @@ function readLocalMediaUiJs() {
   try {
     return fs.readFileSync(LOCAL_MEDIA_UI_FILE, 'utf8');
   } catch (e) {
-    return `/* takt-local-media missing: ${e && e.message ? e.message : e} */`;
+    return `/* claudebridge-local-media missing: ${e && e.message ? e.message : e} */`;
   }
 }
 

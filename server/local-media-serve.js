@@ -93,7 +93,7 @@ function findRelativeInRoots(relRaw, roots) {
     if (isPathWithinRoot(direct, r.rawPath) && fs.existsSync(direct) && fs.statSync(direct).isFile()) {
       return { abs: direct, root: r };
     }
-    // One-level project subfolders under the authorized root (e.g. C:\Project\Godot\XX\tests\...)
+    // One-level project subfolders under the authorized root (e.g. D:\Projects\my-app\sub\tests\...)
     try {
       const kids = fs.readdirSync(r.rawPath, { withFileTypes: true });
       for (const ent of kids) {

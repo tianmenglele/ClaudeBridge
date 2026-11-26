@@ -4,7 +4,7 @@
 
 ## 目标
 
-在 TAKT 既有准备向导上，让用户**自选运行路线**（本机 / 虚拟机 / VPS）与偏好，并补齐环境**保活与分级授权**：预检不只看 Node/Claude，还看内存、swap、earlyoom、BBR、防火墙状态；安装清单区分 A/B/C 档，C 档永不自动执行。
+在云桥台（ClaudeBridge）准备向导上，让用户**自选运行路线**（本机 / 虚拟机 / VPS）与偏好，并补齐环境**保活与分级授权**：预检不只看 Node/Claude，还看内存、swap、earlyoom、BBR、防火墙状态；安装清单区分 A/B/C 档，C 档永不自动执行。
 
 ## 路线（用户自选）
 
@@ -25,7 +25,7 @@
 
 [Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian) 是 **GPL-3.0** Skill，侧重本机 / VM / VPS 选路、出口 IP、防火墙与线路优化经验。
 
-TAKT 是 **MIT**。本轮**没有**把 Guardian 的脚本或 Skill 目录拷进仓库，只吸收其公开文档中的工程实践（内存预算、swap、earlyoom、防火墙属锁死风险档），用 TAKT 自有代码实现：
+云桥台（ClaudeBridge）是 **MIT**。本轮**没有**把 Guardian 的脚本或 Skill 目录拷进仓库，只吸收其公开文档中的工程实践（内存预算、swap、earlyoom、防火墙属锁死风险档），用项目自有代码实现：
 
 - `server/env-liveness.js`
 - `server/vps-wizard.js` 预检扩展、`applyPlanOptions`、swap/earlyoom/git 执行器

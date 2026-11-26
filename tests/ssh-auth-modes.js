@@ -39,6 +39,7 @@ function assertNoSecretLeak(secret, label) {
     path.join(home, 'logs', 'workbench.log'),
     path.join(home, 'logs', 'workbench-web.log'),
     path.join(home, 'run', 'last-fail.txt'),
+    path.join(home, 'run', 'claudebridge-askpass.cmd'),
     path.join(home, 'run', 'takt-askpass.cmd'),
   ];
   const hits = [];

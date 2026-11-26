@@ -1,6 +1,6 @@
 ﻿. "$PSScriptRoot\_common.ps1"
 $script:SkipLastFailWrite = $true
-Write-Host '== Stopping TAKT-UI-CC (validated own PIDs + repo orphans) ==' -ForegroundColor Green
+Write-Host '== Stopping ClaudeBridge (validated own PIDs + repo orphans) ==' -ForegroundColor Green
 function Stop-One($Name) {
   $pidFile = Join-Path $RunDir "$Name.pid"
   $metaFile = Join-Path $RunDir "$Name.pid.json"

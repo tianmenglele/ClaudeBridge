@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Drawing.Drawing2D;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-namespace TaktWindows;
+namespace ClaudeBridge;
 sealed partial class MainForm : Form
 {
     public static int LastE2EExitCode { get; private set; } = 0;
@@ -1421,7 +1421,7 @@ sealed partial class MainForm : Form
                 "document.documentElement.classList.add('takt-shell');" +
                 "function apply(){if(document.body)document.body.classList.add('takt-shell');}" +
                 "if(document.body)apply();else document.addEventListener('DOMContentLoaded',apply);" +
-                "var l=document.createElement('link');l.rel='stylesheet';l.href='/takt-shell.css';" +
+                "var l=document.createElement('link');l.rel='stylesheet';l.href='/claudebridge-shell.css';" +
                 "(document.head||document.documentElement).appendChild(l);" +
                 "}catch(e){}})();");
 
@@ -2854,7 +2854,7 @@ sealed partial class MainForm : Form
         try
         {
             if (_web.CoreWebView2 is null) return;
-            // Inline CSS so hide-nav works even if /takt-shell.css is cached/missing.
+            // Inline CSS so hide-nav works even if /claudebridge-shell.css is cached/missing.
             await _web.CoreWebView2.ExecuteScriptAsync(
                 "(function(){try{" +
                 "document.documentElement.classList.add('takt-shell');" +
@@ -2867,7 +2867,7 @@ sealed partial class MainForm : Form
                 "html.takt-shell .layout{grid-template-columns:1fr!important}';" +
                 "(document.head||document.documentElement).appendChild(s);}" +
                 "if(!document.querySelector('link[data-takt-shell]')){" +
-                "var l=document.createElement('link');l.rel='stylesheet';l.href='/takt-shell.css?shell2';l.setAttribute('data-takt-shell','1');" +
+                "var l=document.createElement('link');l.rel='stylesheet';l.href='/claudebridge-shell.css?shell2';l.setAttribute('data-takt-shell','1');" +
                 "(document.head||document.documentElement).appendChild(l);}" +
                 "}catch(e){}})();");
         }

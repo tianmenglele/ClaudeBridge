@@ -14,7 +14,7 @@ This guide takes you from zero to a working multi-machine workbench. Estimated t
 
 ## 1. SSH access
 
-TAKT drives everything through your normal `ssh` client, so a host entry in `~/.ssh/config` with **key-based, non-interactive** login is the only hard requirement.
+ClaudeBridge drives everything through your normal `ssh` client, so a host entry in `~/.ssh/config` with **key-based, non-interactive** login (or using the in-app setup wizard) is supported.
 
 ```sshconfig
 # ~/.ssh/config
@@ -30,7 +30,7 @@ ssh-copy-id -i ~/.ssh/id_ed25519.pub my-server      # one-time: install your pub
 ssh -o BatchMode=yes my-server 'echo ok'            # must print "ok" without asking for a password
 ```
 
-> Non-root users work too. If the default remote work dir `/root/work` is not writable, TAKT automatically falls back to `~/Documents/work` or `~/work` and records the real path.
+> Non-root users work too. If the default remote work dir `/root/work` is not writable, ClaudeBridge automatically falls back to `~/Documents/work` or `~/work` and records the real path.
 
 ## 2. Prepare the Linux server
 
@@ -45,8 +45,8 @@ Then install **Claude Code** for the SSH user (see the [official docs](https://d
 ## 3. Install and start the client
 
 ```bash
-git clone https://github.com/willwill85/TAKT-UI-CC.git
-cd TAKT-UI-CC
+git clone https://github.com/<your-username>/ClaudeBridge.git
+cd ClaudeBridge
 bash scripts/install.sh      # prerequisite check + npm install + node-pty sanity test
 bash scripts/start.sh        # workbench :3080 + MCP server :18765 (+ Syncthing via brew if installed)
 ```
@@ -57,17 +57,17 @@ Open <http://127.0.0.1:3080>. The first start shows an empty "Linux 节点 1" wi
 
 ```bash
 bash scripts/build-app.sh
-cp -R build/TAKT-UI-CC.app /Applications/
+cp -R build/ClaudeBridge.app /Applications/
 ```
 
-First launch: right-click → **Open** (ad-hoc signed). The app launches `scripts/start.sh` itself, so you can just double-click it afterwards. It remembers the checkout it was built from (`TAKTRepoPath` in its `Info.plist`); if you move the repo, rebuild.
+First launch: right-click → **Open** (ad-hoc signed). The app launches `scripts/start.sh` itself, so you can just double-click it afterwards. It remembers the checkout it was built from (`ClaudeBridgeRepoPath` in its `Info.plist`); if you move the repo, rebuild.
 
 ## 4. Connect your first server
 
 1. Click the **节点 (Nodes)** button (server icon, top-left). The dialog lists the hosts it found in `~/.ssh/config`.
 2. For the first node, edit "Linux 节点 1": choose the SSH host, give it a name/badge (e.g. `HOME`), keep or change the remote work dir, make sure **enabled** is ticked, **Save**.
-3. TAKT now provisions the node automatically — you will see a log like:
-   - local folder `~/.takt-ai/work` created
+3. ClaudeBridge now provisions the node automatically — you will see a log like:
+   - local folder `~/.claudebridge/work` created (or existing `~/.takt-ai/work` preserved)
    - Mac Syncthing folder registered
    - **MCP reverse tunnel** established (`ssh -R 18765…`)
    - remote `~/.claude.json` gets the `mac-industrial` MCP server (with token), remote `~/.claude/settings.json` gets permission rules
@@ -80,7 +80,7 @@ Add more servers the same way — each gets its own local folder (`work2`, `work
 
 - **Projects** are folders directly under the node's work dir. Create one with the folder-plus icon (top-left).
 - **Open a terminal**: hover a project → **＋**. A tmux session `takt_<tab>` is created on the server in that folder.
-- **Run Claude**: press **注入终端** in the bar above the terminal; it types `claude` (or `claude -r <session-id>` when you opened an existing conversation). TAKT never starts Claude by itself.
+- **Run Claude**: press **注入终端** in the bar above the terminal; it types `claude` (or `claude -r <session-id>` when you opened an existing conversation). ClaudeBridge never starts Claude by itself.
 - **Resume**: click any conversation in the sidebar. Close the app any time — the tmux session keeps running on the server.
 - **Rename / delete** a conversation: hover it → pencil / trash. Renames are also written into the session's `.jsonl` on the server so they survive.
 - **Tags**: `＋ 标签` creates a tag; hover a project → tag icon (or right-click) to assign; click a chip to filter. Right-click / double-click a chip to edit or delete it.
@@ -90,7 +90,7 @@ Add more servers the same way — each gets its own local folder (`work2`, `work
 
 On a connected server, start `claude` and run `/mcp` — you should see **mac-industrial** connected (23 tools). Ask for things like *"render this .blend with Metal and save the PNG"* or *"list my USB serial ports"*. Tool reference: [MCP-TOOLS.md](MCP-TOOLS.md).
 
-The tool `mac_host_exec` (arbitrary shell on your Mac) is set to **ask** — Claude requests approval each time. To pre-approve it, add `TAKT_AUTO_ALLOW_HOST_EXEC=1` to `~/.takt-ai/env`, restart the workbench and re-save the node (the rule is written to the server when a node is saved).
+The tool `mac_host_exec` (arbitrary shell on your Mac) is set to **ask** — Claude requests approval each time. To pre-approve it, add `TAKT_AUTO_ALLOW_HOST_EXEC=1` to `~/.claudebridge/env`, restart the workbench and re-save the node (the rule is written to the server when a node is saved).
 
 ## Troubleshooting
 
@@ -99,17 +99,17 @@ Run `npm run doctor` first — it checks the local install and every node.
 | Symptom | Likely cause / fix |
 |---|---|
 | `posix_spawnp failed` when opening a terminal | `node-pty`'s helper lost its executable bit: `node scripts/postinstall.js` (runs automatically after `npm install`). If it persists: `npm rebuild node-pty`. |
-| `Node.js >= 22.13 not found` / `node:sqlite` missing | Install a newer Node (`brew install node`); older versions lack stable `node:sqlite`. Point to a specific binary with `TAKT_NODE=/path/to/node`. |
+| `Node.js >= 22.13 not found` / `node:sqlite` missing | Install a newer Node (`brew install node`); older versions lack stable `node:sqlite`. Point to a specific binary with `CLAUDEBRIDGE_NODE=/path/to/node`. |
 | Terminal shows "连续 N 次无法连接" | `ssh <host>` doesn't work non-interactively. Fix keys/`~/.ssh/config`/VPN, then press Enter in the terminal. |
 | Status bar: **SSH 断开** but you can ssh manually | A VPN/proxy with TUN mode (Clash, Surge…) may hijack port 22. Test with `ssh -o ProxyCommand=none host` or exclude the host's address from the TUN. |
 | Node shows offline right after adding | The scan runs a small `python3` snippet over ssh, so the server needs `python3`. Run `npm run doctor`. For non-root users the remote work dir is auto-corrected on the first scan. |
 | **MCP 隧道断开** | The watchdog rebuilds the tunnel every ≤15 s. If it never recovers: another process holds `127.0.0.1:18765` on the server (`ss -tlnp 'sport = :18765'`), or `sshd` has `AllowTcpForwarding no`. Click **隧道自愈** in the status bar. |
-| `/mcp` in Claude says *Unauthorized* | Token mismatch. Re-save the node (re-writes `~/.claude.json` with the current token from `~/.takt-ai/mcp-token`). |
+| `/mcp` in Claude says *Unauthorized* | Token mismatch. Re-save the node (re-writes `~/.claude.json` with the current token from `~/.claudebridge/mcp-token`). |
 | Syncthing never connects | Both machines need Syncthing **running** (`brew services start syncthing`; `systemctl --user enable --now syncthing`). If the server's firewall blocks TCP **22000**, Syncthing falls back to relays (slower) — open the port for best speed. |
 | Sidebar shows fewer conversations than expected | Only conversations whose `cwd` is inside the node's work dir are listed, grouped by the top-level project folder. Conversations started elsewhere (e.g. `/tmp`) are ignored. |
-| Everything lost after upgrading | Data lives in `~/.takt-ai` (SQLite + `nodes.json`); upgrades never touch it. |
+| Everything lost after upgrading | Data lives in `~/.claudebridge` (or legacy `~/.takt-ai`, auto-detected); upgrades never touch it. |
 
-Logs: `~/.takt-ai/logs/workbench.log`, `~/.takt-ai/logs/mcp-server.log`.
+Logs: `~/.claudebridge/logs/workbench.log`, `~/.claudebridge/logs/mcp-server.log`.
 
 ## Updating
 
@@ -123,7 +123,7 @@ bash scripts/stop.sh && bash scripts/start.sh
 
 ```bash
 bash scripts/stop.sh
-rm -rf ~/.takt-ai            # all local data (work mirrors included! they are copies, servers keep the originals)
+rm -rf ~/.claudebridge ~/.takt-ai   # all local data (work mirrors included! they are copies, servers keep the originals)
 ```
 
 On each server, remove the `mac-industrial` entry from `~/.claude.json` and the `mcp__mac-industrial*` rules from `~/.claude/settings.json` if you no longer want them.

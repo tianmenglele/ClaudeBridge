@@ -4,9 +4,9 @@
 
 ## 做什么
 
-VPS 上 Claude Code 默认把对话写在 `~/.claude/projects/*.jsonl`，会占满小盘。TAKT 把该目录 **sshfs 挂到本机**：
+VPS 上 Claude Code 默认把对话写在 `~/.claude/projects/*.jsonl`，会占满小盘。云桥台（ClaudeBridge）把该目录 **sshfs 挂到本机**：
 
-- 本机实体目录：`$TAKT_HOME/claude-chats/<nodeId>/`
+- 本机实体目录：`$CLAUDEBRIDGE_HOME/claude-chats/<nodeId>/`（默认 `~/.claudebridge/claude-chats/<nodeId>/`，自动兼容 `~/.takt-ai`）
 - 本机环回 SFTP（仅 `127.0.0.1`）+ SSH `-R` 暴露到 VPS
 - VPS：`sshfs takt@127.0.0.1:/ ~/.claude/projects`
 

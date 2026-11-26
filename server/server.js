@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * TAKT AI — Multi-Linux Node SSH Terminal Workbench Server
+ * ClaudeBridge (云桥台) — Multi-Linux Node SSH Terminal Workbench Server
  * ---------------------------------------------------------------------
- * 1. Multi-Linux Node Registry (/Users/will/.takt-ai/nodes.json):
+ * 1. Multi-Linux Node Registry ($CLAUDEBRIDGE_HOME/nodes.json):
  *    Each Linux server maps to its own isolated Mac local folder (work, work2, work3...),
  *    its own Syncthing folder, and its own dedicated MCP Reverse SSH Tunnel (-R 18765 & -R 49620)
  *    so EVERY Linux server can invoke the Mac's 21 MCP tools (Blender, FreeCAD, 嘉立创EDA, Xcode, Browser).
@@ -189,7 +189,7 @@ function ensureNodeLocalDirAndSymlink(node) {
       try { fs.copyFileSync(srcStignore, dstStignore); } catch {}
     }
 
-    // Create convenience symlink in /Users/will/Documents/Korea_Server/<alias>
+    // Create convenience symlink in $CLAUDEBRIDGE_WORKSPACE_LINK_DIR/<alias>
     if (fs.existsSync(KOREA_WORKSPACE_DIR)) {
       const linkPath = path.join(KOREA_WORKSPACE_DIR, alias);
       if (!fs.existsSync(linkPath)) {
@@ -404,10 +404,10 @@ async function provisionLinuxNode(node) {
       } catch {}
       const folderPayload = {
         id: node.syncthingFolderId,
-        label: `TAKT ${node.localWorkAlias} (${node.name})`,
+        label: `ClaudeBridge ${node.localWorkAlias} (${node.name})`,
         filesystemType: 'basic',
         path: node.localWorkDir,
-        type: (cfg.IS_WIN || process.env.TAKT_SYNC_MODE === 'local-source' || node.syncMode === 'sendonly') ? 'sendonly' : 'sendreceive',
+        type: (cfg.IS_WIN || (process.env.CLAUDEBRIDGE_SYNC_MODE || process.env.TAKT_SYNC_MODE) === 'local-source' || node.syncMode === 'sendonly') ? 'sendonly' : 'sendreceive',
         fsWatcherEnabled: true,
         fsWatcherDelayS: 1,
         rescanIntervalS: 60,
@@ -952,7 +952,7 @@ print(json.dumps({"ok": True, "resolvedWorkRoot": work_root, "folders": res}))
 }
 
 // ============================================================================
-// 1b. Mac Local SQLite State Store (/Users/will/.takt-ai/takt-workbench.sqlite)
+// 1b. Local SQLite State Store ($CLAUDEBRIDGE_HOME/claudebridge.sqlite)
 //     Maintains projects & sessions locally so UI never flickers or loses items
 //     when SSH polls time out or are in-flight.
 // ============================================================================
@@ -1758,7 +1758,7 @@ function resolveAnyFilePathToLocalAndRemote(inputPath, sessionCwd = '/root/work'
     const rel = raw.slice('/root/work'.length).replace(/^\/+/, '');
     localPath = path.resolve(localBase, rel);
     remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
-  } else if (raw.startsWith('/Users/will/')) {
+  } else if (cfg.IS_DARWIN && raw.startsWith(cfg.HOME + '/')) {
     localPath = path.resolve(raw);
     remotePath = localPath;
   } else if (raw.startsWith('/')) {
@@ -4652,7 +4652,7 @@ print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPa
  */
 let schemeAAutoInFlight = null;
 async function ensureSavedSchemeAAutoAsync(reason = 'auto') {
-  if (process.env.TAKT_DISABLE_AUTO_BRIDGE === '1') return { ok: true, skipped: 'env' };
+  if ((process.env.CLAUDEBRIDGE_DISABLE_AUTO_BRIDGE || process.env.TAKT_DISABLE_AUTO_BRIDGE) === '1') return { ok: true, skipped: 'env' };
   try {
     const bridge = require('./cloudcli-bridge');
     const prefs = uiPrefs.load();
@@ -4694,7 +4694,7 @@ let mcpGuideSyncInFlight = null;
 let mcpGuideSyncLastHash = '';
 let mcpGuideSyncLastAt = 0;
 async function syncLocalMcpGuideOnlyOnVpsAsync() {
-  if (process.env.TAKT_DISABLE_AUTO_BRIDGE === '1') return { ok: true, skipped: 'env' };
+  if ((process.env.CLAUDEBRIDGE_DISABLE_AUTO_BRIDGE || process.env.TAKT_DISABLE_AUTO_BRIDGE) === '1') return { ok: true, skipped: 'env' };
   const bridge = require('./cloudcli-bridge');
   const prefs = uiPrefs.load();
   const lt = uiPrefs.normalizeLocalTools(prefs && prefs.localTools);
@@ -4869,7 +4869,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (u.pathname === '/__takt/quota-widget.js') {
         try {
-          const jsPath = path.join(PUBLIC_DIR, 'takt-cloudcli-quota.js');
+          const jsPath = path.join(PUBLIC_DIR, 'claudebridge-quota.js');
           const body = await fsp.readFile(jsPath);
           res.writeHead(200, {
             'Content-Type': 'application/javascript; charset=utf-8',
@@ -4950,7 +4950,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (u.pathname === '/__takt/local-media.js' || u.pathname === '/__takt_local_media_ui.js') {
         try {
-          const jsPath = path.join(PUBLIC_DIR, 'takt-local-media.js');
+          const jsPath = path.join(PUBLIC_DIR, 'claudebridge-local-media.js');
           const body = await fsp.readFile(jsPath);
           res.writeHead(200, {
             'Content-Type': 'application/javascript; charset=utf-8',
@@ -6125,11 +6125,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(bridgePath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-shell.css') {
-      const cssPath = path.join(PUBLIC_DIR, 'takt-shell.css');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-shell.css' || u.pathname === '/takt-shell.css')) {
+      const cssPath = path.join(PUBLIC_DIR, 'claudebridge-shell.css');
       if (!fs.existsSync(cssPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-shell.css missing');
+        res.end('claudebridge-shell.css missing');
         return;
       }
       res.writeHead(200, {
@@ -6139,11 +6139,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(cssPath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-shell.js') {
-      const jsPath = path.join(PUBLIC_DIR, 'takt-shell.js');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-shell.js' || u.pathname === '/takt-shell.js')) {
+      const jsPath = path.join(PUBLIC_DIR, 'claudebridge-shell.js');
       if (!fs.existsSync(jsPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-shell.js missing');
+        res.end('claudebridge-shell.js missing');
         return;
       }
       res.writeHead(200, {
@@ -6153,11 +6153,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(jsPath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-i18n.js') {
-      const jsPath = path.join(PUBLIC_DIR, 'takt-i18n.js');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-i18n.js' || u.pathname === '/takt-i18n.js')) {
+      const jsPath = path.join(PUBLIC_DIR, 'claudebridge-i18n.js');
       if (!fs.existsSync(jsPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-i18n.js missing');
+        res.end('claudebridge-i18n.js missing');
         return;
       }
       res.writeHead(200, {
@@ -6167,11 +6167,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(jsPath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-open-workbench.js') {
-      const jsPath = path.join(PUBLIC_DIR, 'takt-open-workbench.js');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-open-workbench.js' || u.pathname === '/takt-open-workbench.js')) {
+      const jsPath = path.join(PUBLIC_DIR, 'claudebridge-open-workbench.js');
       if (!fs.existsSync(jsPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-open-workbench.js missing');
+        res.end('claudebridge-open-workbench.js missing');
         return;
       }
       res.writeHead(200, {
@@ -6181,11 +6181,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(jsPath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-offline-qr.js') {
-      const jsPath = path.join(PUBLIC_DIR, 'takt-offline-qr.js');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-offline-qr.js' || u.pathname === '/takt-offline-qr.js')) {
+      const jsPath = path.join(PUBLIC_DIR, 'claudebridge-offline-qr.js');
       if (!fs.existsSync(jsPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-offline-qr.js missing');
+        res.end('claudebridge-offline-qr.js missing');
         return;
       }
       res.writeHead(200, {
@@ -6209,11 +6209,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(icoPath).pipe(res);
       return;
     }
-    if (req.method === 'GET' && u.pathname === '/takt-icon.svg') {
-      const svgPath = path.join(PUBLIC_DIR, 'takt-icon.svg');
+    if (req.method === 'GET' && (u.pathname === '/claudebridge-icon.svg' || u.pathname === '/takt-icon.svg')) {
+      const svgPath = path.join(PUBLIC_DIR, 'claudebridge-icon.svg');
       if (!fs.existsSync(svgPath)) {
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('takt-icon.svg missing');
+        res.end('claudebridge-icon.svg missing');
         return;
       }
       res.writeHead(200, {

@@ -16,7 +16,7 @@ const UNSUPPORTED = [
 ];
 
 function configPath() {
-  return process.env.TAKT_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
+  return process.env.CLAUDEBRIDGE_SSH_CONFIG || process.env.TAKT_SSH_CONFIG || path.join(os.homedir(), '.ssh', 'config');
 }
 
 function parseConfigText(text) {

@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 /// <summary>
 /// Verifies upgrade-page button clicks reach the host via WebView2 postMessage,

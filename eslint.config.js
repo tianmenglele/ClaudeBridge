@@ -29,7 +29,7 @@ module.exports = [
     },
   },
   {
-    files: ['server/public/takt-*.js'],
+    files: ['server/public/claudebridge-*.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'script',

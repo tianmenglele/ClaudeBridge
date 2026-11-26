@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepares a Linux server for TAKT-UI-CC. Run it ON THE LINUX HOST, or pipe it over ssh:
+# Prepares a Linux server for ClaudeBridge. Run it ON THE LINUX HOST, or pipe it over ssh:
 #   ssh my-server 'bash -s' < scripts/remote-bootstrap.sh
 # Installs: tmux, python3, curl, syncthing (+ enables it as a user service). Does NOT install Claude Code.
 set -uo pipefail

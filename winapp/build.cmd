@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0.."
 set ROOT=%CD%
-set PROJ=%ROOT%\winapp\TaktWindows\TaktWindows.csproj
+set PROJ=%ROOT%\winapp\ClaudeBridge\ClaudeBridge.csproj
 set OUT=%ROOT%\winapp\publish
 set RT_INNER=
 for /d %%D in ("%ROOT%\winapp\webview2-fixed\runtime\Microsoft.WebView2.FixedVersionRuntime.*") do set RT_INNER=%%D

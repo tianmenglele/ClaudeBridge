@@ -14,7 +14,7 @@ Every tool is **optional and degrades gracefully**: if the application isn't ins
 | **FreeCAD** | `freecad_run_python` | Headless parametric modelling; exports `.FCStd` / `.step` / `.stl` | `/Applications/FreeCAD.app` |
 | | `freecad_inspect_step` | Bounding box, mounting holes, etc. of a `.step` / `.FCStd` | FreeCAD |
 | | `freecad_open_gui` | Open FreeCAD GUI | FreeCAD |
-| **JLC EDA Pro / EasyEDA** | `jlceda_bridge_status` | Health of the EasyEDA WebSocket bridge, list/select EDA windows | EDA bridge script (`TAKT_EASYEDA_BRIDGE`) |
+| **JLC EDA Pro / EasyEDA** | `jlceda_bridge_status` | Health of the EasyEDA WebSocket bridge, list/select EDA windows | EDA bridge script (`CLAUDEBRIDGE_EASYEDA_BRIDGE`) |
 | | `jlceda_bridge_execute` | Run `eda.*` API JavaScript inside the running EDA client | bridge + running client |
 | | `jlceda_inspect_epro` | Parse `.epro`/`.epro2`: schematics, PCBs, BOM, netlist summary | – (pure parsing) |
 | | `jlceda_modify_epro` | Unpack → run your Python patch → repack (auto-backup) | – |
@@ -27,7 +27,7 @@ Every tool is **optional and degrades gracefully**: if the application isn't ins
 | | `xcode_build_and_deploy_iphone` | `xcodebuild` an iOS/macOS project; install + launch on a connected iPhone | Xcode, signing set up |
 | **USB / hardware** | `usb_list_devices_and_ports` | USB device tree and `/dev/cu.*` serial ports | – |
 | | `usb_serial_monitor` | Read/write a serial port | – |
-| | `hardware_flash_firmware` | Flash MCUs: `esptool`, ESP-IDF `idf.py`, SEGGER `JLinkExe`, `dfu-util` | the respective tool (`TAKT_ESP_PYTHON_ENV`, `TAKT_IDF_EXPORT`, `/usr/local/bin/JLinkExe`, `/opt/homebrew/bin/dfu-util`) |
+| | `hardware_flash_firmware` | Flash MCUs: `esptool`, ESP-IDF `idf.py`, SEGGER `JLinkExe`, `dfu-util` | the respective tool (`CLAUDEBRIDGE_ESP_PYTHON_ENV`, `CLAUDEBRIDGE_IDF_EXPORT`, `/usr/local/bin/JLinkExe`, `/opt/homebrew/bin/dfu-util`) |
 | **Host** | `mac_screen_capture` | Screenshot of the desktop or a window; saved to `<work>/screenshots/` (synced) and returned as an image | Screen Recording permission |
 | | `mac_host_exec` | **Run any shell command on your Mac** | – (⚠ see security) |
 | | `work_sync_status` | List the local work mirror and project status | – |
@@ -35,7 +35,7 @@ Every tool is **optional and degrades gracefully**: if the application isn't ins
 ## Calling the server by hand
 
 ```bash
-TOKEN=$(cat ~/.takt-ai/mcp-token)
+TOKEN=$(cat ~/.claudebridge/mcp-token 2>/dev/null || cat ~/.takt-ai/mcp-token)
 curl -s http://127.0.0.1:18765/mcp \
   -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq '.result.tools[].name'

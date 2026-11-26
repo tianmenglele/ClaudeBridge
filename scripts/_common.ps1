@@ -1,14 +1,33 @@
 ﻿$ErrorActionPreference = 'Stop'
 $RepoRoot = Split-Path -Parent $PSScriptRoot
-if (-not $env:TAKT_HOME -or [string]::IsNullOrWhiteSpace($env:TAKT_HOME)) {
-  $env:TAKT_HOME = Join-Path $HOME '.takt-ai'
+$UserHome = if ($env:USERPROFILE) { $env:USERPROFILE } elseif ($HOME) { $HOME } else { [Environment]::GetFolderPath('UserProfile') }
+$resolvedHome = $null
+if ($env:CLAUDEBRIDGE_HOME -and -not [string]::IsNullOrWhiteSpace($env:CLAUDEBRIDGE_HOME)) {
+  $resolvedHome = $env:CLAUDEBRIDGE_HOME.Trim()
+} elseif ($env:TAKT_HOME -and -not [string]::IsNullOrWhiteSpace($env:TAKT_HOME)) {
+  $resolvedHome = $env:TAKT_HOME.Trim()
+} else {
+  $nextHome = Join-Path $UserHome '.claudebridge'
+  $legacyHome = Join-Path $UserHome '.takt-ai'
+  if (Test-Path -LiteralPath $nextHome) { $resolvedHome = $nextHome }
+  elseif (Test-Path -LiteralPath $legacyHome) { $resolvedHome = $legacyHome }
+  else { $resolvedHome = $nextHome }
 }
-if (-not $env:TAKT_PORT) { $env:TAKT_PORT = '3080' }
-if (-not $env:TAKT_MCP_PORT) { $env:TAKT_MCP_PORT = '18765' }
-$LogDir = Join-Path $env:TAKT_HOME 'logs'
-$RunDir = Join-Path $env:TAKT_HOME 'run'
+$env:CLAUDEBRIDGE_HOME = $resolvedHome
+$env:TAKT_HOME = $resolvedHome
+
+$resolvedPort = if ($env:CLAUDEBRIDGE_PORT) { $env:CLAUDEBRIDGE_PORT } elseif ($env:TAKT_PORT) { $env:TAKT_PORT } else { '3080' }
+$env:CLAUDEBRIDGE_PORT = $resolvedPort
+$env:TAKT_PORT = $resolvedPort
+
+$resolvedMcpPort = if ($env:CLAUDEBRIDGE_MCP_PORT) { $env:CLAUDEBRIDGE_MCP_PORT } elseif ($env:TAKT_MCP_PORT) { $env:TAKT_MCP_PORT } else { '18765' }
+$env:CLAUDEBRIDGE_MCP_PORT = $resolvedMcpPort
+$env:TAKT_MCP_PORT = $resolvedMcpPort
+
+$LogDir = Join-Path $env:CLAUDEBRIDGE_HOME 'logs'
+$RunDir = Join-Path $env:CLAUDEBRIDGE_HOME 'run'
 New-Item -ItemType Directory -Force -Path $LogDir, $RunDir | Out-Null
-$envFile = Join-Path $env:TAKT_HOME 'env'
+$envFile = Join-Path $env:CLAUDEBRIDGE_HOME 'env'
 if (Test-Path $envFile) {
   Get-Content $envFile | ForEach-Object {
     if ($_ -match '^\s*#') { return }
@@ -16,6 +35,12 @@ if (Test-Path $envFile) {
       Set-Item -Path ("Env:" + $Matches[1].Trim()) -Value $Matches[2].Trim()
     }
   }
+  $resolvedPort = if ($env:CLAUDEBRIDGE_PORT) { $env:CLAUDEBRIDGE_PORT } elseif ($env:TAKT_PORT) { $env:TAKT_PORT } else { '3080' }
+  $env:CLAUDEBRIDGE_PORT = $resolvedPort
+  $env:TAKT_PORT = $resolvedPort
+  $resolvedMcpPort = if ($env:CLAUDEBRIDGE_MCP_PORT) { $env:CLAUDEBRIDGE_MCP_PORT } elseif ($env:TAKT_MCP_PORT) { $env:TAKT_MCP_PORT } else { '18765' }
+  $env:CLAUDEBRIDGE_MCP_PORT = $resolvedMcpPort
+  $env:TAKT_MCP_PORT = $resolvedMcpPort
 }
 function Ok($m){ Write-Host "  OK $m" -ForegroundColor Green }
 function Warn($m){ Write-Host "  !  $m" -ForegroundColor Yellow }

@@ -49,7 +49,7 @@ function shDoubleQuote(str) {
 }
 
 if (!sshHost) {
-  process.stdout.write('\r\n[TAKT] 此节点还没有绑定 SSH Host。请先运行 VPS 向导。\r\n');
+  process.stdout.write('\r\n[ClaudeBridge] 此节点还没有绑定 SSH Host。请先运行 VPS 向导。\r\n');
   setInterval(() => {}, 1 << 30);
   return;
 }
@@ -57,8 +57,8 @@ if (!sshHost) {
 try {
   trust.assertHostTrusted(sshTrustHost, sshPort);
 } catch (e) {
-  process.stdout.write(`\r\n[TAKT] ${e.message || e}\r\n`);
-  process.stdout.write(`[TAKT] 请打开 /wizard.html 确认主机指纹后再连接（不会 accept-new / 不会忽略冲突）。\r\n`);
+  process.stdout.write(`\r\n[ClaudeBridge] ${e.message || e}\r\n`);
+  process.stdout.write(`[ClaudeBridge] 请打开 /wizard.html 确认主机指纹后再连接（不会 accept-new / 不会忽略冲突）。\r\n`);
   setInterval(() => {}, 1 << 30);
   return;
 }
@@ -89,12 +89,12 @@ const remoteScript = [
   `  if tmux -u new-session -A -s ${tmuxSess} -c "$CWD" -- bash -l; then`,
   '    exit 0',
   '  fi',
-  '  printf "\\r\\n[TAKT] tmux 无法打开，已回退到普通 shell。\\r\\n"',
+  '  printf "\\r\\n[ClaudeBridge] tmux 无法打开，已回退到普通 shell。\\r\\n"',
   'fi',
   'exec bash -l',
 ].join('\n');
 if (remoteScript.includes("'")) {
-  process.stdout.write('\r\n[TAKT] 内部错误：远端启动脚本含单引号，已拒绝发送。\r\n');
+  process.stdout.write('\r\n[ClaudeBridge] 内部错误：远端启动脚本含单引号，已拒绝发送。\r\n');
   setInterval(() => {}, 1 << 30);
   return;
 }
@@ -131,16 +131,16 @@ if (sshUser) sshArgs.push('-l', sshUser);
 sshArgs.push(sshHost, `bash -lc ${shSingleQuote(remoteScript)}`);
 
 const who = `${sshUser || 'user'}@${sshTrustHost || sshHost}:${sshPort}`;
-process.stdout.write(`\r\n[TAKT] 正在连接 ${who}（远端工作区 ${targetCwd}）…\r\n`);
+process.stdout.write(`\r\n[ClaudeBridge] 正在连接 ${who}（远端工作区 ${targetCwd}）…\r\n`);
 if (process.env.TAKT_SSH_SECRET_MISSING === '1') {
-  process.stdout.write('[TAKT] 未找到已保存的 SSH 密码/口令。可在本终端手动输入，或回向导勾选「记住密码」后重连。\r\n');
+  process.stdout.write('[ClaudeBridge] 未找到已保存的 SSH 密码/口令。可在本终端手动输入，或回向导勾选「记住密码」后重连。\r\n');
   if (process.env.TAKT_SSH_SECRET_ERROR) {
-    process.stdout.write(`[TAKT] ${process.env.TAKT_SSH_SECRET_ERROR}\r\n`);
+    process.stdout.write(`[ClaudeBridge] ${process.env.TAKT_SSH_SECRET_ERROR}\r\n`);
   }
 } else if (needAskpass && !process.env.SSH_ASKPASS) {
-  process.stdout.write('[TAKT] 此连接需要 SSH 密码，但本次会话没有可用的 askpass。请先在向导中输入。\r\n');
+  process.stdout.write('[ClaudeBridge] 此连接需要 SSH 密码，但本次会话没有可用的 askpass。请先在向导中输入。\r\n');
 } else if (needAskpass) {
-  process.stdout.write('[TAKT] 将使用本机已保存的登录凭据（不会显示密码）。\r\n');
+  process.stdout.write('[ClaudeBridge] 将使用本机已保存的登录凭据（不会显示密码）。\r\n');
 }
 
 let quickFails = 0;
@@ -159,7 +159,7 @@ function runOnce() {
       },
     });
     child.on('error', (err) => {
-      process.stderr.write(`\r\n[TAKT] 无法启动 ssh (${sshBin}): ${err.message}\r\n`);
+      process.stderr.write(`\r\n[ClaudeBridge] 无法启动 ssh (${sshBin}): ${err.message}\r\n`);
       resolve({ code: 255, started });
     });
     child.on('exit', (code) => resolve({ code: code == null ? 255 : code, started }));
@@ -175,23 +175,23 @@ function runOnce() {
       if (elapsed < 10000) quickFails += 1;
       else quickFails = 0;
       if (quickFails >= 4) {
-        process.stdout.write(`\r\n[TAKT] 连续 ${quickFails} 次无法连接 ${who}。请检查网络/密码，或回向导确认指纹。5 秒后重试…\r\n`);
+        process.stdout.write(`\r\n[ClaudeBridge] 连续 ${quickFails} 次无法连接 ${who}。请检查网络/密码，或回向导确认指纹。5 秒后重试…\r\n`);
         await new Promise((r) => setTimeout(r, 5000));
         quickFails = 0;
         continue;
       }
-      process.stdout.write(`\r\n[TAKT] SSH 中断 (255)，正在重连并恢复会话 ${tmuxSess}…\r\n`);
+      process.stdout.write(`\r\n[ClaudeBridge] SSH 中断 (255)，正在重连并恢复会话 ${tmuxSess}…\r\n`);
       await new Promise((r) => setTimeout(r, 1200));
       continue;
     }
     if (code !== 0 && elapsed < 8000 && quickFails < 2) {
       quickFails += 1;
-      process.stdout.write(`\r\n[TAKT] 远端会话异常退出 (code ${code})，${2} 秒后重试 (${quickFails}/2)…\r\n`);
+      process.stdout.write(`\r\n[ClaudeBridge] 远端会话异常退出 (code ${code})，${2} 秒后重试 (${quickFails}/2)…\r\n`);
       await new Promise((r) => setTimeout(r, 2000));
       continue;
     }
     if (code !== 0) {
-      process.stdout.write(`\r\n[TAKT] 会话结束 (code ${code})。可在工作台按任意键重新连接。\r\n`);
+      process.stdout.write(`\r\n[ClaudeBridge] 会话结束 (code ${code})。可在工作台按任意键重新连接。\r\n`);
     }
     process.exit(code);
   }

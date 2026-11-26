@@ -1,7 +1,35 @@
 using System.Windows.Forms;
-namespace TaktWindows;
+namespace ClaudeBridge;
 sealed class AppPaths
 {
+    /// <summary>
+    /// Resolve data directory with seamless legacy compatibility:
+    /// CLAUDEBRIDGE_HOME → TAKT_HOME → existing ~/.claudebridge → existing ~/.takt-ai → ~/.claudebridge.
+    /// </summary>
+    public static string ResolveDataHome()
+    {
+        var explicitHome = Environment.GetEnvironmentVariable("CLAUDEBRIDGE_HOME");
+        if (string.IsNullOrWhiteSpace(explicitHome))
+            explicitHome = Environment.GetEnvironmentVariable("TAKT_HOME");
+        if (!string.IsNullOrWhiteSpace(explicitHome))
+            return Path.GetFullPath(explicitHome.Trim());
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var nextDir = Path.Combine(userProfile, ".claudebridge");
+        if (Directory.Exists(nextDir)) return nextDir;
+        var legacyDir = Path.Combine(userProfile, ".takt-ai");
+        if (Directory.Exists(legacyDir)) return legacyDir;
+        return nextDir;
+    }
+
+    public static int ResolvePort(string primaryEnv, string legacyEnv, int fallback)
+    {
+        var raw = Environment.GetEnvironmentVariable(primaryEnv);
+        if (string.IsNullOrWhiteSpace(raw))
+            raw = Environment.GetEnvironmentVariable(legacyEnv);
+        return int.TryParse(raw, out var p) && p > 0 && p < 65536 ? p : fallback;
+    }
+
     public string ExePath { get; init; } = "";
     public string ExeDir { get; init; } = "";
     public string RepoRoot { get; init; } = "";

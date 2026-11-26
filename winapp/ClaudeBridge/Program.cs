@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Windows.Forms;
-namespace TaktWindows;
+namespace ClaudeBridge;
 static class Program
 {
     const string SingleInstanceMutexName = @"Local\ClaudeBridge-desktop-single";
@@ -168,9 +168,7 @@ static class Program
     {
         try
         {
-            var home = Environment.GetEnvironmentVariable("TAKT_HOME");
-            if (string.IsNullOrWhiteSpace(home))
-                home = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".takt-ai");
+            var home = AppPaths.ResolveDataHome();
             var dir = Path.Combine(home, "run");
             Directory.CreateDirectory(dir);
             File.AppendAllText(Path.Combine(dir, "single-instance.log"),

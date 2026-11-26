@@ -568,13 +568,13 @@ function isSafeToolName(name, customToolNames = []) {
   if (SAFE_ENGINE_PREFIXES.some((p) => n.startsWith(p))) return true;
   if (customToolNames.includes(n)) return true;
   // Windows/security mode: deny everything else
-  if (process.platform === 'win32' || process.env.TAKT_MCP_SAFE_MODE === '1') return false;
+  if (process.platform === 'win32' || process.env.CLAUDEBRIDGE_MCP_SAFE_MODE === '1' || process.env.TAKT_MCP_SAFE_MODE === '1') return false;
   return !BLOCKED_TOOL_NAMES.has(n);
 }
 
 function filterSafeTools(tools, customToolNames = []) {
   const list = Array.isArray(tools) ? tools : [];
-  if (process.platform !== 'win32' && process.env.TAKT_MCP_SAFE_MODE !== '1') {
+  if (process.platform !== 'win32' && process.env.CLAUDEBRIDGE_MCP_SAFE_MODE !== '1' && process.env.TAKT_MCP_SAFE_MODE !== '1') {
     // still hide blocked high-risk tools everywhere
     return list.filter((t) => t && !BLOCKED_TOOL_NAMES.has(t.name));
   }
@@ -605,6 +605,7 @@ function privacyStatusSummary(toolCount) {
 /** Resolve rg binary without shell. */
 function resolveRgBin() {
   const candidates = [];
+  if (process.env.CLAUDEBRIDGE_RG_PATH) candidates.push(process.env.CLAUDEBRIDGE_RG_PATH);
   if (process.env.TAKT_RG_PATH) candidates.push(process.env.TAKT_RG_PATH);
   if (process.platform === 'win32') {
     candidates.push('rg.exe', 'rg');

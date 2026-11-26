@@ -75,7 +75,7 @@ function resolveUiPort(ctx) {
     if (Number.isInteger(p) && p > 0) return p;
   } catch { /* */ }
   try {
-    const n = Number(process.env.TAKT_PORT || process.env.PORT || 0);
+    const n = Number(process.env.CLAUDEBRIDGE_PORT || process.env.TAKT_PORT || process.env.PORT || 0);
     if (Number.isInteger(n) && n > 0) return n;
   } catch { /* */ }
   return 3080;

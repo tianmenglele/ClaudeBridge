@@ -1,6 +1,6 @@
 using System.Text;
 using System.Text.Json;
-namespace TaktWindows;
+namespace ClaudeBridge;
 static class CompatProbeRunner
 {
     public static int Run(AppPaths paths)

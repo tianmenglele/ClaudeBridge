@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ClaudeBridge</AssemblyName>
-    <RootNamespace>TaktWindows</RootNamespace>
+    <RootNamespace>ClaudeBridge</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>Assets\claudebridge.ico</ApplicationIcon>
     <PlatformTarget>x64</PlatformTarget>

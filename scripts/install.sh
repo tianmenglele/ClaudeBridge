@@ -3,7 +3,7 @@
 set -euo pipefail
 . "$(dirname "$0")/_common.sh"
 
-c_green "== TAKT-UI-CC installer =="
+c_green "== ClaudeBridge installer =="
 
 NODE_BIN="$(find_node)" || { fail "Node.js >= 22.13 not found. Install it (macOS: brew install node) and retry."; exit 1; }
 ok "Node.js $("$NODE_BIN" -v) ($NODE_BIN)"

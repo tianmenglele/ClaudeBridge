@@ -1,5 +1,5 @@
 ﻿. "$PSScriptRoot\_common.ps1"
-Write-Host '== Starting TAKT-UI-CC (Windows) ==' -ForegroundColor Green
+Write-Host '== Starting ClaudeBridge (Windows) ==' -ForegroundColor Green
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source
 if (-not $node) { Fail 'Node.js not found. Install Node.js LTS, then re-run.'; exit 2 }
 if (-not (Test-Path (Join-Path $RepoRoot 'node_modules\node-pty'))) {
@@ -15,6 +15,7 @@ function Write-StatusJson {
     mcpPort = $mcp
     uiUrl = "http://127.0.0.1:$ui/"
     wizardUrl = "http://127.0.0.1:$ui/wizard.html"
+    claudeBridgeHome = $env:CLAUDEBRIDGE_HOME
     taktHome = $env:TAKT_HOME
     updatedAt = (Get-Date).ToString('o')
   }

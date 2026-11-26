@@ -14,8 +14,14 @@ const BRIDGE_HEADER = 'x-takt-media-bridge-token';
 const TTL_MS = 12 * 60 * 60 * 1000;
 
 function taktHome() {
-  return process.env.TAKT_HOME
-    || path.join(process.env.USERPROFILE || process.env.HOME || os.homedir(), '.takt-ai');
+  const explicit = String(process.env.CLAUDEBRIDGE_HOME || process.env.TAKT_HOME || '').trim();
+  if (explicit) return path.resolve(explicit);
+  const home = process.env.USERPROFILE || process.env.HOME || os.homedir();
+  const nextDir = path.join(home, '.claudebridge');
+  if (fs.existsSync(nextDir)) return path.resolve(nextDir);
+  const legacyDir = path.join(home, '.takt-ai');
+  if (fs.existsSync(legacyDir)) return path.resolve(legacyDir);
+  return path.resolve(nextDir);
 }
 
 function secretPath() {

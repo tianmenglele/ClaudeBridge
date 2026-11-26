@@ -1,16 +1,34 @@
 #!/usr/bin/env bash
-# Shared helpers for TAKT-UI-CC scripts. Source this file; do not execute it.
+# Shared helpers for ClaudeBridge scripts. Source this file; do not execute it.
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-export TAKT_HOME="${TAKT_HOME:-$HOME/.takt-ai}"
-export TAKT_PORT="${TAKT_PORT:-3080}"
-export TAKT_MCP_PORT="${TAKT_MCP_PORT:-18765}"
-LOG_DIR="$TAKT_HOME/logs"
-RUN_DIR="$TAKT_HOME/run"
+_resolve_claudebridge_home() {
+  if [ -n "${CLAUDEBRIDGE_HOME:-}" ]; then printf '%s' "$CLAUDEBRIDGE_HOME"; return; fi
+  if [ -n "${TAKT_HOME:-}" ]; then printf '%s' "$TAKT_HOME"; return; fi
+  if [ -d "$HOME/.claudebridge" ]; then printf '%s' "$HOME/.claudebridge"; return; fi
+  if [ -d "$HOME/.takt-ai" ]; then printf '%s' "$HOME/.takt-ai"; return; fi
+  printf '%s' "$HOME/.claudebridge"
+}
+export CLAUDEBRIDGE_HOME="$(_resolve_claudebridge_home)"
+export TAKT_HOME="$CLAUDEBRIDGE_HOME"
+export CLAUDEBRIDGE_PORT="${CLAUDEBRIDGE_PORT:-${TAKT_PORT:-3080}}"
+export TAKT_PORT="$CLAUDEBRIDGE_PORT"
+export CLAUDEBRIDGE_MCP_PORT="${CLAUDEBRIDGE_MCP_PORT:-${TAKT_MCP_PORT:-18765}}"
+export TAKT_MCP_PORT="$CLAUDEBRIDGE_MCP_PORT"
+LOG_DIR="$CLAUDEBRIDGE_HOME/logs"
+RUN_DIR="$CLAUDEBRIDGE_HOME/run"
 mkdir -p "$LOG_DIR" "$RUN_DIR" "$HOME/.ssh/sockets"
 
-# Optional per-user overrides (KEY=value lines), e.g. TAKT_PORT=3090
-[ -f "$TAKT_HOME/env" ] && set -a && . "$TAKT_HOME/env" && set +a
+# Optional per-user overrides (KEY=value lines), e.g. CLAUDEBRIDGE_PORT=3090
+if [ -f "$CLAUDEBRIDGE_HOME/env" ]; then
+  set -a
+  . "$CLAUDEBRIDGE_HOME/env"
+  set +a
+  export CLAUDEBRIDGE_PORT="${CLAUDEBRIDGE_PORT:-${TAKT_PORT:-3080}}"
+  export TAKT_PORT="$CLAUDEBRIDGE_PORT"
+  export CLAUDEBRIDGE_MCP_PORT="${CLAUDEBRIDGE_MCP_PORT:-${TAKT_MCP_PORT:-18765}}"
+  export TAKT_MCP_PORT="$CLAUDEBRIDGE_MCP_PORT"
+fi
 
 c_green() { printf '\033[32m%s\033[0m\n' "$*"; }
 c_yellow() { printf '\033[33m%s\033[0m\n' "$*"; }
@@ -22,7 +40,7 @@ fail() { printf '  \033[31m✘\033[0m %s\n' "$*"; }
 # Find a Node.js >= 22.13 (needed for the built-in node:sqlite module).
 find_node() {
   local cand
-  for cand in "${TAKT_NODE:-}" "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/bin/node; do
+  for cand in "${CLAUDEBRIDGE_NODE:-}" "${TAKT_NODE:-}" "$(command -v node 2>/dev/null)" /opt/homebrew/bin/node /usr/local/bin/node; do
     [ -n "$cand" ] && [ -x "$cand" ] || continue
     if "$cand" -e 'const [a,b]=process.versions.node.split(".").map(Number); process.exit(a>22||(a===22&&b>=13)?0:1)' 2>/dev/null; then
       echo "$cand"; return 0

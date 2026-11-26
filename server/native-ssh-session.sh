@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# TAKT-UI-CC — Immortal Native SSH Terminal Session Launcher
+# ClaudeBridge — Immortal Native SSH Terminal Session Launcher
 # Usage: native-ssh-session.sh <tab-id> <remote-cwd> <ssh-host>
 # Completely isolated from ControlMaster & RemoteForward ports (ClearAllForwardings=yes)
 # Backed by remote transparent tmux persistence + automatic network-drop recovery (exit 255).
 
 TAB_ID="${1:-default}"
 TARGET_CWD="${2:-/root/work}"
-SSH_HOST="${3:-${TAKT_SSH_HOST:-}}"
+SSH_HOST="${3:-${CLAUDEBRIDGE_SSH_HOST:-${TAKT_SSH_HOST:-}}}"
 
 if [ -z "$SSH_HOST" ]; then
   printf "\r\n[TAKT] 此节点还没有绑定 SSH Host。\r\n点击左上角「节点」按钮，填入 ~/.ssh/config 中的主机别名（如 my-server）后重试。\r\n"

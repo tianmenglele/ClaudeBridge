@@ -2,10 +2,10 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 /// <summary>
-/// Shell locale helper. Reads ~/.takt-ai/ui-prefs.json (or TAKT_HOME) locale;
+/// Shell locale helper. Reads ~/.claudebridge/ui-prefs.json (with ~/.takt-ai fallback);
 /// default zh-CN, supports en. Persist via PersistLocale / POST /api/ui-prefs.
 /// </summary>
 static class AppI18n
@@ -89,12 +89,7 @@ static class AppI18n
 
     public static string PrefsPath()
     {
-        var home = Environment.GetEnvironmentVariable("TAKT_HOME");
-        if (string.IsNullOrWhiteSpace(home))
-            home = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                ".takt-ai");
-        return Path.Combine(home, "ui-prefs.json");
+        return Path.Combine(AppPaths.ResolveDataHome(), "ui-prefs.json");
     }
 
     static JsonObject ReadPrefsObject()

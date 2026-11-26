@@ -10,7 +10,7 @@ This repository (`ClaudeBridge` / 云桥台) is licensed under the [MIT License]
 | [ssh2](https://github.com/mscdex/ssh2) | Pure JS SSH / SFTP client for remote inspection & sync | MIT |
 | [ws](https://github.com/websockets/ws) | WebSocket server for terminal & live UI streams | MIT |
 | [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) | Native macOS terminal view (`desktop/`, fetched by SwiftPM at build time) | MIT |
-| [Microsoft.Web.WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) | Embedded WebView2 desktop host (`winapp/TaktWindows/`) | Microsoft Software License Terms |
+| [Microsoft.Web.WebView2](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) | Embedded WebView2 desktop host (`winapp/ClaudeBridge/`) | Microsoft Software License Terms |
 | [Syncthing](https://syncthing.net) | Optional external file synchronization tool (not bundled) | MPL-2.0 |
 | [tmux](https://github.com/tmux/tmux) | Persistent terminal multiplexer on Linux servers (external, not bundled) | ISC |
 | [CloudCLI](https://github.com/siteboon/claudecodeui) (`@cloudcli-ai/cloudcli`) | External web workbench process connected via SSH loopback tunnel + lightweight client overlay **only — NOT bundled or distributed in this MIT repository** | AGPL-3.0 |

@@ -27,6 +27,7 @@ work/*
 AGENTS.md
 
 # Local runtime state, secrets, logs & SQLite databases
+.claudebridge/
 .takt-ai/
 .env
 .env.*

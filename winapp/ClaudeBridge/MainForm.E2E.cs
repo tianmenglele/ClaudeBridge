@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 
-namespace TaktWindows;
+namespace ClaudeBridge;
 
 partial class MainForm
 {

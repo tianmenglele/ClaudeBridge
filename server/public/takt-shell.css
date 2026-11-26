@@ -132,31 +132,31 @@ body.takt-compact{
 }
 
 /* ——— 非主页日常子页统一排版 ——— */
-body:not(.takt-dashboard) main{padding:13px 18px 18px !important}
-body:not(.takt-dashboard) .shell{gap:10px !important;max-width:1180px !important}
+body:not(.takt-dashboard) main{padding:18px 22px 22px !important}
+body:not(.takt-dashboard) .shell{gap:14px !important;max-width:1180px !important}
 
 body:not(.takt-dashboard) .card,
 body:not(.takt-dashboard) .panel,
 body:not(.takt-dashboard) .hero,
 body:not(.takt-dashboard) section.hero,
 body:not(.takt-dashboard) section.panel{
-  border:1px solid rgba(255,255,255,.07) !important;
-  border-radius:10px !important;
-  padding:13px 15px !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.025) !important;
+  border:1px solid rgba(255,255,255,.075) !important;
+  border-radius:12px !important;
+  padding:16px 18px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.03) !important;
   background:var(--takt-card) !important;
   margin-bottom:0;
   filter:none !important;
 }
 body:not(.takt-dashboard) #diskGuardPanel .dg-card{
-  padding:11px 12px !important;
+  padding:14px 15px !important;
   background:#0d111a !important;
-  border-radius:8px !important;
+  border-radius:9px !important;
 }
 details.takt-fold{
   border:1px solid var(--takt-line);
-  border-radius:9px;
-  padding:9px 13px;
+  border-radius:10px;
+  padding:11px 15px;
   background:var(--takt-card);
 }
 details.takt-fold > summary{
@@ -182,8 +182,8 @@ body:not(.takt-dashboard) .actions{
   gap:8px !important;
   margin-top:8px !important;
 }
-body:not(.takt-dashboard) h1{font-size:16.5px !important;font-weight:700 !important;margin:0 0 4px !important;background:none !important;-webkit-text-fill-color:unset !important;color:var(--takt-fg) !important}
-body:not(.takt-dashboard) h2{font-size:13px !important;font-weight:650 !important;margin:0 0 6px !important}
+body:not(.takt-dashboard) h1{font-size:18.5px !important;font-weight:750 !important;margin:0 0 4px !important;background:none !important;-webkit-text-fill-color:unset !important;color:var(--takt-fg) !important}
+body:not(.takt-dashboard) h2{font-size:13.5px !important;font-weight:700 !important;margin:0 0 8px !important}
 body:not(.takt-dashboard) .lead,body:not(.takt-dashboard) .lead p,body:not(.takt-dashboard) .one-job{
   font-size:12px !important;
   line-height:1.48 !important;
@@ -341,7 +341,7 @@ body.takt-wizard button.secondary{
 body.takt-welcome{background:var(--takt-bg) !important;}
 body.takt-welcome main{padding:14px 16px !important}
 body.takt-welcome .card{
-  padding:16px 18px !important;max-width:480px;
+  padding:20px 22px !important;max-width:640px;
   background:var(--takt-card) !important;
   border:1px solid var(--takt-line) !important;
   box-shadow:none !important;

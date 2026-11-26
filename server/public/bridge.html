@@ -29,12 +29,24 @@ main{flex:1;min-height:0;overflow:auto;padding:12px 18px 16px}
 .mode-pill{font-weight:700;padding:3px 10px}
 
 /* 互斥二选一控制卡 */
-.scheme-switcher{display:grid;grid-template-columns:1fr 1fr;gap:11px;align-items:stretch}
+.scheme-switcher{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
 @media (max-width:860px){.scheme-switcher{grid-template-columns:1fr}}
 .mode-card{
-  background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;
-  display:flex;flex-direction:column;gap:8px;transition:border-color .15s,background .15s;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;
+  display:flex;flex-direction:column;gap:11px;min-height:204px;transition:border-color .15s,background .15s;
 }
+.bridge-bottom-grid{
+  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:stretch;
+}
+@media (max-width:860px){.bridge-bottom-grid{grid-template-columns:1fr}}
+.engine-list{display:grid;gap:8px;margin-top:2px}
+.engine-row{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 11px;border-radius:8px;background:var(--panel);border:1px solid rgba(255,255,255,.06);
+}
+.engine-row-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.engine-name{font-size:12.5px;font-weight:700;color:#e6eef9;flex:0 0 auto}
+.engine-path{font-size:11.5px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mode-card.active-ok{border-color:rgba(107,207,142,.48);background:linear-gradient(170deg,rgba(107,207,142,.07),var(--card) 58%)}
 .mode-card.active-warn{border-color:rgba(240,193,77,.48);background:linear-gradient(170deg,rgba(240,193,77,.07),var(--card) 58%)}
 .mode-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -236,14 +248,37 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
     <p class="okmsg" id="quickSwitchOk"></p>
     <p class="err" id="quickSwitchErr"></p>
 
-    <!-- 下半区：已授权本机项目目录（纯本地代码，不落盘 VPS） -->
-    <section class="card" id="authorizedDirsCard">
-      <div class="card-hd">
-        <h2>已授权本机项目目录 <span class="tag ok">代码留本机 · 零上传</span></h2>
-        <a class="nav-btn sm" href="/settings.html#paths">修改授权目录 →</a>
-      </div>
-      <div id="authorizedDirsList" class="dir-summary">读取已授权本机项目目录中…</div>
-    </section>
+    <!-- 下半区：对称双栏（已授权目录 + 本机引擎与工具总览） -->
+    <div class="bridge-bottom-grid">
+      <section class="card" id="authorizedDirsCard" style="display:flex;flex-direction:column;gap:10px">
+        <div class="card-hd">
+          <h2>已授权本机项目目录 <span class="tag ok">代码留本机 · 零上传</span></h2>
+          <a class="nav-btn sm" href="/settings.html#paths">修改授权目录 →</a>
+        </div>
+        <div id="authorizedDirsList" class="dir-summary" style="flex:1;align-content:flex-start">读取已授权本机项目目录中…</div>
+      </section>
+
+      <section class="card" id="localEnginesOverviewCard" style="display:flex;flex-direction:column;gap:10px">
+        <div class="card-hd">
+          <h2>本机引擎与白名单 <span class="tag" id="ovMcpToolsBadge">MCP 0 工具</span></h2>
+          <button type="button" class="sm" id="btnQuickCfgEngines">配置引擎 →</button>
+        </div>
+        <div class="engine-list">
+          <div class="engine-row">
+            <div class="engine-row-left"><span class="engine-name">Godot</span><span class="engine-path" id="ovGodotPath">未配置</span></div>
+            <span class="tag" id="ovGodotState">未配置</span>
+          </div>
+          <div class="engine-row">
+            <div class="engine-row-left"><span class="engine-name">Blender</span><span class="engine-path" id="ovBlenderPath">未配置</span></div>
+            <span class="tag" id="ovBlenderState">未配置</span>
+          </div>
+          <div class="engine-row">
+            <div class="engine-row-left"><span class="engine-name">自定义工具</span><span class="engine-path" id="ovCustomDesc">0 项白名单</span></div>
+            <span class="tag" id="ovCustomState">按需添加</span>
+          </div>
+        </div>
+      </section>
+    </div>
   </div>
 </main>
 
@@ -451,6 +486,7 @@ $('tabSchemeA').onclick=function(){ selectSchemeTab('A'); };
 $('tabSchemeB').onclick=function(){ selectSchemeTab('B'); };
 $('btnConfigA').onclick=function(){ openConfigDialog('A'); };
 $('btnConfigB').onclick=function(){ openConfigDialog('B'); };
+if($('btnQuickCfgEngines')) $('btnQuickCfgEngines').onclick=function(){ openConfigDialog('A'); };
 $('btnCloseBridgeDlg').onclick=function(){ if(dlgBridge&&dlgBridge.open) dlgBridge.close(); };
 
 // 状态与卡片渲染
@@ -505,6 +541,26 @@ function applySchemeAView(data){
   var tb=$('mcpTunBadge');
   tb.className='tag '+(tun.active?'ok':'');
   tb.textContent=tun.active?('已启用 · :'+(data.mcpPort||18765)):'未启用';
+
+  if($('ovMcpToolsBadge')){
+    $('ovMcpToolsBadge').className='tag '+(srv.up?'ok':'');
+    $('ovMcpToolsBadge').textContent=srv.up?('MCP '+(srv.tools||0)+' 工具'):'MCP 待启动';
+  }
+  if($('ovGodotPath')) $('ovGodotPath').textContent=lt.godotBin||'未配置路径';
+  if($('ovGodotState')){
+    $('ovGodotState').className='tag '+(lt.godotExists?'ok':(lt.godotBin?'warn':''));
+    $('ovGodotState').textContent=lt.godotExists?'已就绪':(lt.godotBin?'路径异常':'未配置');
+  }
+  if($('ovBlenderPath')) $('ovBlenderPath').textContent=lt.blenderBin||'未配置路径';
+  if($('ovBlenderState')){
+    $('ovBlenderState').className='tag '+(lt.blenderExists?'ok':(lt.blenderBin?'warn':''));
+    $('ovBlenderState').textContent=lt.blenderExists?'已就绪':(lt.blenderBin?'路径异常':'未配置');
+  }
+  if($('ovCustomDesc')) $('ovCustomDesc').textContent=customTools.length?(customTools.map(function(t){return t.name||t.id;}).slice(0,3).join(' · ')):'0 项白名单';
+  if($('ovCustomState')){
+    $('ovCustomState').className='tag '+(customTools.length?'ok':'');
+    $('ovCustomState').textContent=customTools.length?(customTools.length+' 项已添'):'按需添加';
+  }
 }
 
 function readSshBridgeForm(){

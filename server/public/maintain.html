@@ -41,8 +41,8 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 #diskGuardPanel{border-color:rgba(91,157,255,.22)}
 #diskGuardPanel .dg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 #diskGuardPanel .dg-card{
-  padding:12px 13px;background:#0d111a;border:1px solid rgba(255,255,255,.07);
-  border-radius:9px;gap:9px;
+  padding:14px 15px;background:#0d111a;border:1px solid rgba(255,255,255,.07);
+  border-radius:9px;gap:10px;min-height:192px;
 }
 #diskGuardPanel .dg-actions{margin-top:auto;padding-top:4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 #dgOut{max-height:140px}
@@ -175,7 +175,7 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
         </div>
       </div>
       <p class="muted" id="launchHint">通过 SSH 回环转发 127.0.0.1:13389 后启动 mstsc 连接 VPS 桌面。</p>
-      <pre class="mono" id="launchOut" hidden>（尚无）</pre>
+      <pre class="mono" id="launchOut" style="max-height:76px;flex:0 0 auto">（等待读取转发命令…）</pre>
     </section>
 
     <details class="takt-fold" id="highRiskFold">
@@ -249,6 +249,9 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
 
 <script>
 const $=id=>document.getElementById(id);
+function tt(zh,en){ try{ if(window.TaktI18n&&typeof TaktI18n.t==='function') return TaktI18n.t(zh,en); }catch(_e){} return zh; }
+let lastWizardCache=null;
+let lastDiskGuardCache=null;
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
 async function api(path,opts){
   const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json','Origin':location.origin}},opts||{}));
@@ -277,30 +280,35 @@ function confirmRisk(title,body){
     dlg.showModal();
   });
 }
+function renderConnChip(w){
+  const c=w&&w.connection;
+  const fp=w&&w.fingerprint&&w.fingerprint.confirmed;
+  const chip=$('connHint');
+  if(!chip) return;
+  if(c&&fp){
+    chip.textContent=tt('已连接 ','Linked ')+c.user+'@'+c.host+':'+c.port+tt(' · 指纹已确认',' · fingerprint verified');
+    chip.className='conn-chip ok';
+  }else if(c){
+    chip.textContent=tt('已填连接但未确认指纹 · 请先核对指纹','Connection set · verify host fingerprint');
+    chip.className='conn-chip warn';
+  }else{
+    chip.textContent=tt('尚未连接 · 请先完成配置向导','Not linked · finish setup wizard');
+    chip.className='conn-chip warn';
+  }
+}
 async function refreshConn(){
   try{
     const j=await api('/api/wizard/state');
     const w=j.wizard||{};
-    const c=w.connection;
-    const fp=w.fingerprint&&w.fingerprint.confirmed;
-    const chip=$('connHint');
-    if(c&&fp){
-      chip.textContent='已连接 '+c.user+'@'+c.host+':'+c.port+' · 指纹已确认';
-      chip.className='conn-chip ok';
-    }else if(c){
-      chip.textContent='已填连接但未确认指纹 · 请先核对指纹';
-      chip.className='conn-chip warn';
-    }else{
-      chip.textContent='尚未连接 · 请先完成配置向导';
-      chip.className='conn-chip warn';
-    }
+    lastWizardCache=w;
+    renderConnChip(w);
     const h=await api('/api/maintain/launch-hints');
     if(h&&h.hints){
       $('launchOut').textContent=[h.hints.rdpForward,'mstsc → '+h.hints.rdpTarget].filter(Boolean).join('\n');
       window.__taktLaunch=h.hints;
     }
   }catch(e){
-    $('connHint').textContent='读取连接失败：'+(e&&e.message||e);
+    $('connHint').textContent=tt('读取连接失败：','Connection read failed: ')+(e&&e.message||e);
   }
 }
 async function loadFeatures(){
@@ -387,28 +395,29 @@ function setDiskGuardBusy(busy){
 }
 function dgSetBadge(el, ok, text){
   if(!el) return;
-  el.textContent = text || (ok ? '已配置' : '未配置');
+  el.textContent = text || (ok ? tt('已配置','Configured') : tt('未配置','Not set'));
   el.className = 'tag ' + (ok ? 'A' : 'B');
 }
 function renderDiskGuardStatus(st){
   if(!st) return;
+  lastDiskGuardCache=st;
   const disk = st.disk || {};
   const chip = $('dgDiskChip');
   if(chip){
-    chip.textContent = (disk.availMb != null ? (disk.availMb + 'MB 可用 · ' + (disk.usePct || 0) + '%') : '—');
+    chip.textContent = (disk.availMb != null ? (disk.availMb + tt('MB 可用 · ','MB free · ') + (disk.usePct || 0) + '%') : '—');
     chip.className = 'tag ' + ((Number(disk.usePct) || 0) >= 85 ? 'C' : 'A');
   }
   const j = st.journald || {};
-  dgSetBadge($('dgJournalBadge'), !!j.configured, j.configured ? '已配置' : '未配置');
+  dgSetBadge($('dgJournalBadge'), !!j.configured, j.configured ? tt('已配置','Configured') : tt('未配置','Not set'));
   if(j.maxUse){
     const m = String(j.maxUse).match(/(\d+)/);
     if(m) $('dgJournalMaxMb').value = m[1];
   }
   const lr = st.logrotate || {};
   const lrOk = !!(lr.rsyslogCapped && lr.xrdpConfigured && lr.xrayConfigured);
-  dgSetBadge($('dgLogrotateBadge'), lrOk, lrOk ? '轮转齐全' : '待写入');
+  dgSetBadge($('dgLogrotateBadge'), lrOk, lrOk ? tt('轮转齐全','Active') : tt('待写入','Incomplete'));
   const pc = st.pruneCron || {};
-  dgSetBadge($('dgCronBadge'), !!(pc.scriptExists && pc.cronEnabled), pc.cronEnabled ? '定时已开' : (pc.scriptExists ? '定时关闭' : '未配置'));
+  dgSetBadge($('dgCronBadge'), !!(pc.scriptExists && pc.cronEnabled), pc.cronEnabled ? tt('定时已开','Scheduled') : (pc.scriptExists ? tt('定时关闭','Paused') : tt('未配置','Not set')));
   $('dgCronEnabled').checked = !!pc.cronEnabled;
   if(pc.cronEnabled && pc.cronLine){
     const parts = String(pc.cronLine).trim().split(/\s+/);
@@ -484,5 +493,9 @@ $('btnDgApplyCron').onclick = () => { applyDiskGuard(['cron']); };
 $('btnDgPruneNow').onclick = () => { applyDiskGuard(['pruneNow']); };
 
 loadFeatures().then(refreshConn).then(() => refreshDiskGuardStatus()).catch(e=>{ $('connHint').textContent=e.message||e; });
+window.addEventListener('takt:locale-change', () => {
+  if(lastWizardCache) renderConnChip(lastWizardCache);
+  if(lastDiskGuardCache) renderDiskGuardStatus(lastDiskGuardCache);
+});
 </script>
 </body></html>

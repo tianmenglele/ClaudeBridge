@@ -41,12 +41,12 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .panel-hd h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff}
 .panel-hd span{font-size:11.5px;color:var(--hint)}
 
-.tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media (max-width:780px){.tools-grid{grid-template-columns:1fr}}
 
 .tool-card{
-  background:#0d111a;border:1px solid var(--line);border-radius:9px;padding:12px 14px;
-  display:grid;gap:8px;
+  background:#0d111a;border:1px solid var(--line);border-radius:10px;padding:16px 18px;
+  display:grid;gap:10px;min-height:112px;align-content:space-between;
 }
 .tool-card .tool-main{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .tool-card.has-up{border-color:rgba(240,193,77,.35);background:linear-gradient(180deg,rgba(240,193,77,.06),#0d111a)}
@@ -54,16 +54,18 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .tool-card.is-running{border-color:rgba(91,157,255,.55);box-shadow:0 0 0 1px rgba(91,157,255,.18) inset}
 .tool-card.is-done{border-color:rgba(107,207,142,.45)}
 .tool-card.is-error{border-color:rgba(255,142,142,.45)}
-.tool-info{min-width:0;display:grid;gap:4px;flex:1}
-.tool-title{font-size:13.5px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
-.ver-row{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
+.tool-info{min-width:0;display:grid;gap:5px;flex:1}
+.tool-title{font-size:14px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ver-row{display:flex;gap:14px;flex-wrap:wrap;font-size:12.5px;color:var(--muted);font-family:ui-monospace,Consolas,monospace}
 .ver-row strong{color:#e6edf7}
 
-.up-list{display:grid;gap:8px}
+.up-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+@media (max-width:780px){.up-list{grid-template-columns:1fr}}
 .up-row{
   display:grid;gap:8px;
-  background:#0d111a;border:1px solid var(--line);border-radius:8px;padding:10px 12px;
+  background:#0d111a;border:1px solid var(--line);border-radius:9px;padding:12px 14px;
 }
+.up-row.is-wide{grid-column:1 / -1}
 .up-row .up-main{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .up-row.has-up{border-color:rgba(240,193,77,.32)}
 .up-row.is-queued{border-color:rgba(91,157,255,.35)}
@@ -179,7 +181,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
         <h2>上游参考项目 <span class="tag" id="upstreamCountTag">—</span></h2>
         <button type="button" id="btnSyncAllRules">同步全部规则</button>
       </div>
-      <details class="takt-fold" id="upstreamFold">
+      <details class="takt-fold" id="upstreamFold" open>
         <summary>参考仓库与安全规则列表</summary>
         <div class="up-list" id="upList">正在加载…</div>
         <div class="up-meta" id="upMeta" style="margin-top:8px"></div>
@@ -495,7 +497,7 @@ function renderOverview(data){
   }).join('');
 
   if (up.localNote) {
-    rows += '<div class="up-row"' + (up.localNote.policyNote ? (' title="' + esc(up.localNote.policyNote) + '"') : '') + '>'
+    rows += '<div class="up-row is-wide"' + (up.localNote.policyNote ? (' title="' + esc(up.localNote.policyNote) + '"') : '') + '>'
       + '<div class="up-main"><div class="up-body">'
       + '<div class="up-title"><span>' + esc(up.localNote.label) + '</span>' + statusTag(up.localNote.status, up.localNote.statusLabel) + '</div>'
       + '</div></div></div>';

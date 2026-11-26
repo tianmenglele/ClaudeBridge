@@ -26,11 +26,14 @@ function killProcessTree(pid, opts = {}) {
   if (!pid || pid <= 0) return;
   if (process.platform === 'win32') {
     const tkArgs = ['/PID', String(pid), '/T', '/F'];
-    const tkOpts = { windowsHide: true, stdio: 'ignore', shell: false };
     try {
       // At process exit the event loop is gone, so taskkill must run synchronously.
-      if (opts.sync) spawnSync('taskkill', tkArgs, { ...tkOpts, timeout: 5000 });
-      else spawn('taskkill', tkArgs, tkOpts).on('error', () => {});
+      // windowsHide must appear literally next to spawn* for tests/windows-hide-spawn.js.
+      if (opts.sync) {
+        spawnSync('taskkill', tkArgs, { windowsHide: true, stdio: 'ignore', shell: false, timeout: 5000 });
+      } else {
+        spawn('taskkill', tkArgs, { windowsHide: true, stdio: 'ignore', shell: false }).on('error', () => {});
+      }
     } catch { /* ignore */ }
     return;
   }

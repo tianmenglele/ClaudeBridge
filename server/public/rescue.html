@@ -16,21 +16,23 @@ body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;ove
 .appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
 .appnav a.on{background:rgba(224,112,112,.14);color:#ffb4b4;font-weight:650;box-shadow:inset 0 0 0 1px rgba(224,112,112,.32)}
 .appnav .spacer{flex:1}
-main{flex:1;min-height:0;padding:16px 20px;max-width:1180px;margin:0 auto;width:100%;overflow:auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:12px;align-content:start}
-@media (max-width:860px){main{grid-template-columns:1fr}}
-.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
-.card.hero{grid-column:1 / -1;border-color:rgba(224,112,112,.35);background:linear-gradient(170deg,#25161e 0%,var(--card) 65%)}
-h1{margin:2px 0 4px;font-size:17px;font-weight:750}
-.lead{color:var(--muted);margin:0;font-size:12px;line-height:1.45}
+main{flex:1;min-height:0;padding:14px 18px;overflow:auto}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.card.hero{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.hero-left{min-width:0}
+h1{margin:0;font-size:17px;font-weight:750;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lead{color:var(--muted);margin:4px 0 0;font-size:12px;line-height:1.45}
 .sec-title{color:#8eb6ff;font-weight:700;font-size:13.5px;margin:0 0 8px}
-.chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:11.5px;font-weight:700;border:1px solid var(--line);margin-top:8px}
+.chip{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;font-size:11px;font-weight:700;border:1px solid var(--line)}
 .chip.ok{color:var(--ok);border-color:var(--ok-line);background:var(--ok-bg)}
 .chip.warn{color:var(--warn);border-color:var(--warn-line);background:var(--warn-bg)}
 .chip.bad{color:var(--bad);border-color:var(--bad-line);background:var(--bad-bg)}
-ul,ol{margin:6px 0 0;padding-left:1.2em;color:var(--muted);font-size:12px}
-.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;background:#0b0f17;border:1px solid var(--line);border-radius:7px;padding:10px;max-height:300px;overflow:auto;color:#c7d3e3}
-.actions{display:grid;gap:8px;margin-top:10px}
-button{appearance:none;border:1px solid var(--line);background:#171f2e;color:var(--fg);border-radius:7px;padding:8px 12px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;text-align:left}
+ul,ol{margin:4px 0 0;padding-left:1.2em;color:var(--muted);font-size:12px}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;white-space:pre-wrap;background:#0b0f17;border:1px solid var(--line);border-radius:7px;padding:10px;max-height:280px;overflow:auto;color:#c7d3e3}
+.actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+@media (max-width:720px){.actions{grid-template-columns:1fr}}
+button{appearance:none;border:1px solid var(--line);background:#171f2e;color:var(--fg);border-radius:7px;padding:8px 12px;font:650 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;text-align:center}
 button.primary{background:#254680;border-color:#487ad0;color:#fff}
 button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
 button:disabled{opacity:.5;cursor:not-allowed}
@@ -55,28 +57,30 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <span class="zone-pill">日常工具</span>
 </nav>
 <main>
-  <div class="card hero">
-    <h1>本机网络急救</h1>
-    <p class="lead">排查并清理损坏的系统代理 / PAC / WinHTTP 配置（不会关闭 Clash/VPN，也不修改 VPS 防火墙或 sshd）。</p>
-    <div id="levelChip" class="chip">状态：检查中…</div>
-    <p id="summary" class="lead" style="margin-top:6px"></p>
-  </div>
-
-  <div class="card">
-    <div class="sec-title">三步急救操作</div>
-    <ul id="issues"></ul>
-    <div class="actions">
-      <button type="button" class="primary" id="btnSnapshot">① 仅保存当前代理快照</button>
-      <button type="button" class="danger" id="btnClearUser" disabled>② 清理用户系统代理与 PAC</button>
-      <button type="button" class="danger" id="btnResetWinHttp" disabled>③ 重置 WinHTTP 为直连</button>
+  <div class="shell">
+    <div class="card hero">
+      <div class="hero-left">
+        <h1>网络急救 <span id="levelChip" class="chip">状态：检查中…</span></h1>
+        <p id="summary" class="lead">清理异常系统代理 / PAC / WinHTTP（不影响 Clash/VPN）。</p>
+      </div>
     </div>
-    <div class="err" id="err"></div>
-    <div class="okmsg" id="okmsg"></div>
-  </div>
 
-  <div class="card">
-    <div class="sec-title">实时代理与 WinHTTP 详情</div>
-    <div class="mono" id="detail">加载中…</div>
+    <div class="card">
+      <div class="sec-title">三步急救操作</div>
+      <ul id="issues"></ul>
+      <div class="actions">
+        <button type="button" class="primary" id="btnSnapshot">① 保存代理快照</button>
+        <button type="button" class="danger" id="btnClearUser" disabled>② 清理系统代理与 PAC</button>
+        <button type="button" class="danger" id="btnResetWinHttp" disabled>③ 重置 WinHTTP 直连</button>
+      </div>
+      <div class="err" id="err"></div>
+      <div class="okmsg" id="okmsg"></div>
+    </div>
+
+    <details class="takt-fold" id="rescueDetailFold">
+      <summary>实时代理与 WinHTTP 详情</summary>
+      <div class="mono" id="detail">加载中…</div>
+    </details>
   </div>
 </main>
 <script>

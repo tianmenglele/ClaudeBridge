@@ -49,16 +49,16 @@ main{flex:1;min-height:0;overflow:auto;padding:12px 18px 16px}
 .mode-card.active-warn .radio-dot{border-color:var(--warn)}
 .mode-card.active-warn .radio-dot::after{background:var(--warn)}
 
-.spec-list{
-  margin:0;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid rgba(255,255,255,.05);
-  display:grid;gap:5px;flex:1;align-content:start;
+.spec-chips{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0}
+.spec-chip{
+  display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;
+  background:var(--panel);border:1px solid rgba(255,255,255,.06);font-size:11px;color:#cdd7e7;
 }
-.spec-item{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:10px;align-items:baseline;font-size:11.5px;line-height:1.42}
-.spec-k{color:#8eb6ff;font-weight:650;white-space:nowrap;min-width:56px}
-.spec-v{color:#cdd7e7}
-.spec-v b.good{color:var(--ok)}.spec-v b.slow{color:var(--warn)}.spec-v b.risk{color:#ffb4b4}
+.spec-chip.good{color:var(--ok);border-color:rgba(107,207,142,.28);background:rgba(107,207,142,.06)}
+.spec-chip.warn{color:var(--warn);border-color:rgba(240,193,77,.28);background:rgba(240,193,77,.06)}
+.mode-summary{margin:0;font-size:12px;color:var(--muted);line-height:1.45}
 
-.mode-meta-line{font-size:11.5px;color:var(--muted);padding:0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mode-meta-line{font-size:11.5px;color:var(--hint);padding:2px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mode-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;margin-top:auto}
 
 /* 通用卡片与表单 */
@@ -186,7 +186,6 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
     <section class="page-top">
       <div>
         <h1>本机桥接</h1>
-        <p>代码 <strong>100% 留在本机硬盘</strong>（绝不上传或存放到 VPS）；方案 A 与方案 B <strong>互斥二选一</strong>，对外出口 IP 均保持在 VPS。</p>
       </div>
       <div class="top-badges">
         <span class="tag mode-pill" id="activeBridgeModeBadge">当前：检测中…</span>
@@ -196,43 +195,41 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
       </div>
     </section>
 
-    <!-- 上半区：互斥二选一单选控制卡（含特点说明 + 配置详情弹窗入口） -->
+    <!-- 上半区：互斥二选一单选控制卡 -->
     <section class="scheme-switcher" aria-label="本机桥接方案互斥选择">
       <div class="mode-card" id="cardModeA">
         <div class="mode-hd">
-          <span class="mode-title"><i class="radio-dot"></i>方案 A · MCP 本机直读写与引擎白名单 <span class="tag ok">推荐</span></span>
+          <span class="mode-title"><i class="radio-dot"></i>方案 A · MCP 本机直读写 <span class="tag ok">推荐</span></span>
           <span class="tag" id="mcpTunBadge">检测中</span>
         </div>
-        <div class="spec-list">
-          <div class="spec-item"><span class="spec-k">代码位置</span><span class="spec-v"><b class="good">100% 留在本机硬盘</b>，不上传、不占用 VPS 磁盘</span></div>
-          <div class="spec-item"><span class="spec-k">工作机制</span><span class="spec-v">通过 :18765 回环 MCP 直接在本机 SSD 读/搜/改代码，并调用 Godot / Blender（34 白名单工具）</span></div>
-          <div class="spec-item"><span class="spec-k">读写效率</span><span class="spec-v"><b class="good">极快</b> — 遍历与搜索均在本机 SSD 执行，跨网只传结果，比跨网挂载快几十倍</span></div>
-          <div class="spec-item"><span class="spec-k">安全隔离</span><span class="spec-v"><b class="good">高隔离</b> — 严格沙箱在已授权项目目录内，不开放本机 Shell，零网络泄漏</span></div>
-          <div class="spec-item"><span class="spec-k">适用场景</span><span class="spec-v">日常主力开发、大型 Godot 工程、本地无头检查与渲染构建</span></div>
+        <div class="spec-chips">
+          <span class="spec-chip good">代码 100% 留本机</span>
+          <span class="spec-chip good">SSD 极速直读</span>
+          <span class="spec-chip good">无 Shell 沙箱</span>
         </div>
+        <p class="mode-summary">经 :18765 回环 MCP 直读写本机项目并调用 Godot / Blender，仅暴露虚拟路径。</p>
         <div class="mode-meta-line" id="summaryToolsA">本机工具：读取中…</div>
         <div class="mode-actions">
           <button type="button" class="primary sm" id="btnSelectA">切换并启用方案 A</button>
-          <button type="button" class="sm" id="btnConfigA">⚙ 配置详情</button>
+          <button type="button" class="sm" id="btnConfigA">⚙ 配置</button>
         </div>
       </div>
 
       <div class="mode-card" id="cardModeB">
         <div class="mode-hd">
-          <span class="mode-title"><i class="radio-dot"></i>方案 B · SSH 反向隧道直连 <span class="tag warn">高权限</span></span>
+          <span class="mode-title"><i class="radio-dot"></i>方案 B · SSH 反向隧道 <span class="tag warn">高权限</span></span>
           <span class="tag" id="sshBridgeTopBadge">检测中</span>
         </div>
-        <div class="spec-list">
-          <div class="spec-item"><span class="spec-k">代码位置</span><span class="spec-v"><b>同样留在本机硬盘</b>（经反向 SSH 执行命令或跨机挂载访问，不存放到 VPS）</span></div>
-          <div class="spec-item"><span class="spec-k">工作机制</span><span class="spec-v">通过 :2222 反向 SSH 隧道，允许 VPS 直接免密执行本机 Windows 命令</span></div>
-          <div class="spec-item"><span class="spec-k">读写效率</span><span class="spec-v"><b class="slow">较慢</b> — 跨网目录挂载/遍历受宽带延迟影响大，不适合大工程全库扫描</span></div>
-          <div class="spec-item"><span class="spec-k">安全隔离</span><span class="spec-v"><b class="risk">高权限</b> — 开放本机命令执行权限，命令回显可能进入 AI 上下文（需勾选确认）</span></div>
-          <div class="spec-item"><span class="spec-k">适用场景</span><span class="spec-v">需直接执行任意未进白名单的本机脚本、或兼容 ssh win-local / SSHFS 挂载工作流</span></div>
+        <div class="spec-chips">
+          <span class="spec-chip">代码留本机</span>
+          <span class="spec-chip">反向端口 :2222</span>
+          <span class="spec-chip warn">需风险确认</span>
         </div>
+        <p class="mode-summary">通过反向 SSH 在本机执行未进白名单命令，输出可能进入对话上下文。</p>
         <div class="mode-meta-line" id="summaryToolsB">本机 OpenSSH：读取中…</div>
         <div class="mode-actions">
           <button type="button" class="sm" id="btnSelectB">切换并启用方案 B</button>
-          <button type="button" class="sm" id="btnConfigB">⚙ 配置详情</button>
+          <button type="button" class="sm" id="btnConfigB">⚙ 配置</button>
         </div>
       </div>
     </section>
@@ -242,11 +239,10 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
     <!-- 下半区：已授权本机项目目录（纯本地代码，不落盘 VPS） -->
     <section class="card" id="authorizedDirsCard">
       <div class="card-hd">
-        <h2>已授权本机项目目录 <span class="tag ok">代码 100% 留在本机 · 零落盘 VPS</span></h2>
+        <h2>已授权本机项目目录 <span class="tag ok">代码留本机 · 零上传</span></h2>
         <a class="nav-btn sm" href="/settings.html#paths">修改授权目录 →</a>
       </div>
       <div id="authorizedDirsList" class="dir-summary">读取已授权本机项目目录中…</div>
-      <p class="hint">方案 A 的本机代码 MCP 工具仅允许读写上述授权目录内的文件，自动拦截越权路径，且绝不向 VPS 磁盘上传代码。</p>
     </section>
   </div>
 </main>
@@ -266,7 +262,7 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
   <div class="dlg-body">
     <section class="panel" id="panelSchemeA" role="tabpanel">
       <div class="safe-banner">
-        通过 SSH 回环反向隧道在 VPS Claude 与本机之间建立沙箱 MCP（:18765）：支持<strong>本机 SSD 直接检索与读写源码</strong>（零代码上传 VPS）并调用 Godot / Blender / 自定义 CLI。对外仅暴露虚拟路径 <code>/workspace</code>、<code>/extra/&lt;alias&gt;</code>、<code>/chats</code>，输出经脱敏防火墙，杜绝命令注入与本机指纹泄漏。
+        通过 :18765 回环 MCP 直读写本机项目并调用工具；对外仅暴露虚拟路径 <code>/workspace</code>、<code>/extra/&lt;alias&gt;</code>、<code>/chats</code>。
       </div>
       <div class="grid-2">
         <div class="zone-box">
@@ -314,7 +310,7 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
 
     <section class="panel" id="panelSchemeB" role="tabpanel" hidden>
       <div class="risk-banner">
-        <strong>高风险提示：</strong>方案 B 允许 VPS 上的 Claude 通过本地回环 SSH 免密执行 Windows 命令；虽然网络连接出口仍在 VPS，但命令输出（含环境变量或内网状态）可能进入对话上下文，请勿让 AI 在本机运行网络探测命令，日常优先使用方案 A。
+        <strong>高风险提示：</strong>方案 B 允许 VPS 免密执行本机 Windows 命令，输出可能进入对话上下文，日常优先使用方案 A。
       </div>
       <div class="status-strip">
         <span class="tag" id="sshdBadge">本机 OpenSSH：检测中…</span>
@@ -354,13 +350,13 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
       <p class="okmsg" id="sshBridgeOk"></p>
       <p class="err" id="sshBridgeErr"></p>
       <pre class="mono" id="sshBridgeProbeOut" hidden></pre>
-      <div class="zone-box">
-        <div class="zone-title">
-          <strong>VPS 侧可直接执行的调用示例（兼容外部反向隧道）</strong>
+      <details>
+        <summary>VPS 侧调用示例</summary>
+        <div class="row" style="justify-content:flex-end;margin-top:6px">
           <button type="button" class="sm" id="btnCopySshCmd">复制示例命令</button>
         </div>
-        <pre class="mono" id="sshBridgeCmdOut">加载中…</pre>
-      </div>
+        <pre class="mono" id="sshBridgeCmdOut" style="margin-top:6px">加载中…</pre>
+      </details>
     </section>
   </div>
 </dialog>

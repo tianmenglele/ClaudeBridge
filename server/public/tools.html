@@ -77,13 +77,16 @@ ul.bounds{margin:0;padding-left:1.2em;color:var(--muted)}
 <main>
   <div class="shell">
     <section class="hero">
-      <div class="kicker">软件内功能 · 按路线</div>
-      <h1>本窗口内能力一览</h1>
-      <p class="lead">按「本机 / 虚拟机 / 云服务器」显示可用项；点卡片在本窗口打开。第三方 CloudCLI（AGPL）默认折叠，不必装。</p>
-      <div class="route-bar" id="routeBar">
-        <button type="button" data-route="local">本机</button>
-        <button type="button" data-route="vm">虚拟机</button>
-        <button type="button" data-route="vps" class="on">云服务器</button>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+        <div>
+          <h1>能力边界</h1>
+          <p class="lead">按接入路线查看本地与远端可用能力。</p>
+        </div>
+        <div class="route-bar" id="routeBar" style="margin:0">
+          <button type="button" data-route="local">本机</button>
+          <button type="button" data-route="vm">虚拟机</button>
+          <button type="button" data-route="vps" class="on">云服务器</button>
+        </div>
       </div>
     </section>
 

@@ -128,8 +128,7 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
   <div class="shell">
     <section class="page-hd">
       <div>
-        <h1>本机环境监测 <span id="statusChip" class="chip idle">尚未监测</span></h1>
-        <p>按需检查杀软状态、网卡绑定、系统代理与 WinHTTP 通道，支持单项或一键修复。</p>
+        <h1>环境监测 <span id="statusChip" class="chip idle">尚未监测</span></h1>
       </div>
       <div class="hd-actions">
         <button type="button" class="primary" id="btnScan">一键监测</button>
@@ -144,10 +143,10 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
     <section class="panel" id="resultPanel">
       <div class="panel-h">
         <h2>监测结果</h2>
-        <span class="tag sec">杀软 / 网卡 · 代理</span>
+        <span class="tag sec">杀软 · 网卡 · 代理</span>
       </div>
       <div id="idleState" class="idle-box">
-        <strong>待扫描</strong> 点击右上角「一键监测」开始检查，问题项与一键修复方案将展示在此处。
+        <strong>待扫描</strong> 点击「一键监测」检查本机环境，问题项与一键修复方案将在此展示。
       </div>
       <div id="resultBody" hidden>
         <p class="summary" id="summary"></p>
@@ -156,34 +155,36 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
       </div>
     </section>
 
-    <div class="grid2">
-      <section class="panel">
-        <div class="panel-h">
-          <h2>安全侧详情</h2>
-          <span class="tag sec">Security</span>
-        </div>
-        <div class="mono" id="secDetail">监测后显示杀软与系统信息</div>
-      </section>
-      <section class="panel">
-        <div class="panel-h">
-          <h2>网络侧详情</h2>
-          <span class="tag net">Network</span>
-        </div>
-        <div class="mono" id="netDetail">监测后显示系统代理 / WinHTTP / 相关进程</div>
-      </section>
-    </div>
-
-    <section class="panel">
-      <div class="panel-h">
-        <h2>执行边界</h2>
-        <span class="tag bound">不会越权</span>
+    <details class="takt-fold" id="monDetailsFold">
+      <summary>技术详情与执行边界（安全 / 网络 / 规则）</summary>
+      <div class="grid2" style="margin-bottom:10px">
+        <section class="panel">
+          <div class="panel-h">
+            <h2>安全侧详情</h2>
+            <span class="tag sec">Security</span>
+          </div>
+          <div class="mono" id="secDetail">监测后显示杀软与系统信息</div>
+        </section>
+        <section class="panel">
+          <div class="panel-h">
+            <h2>网络侧详情</h2>
+            <span class="tag net">Network</span>
+          </div>
+          <div class="mono" id="netDetail">监测后显示系统代理 / WinHTTP / 相关进程</div>
+        </section>
       </div>
-      <ul class="bounds" id="limits">
-        <li>不静默改写：不关闭杀软、不加白名单、不改网卡驱动、不结束 Clash/VPN。</li>
-        <li>可自动修复：清理用户系统代理、重置 WinHTTP、刷新本机 DNS 缓存。</li>
-        <li>系统级引导：多杀软冲突、网卡绑定与 VPN 问题仅唤起系统设置界面。</li>
-      </ul>
-    </section>
+      <section class="panel">
+        <div class="panel-h">
+          <h2>执行边界</h2>
+          <span class="tag bound">不会越权</span>
+        </div>
+        <ul class="bounds" id="limits">
+          <li>不静默改写：不关闭杀软、不加白名单、不改网卡驱动、不结束 Clash/VPN。</li>
+          <li>可自动修复：清理用户系统代理、重置 WinHTTP、刷新本机 DNS 缓存。</li>
+          <li>系统级引导：多杀软冲突、网卡绑定与 VPN 问题仅唤起系统设置界面。</li>
+        </ul>
+      </section>
+    </details>
   </div>
 </main>
 <script>

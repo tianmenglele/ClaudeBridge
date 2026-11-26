@@ -151,8 +151,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <div class="shell">
     <section class="page-hd">
       <div style="min-width:0;flex:1">
-        <h1>组件与规则更新 <span class="tag" id="upSummaryBadge">检测状态加载中…</span></h1>
-        <p>对比 VPS 远端工具版本与上游参考仓库更新，发现新版时提示并通过本页一键升级与同步。</p>
+        <h1>组件更新 <span class="tag" id="upSummaryBadge">检测中…</span></h1>
         <div class="batch-progress" id="batchProgress" aria-live="polite">
           <div class="bp-label" id="batchLabel">准备中…</div>
           <div class="bp-bar"><i id="batchFill"></i></div>
@@ -168,8 +167,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
     <section class="panel" id="toolsPanel">
       <div class="panel-hd">
-        <h2>VPS 远端运行组件</h2>
-        <span id="toolsCheckedHint">对比 VPS 实装版本与 npm 最新正式版</span>
+        <h2>VPS 远端组件</h2>
+        <span id="toolsCheckedHint">当前 / 最新版</span>
       </div>
       <div class="tools-grid" id="toolsGrid"></div>
       <pre class="mono" id="upgradeLog" hidden></pre>
@@ -177,11 +176,14 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
     <section class="panel" id="upstreamPanel">
       <div class="panel-hd">
-        <h2>上游参考项目</h2>
+        <h2>上游参考项目 <span class="tag" id="upstreamCountTag">—</span></h2>
         <button type="button" id="btnSyncAllRules">同步全部规则</button>
       </div>
-      <div class="up-list" id="upList">正在加载…</div>
-      <div class="up-meta" id="upMeta"></div>
+      <details class="takt-fold" id="upstreamFold">
+        <summary>参考仓库与安全规则列表</summary>
+        <div class="up-list" id="upList">正在加载…</div>
+        <div class="up-meta" id="upMeta" style="margin-top:8px"></div>
+      </details>
     </section>
   </div>
 </main>
@@ -437,7 +439,7 @@ function renderOverview(data){
       ? (isClaude ? tt('立即更新 Claude', 'Update Claude now') : tt('立即更新 CloudCLI', 'Update CloudCLI now'))
       : (isClaude ? tt('重装/检查升级', 'Reinstall / check upgrade') : tt('安装/升级到最新', 'Install / upgrade to latest'));
     ensureState(key, 'tool', idleLabel);
-    return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '" data-item-key="' + esc(key) + '">'
+    return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '" data-item-key="' + esc(key) + '"' + (t.runtimeKind ? (' title="' + esc(tt('运行路径模式：', 'Runtime path mode: ') + t.runtimeKind) + '"') : '') + '>'
       + '<div class="tool-main">'
       + '<div class="tool-info">'
       + '<div class="tool-title"><b>' + esc(t.label) + '</b><span class="tag ' + badgeCls + '">' + esc(t.statusLabel) + '</span></div>'
@@ -445,7 +447,6 @@ function renderOverview(data){
       + '<span>' + tt('已装：', 'Installed: ') + '<strong>' + esc(t.installed || tt('未探测（点检查更新）', 'Not probed (Check for updates)')) + '</strong></span>'
       + '<span>' + tt('最新：', 'Latest: ') + '<strong>' + esc(t.latest || tt('未知', 'Unknown')) + '</strong></span>'
       + '</div>'
-      + (t.runtimeKind ? ('<div class="up-meta">' + tt('运行路径模式：', 'Runtime path mode: ') + esc(t.runtimeKind) + '</div>') : '')
       + '</div>'
       + '<button type="button" class="' + (t.hasUpdate ? 'warn-btn' : '') + '" data-item-btn="' + esc(key) + '" data-tool-id="' + esc(t.id) + '">' + idleLabel + '</button>'
       + '</div>'
@@ -479,12 +480,11 @@ function renderOverview(data){
     var key = repoKey(r.id);
     var idleLabel = hasUp ? tt('同步更新', 'Sync update') : tt('重新同步', 'Re-sync');
     ensureState(key, 'repo', idleLabel);
-    return '<div class="up-row' + (hasUp ? ' has-up' : '') + '" data-item-key="' + esc(key) + '">'
+    return '<div class="up-row' + (hasUp ? ' has-up' : '') + '" data-item-key="' + esc(key) + '"' + (r.policyNote ? (' title="' + esc(r.policyNote) + '"') : '') + '>'
       + '<div class="up-main">'
       + '<div class="up-body">'
       + '<div class="up-title"><a href="' + esc(r.url) + '" target="_blank" rel="noopener">' + esc(r.label) + '</a>'
       + statusTag(r.status, r.statusLabel) + '<span class="tag">' + esc(r.license) + '</span></div>'
-      + '<p class="up-desc">' + esc(r.policyNote || '') + '</p>'
       + (ver ? ('<div class="up-meta">' + esc(ver) + '</div>') : '')
       + (r.error ? ('<div class="up-meta" style="color:var(--bad)">' + esc(r.error) + '</div>') : '')
       + '</div>'
@@ -495,12 +495,19 @@ function renderOverview(data){
   }).join('');
 
   if (up.localNote) {
-    rows += '<div class="up-row">'
+    rows += '<div class="up-row"' + (up.localNote.policyNote ? (' title="' + esc(up.localNote.policyNote) + '"') : '') + '>'
       + '<div class="up-main"><div class="up-body">'
       + '<div class="up-title"><span>' + esc(up.localNote.label) + '</span>' + statusTag(up.localNote.status, up.localNote.statusLabel) + '</div>'
-      + '<p class="up-desc">' + esc(up.localNote.policyNote || '') + '</p>'
       + '</div></div></div>';
   }
+  var cntTag = $('upstreamCountTag');
+  if (cntTag) {
+    var rUp = Number(lastOverview.repoUpdatesCount) || 0;
+    cntTag.className = 'tag' + (rUp > 0 ? ' upd' : '');
+    cntTag.textContent = rUp > 0 ? (rUp + tt(' 项可同步', ' to sync')) : (repos.length + tt(' 项', ' items'));
+  }
+  var fold = $('upstreamFold');
+  if (fold && Number(lastOverview.repoUpdatesCount) > 0) fold.open = true;
   $('upList').innerHTML = rows || ('<p class="up-desc">' + tt('暂无监视项', 'No watched items') + '</p>');
   $('upList').querySelectorAll('button[data-sync-id]').forEach(function(btn){
     btn.onclick = function(){
@@ -725,6 +732,8 @@ $('btnUpgradeAll').onclick = function(){
   runJobs(collectPendingUpdateJobs());
 };
 $('btnSyncAllRules').onclick = function(){
+  var fold = $('upstreamFold');
+  if (fold) fold.open = true;
   runJobs(collectAllRuleJobs());
 };
 

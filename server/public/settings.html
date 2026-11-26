@@ -17,16 +17,14 @@ body{margin:0;min-height:100vh;font:13px/1.45 "Microsoft YaHei UI",system-ui,san
 .appnav .spacer{flex:1}
 
 main{
-  flex:1;padding:12px 18px 16px;max-width:1200px;margin:0 auto;width:100%;
-  display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:11px;align-items:start
+  flex:1;padding:12px 18px 16px;max-width:1180px;margin:0 auto;width:100%;
+  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:11px;align-items:start
 }
 .page-top{
-  grid-column:1 / -1;display:flex;align-items:baseline;justify-content:space-between;
-  gap:12px;flex-wrap:wrap;padding:2px 2px 4px;border-bottom:1px solid rgba(255,255,255,.05)
+  grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;
+  gap:10px;flex-wrap:wrap;padding:0 2px 6px;border-bottom:1px solid rgba(255,255,255,.06)
 }
 .page-top h1{margin:0;font-size:17px;font-weight:750;color:#f3f6fc}
-.page-top-sub{margin:0;font-size:12px;color:var(--muted)}
-main > .diag-card{grid-column:1 / -1}
 @media (min-width:901px){#paths{grid-row:span 2}}
 @media (max-width:900px){main{grid-template-columns:1fr}}
 
@@ -35,9 +33,10 @@ h2{margin:0 0 8px;font-size:13.5px;color:var(--label);font-weight:700;display:fl
 p{color:var(--muted);margin:0 0 6px;font-size:12px;line-height:1.45}
 details{border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--panel)}
 summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:12px;user-select:none}
-details.mini-tech{margin-top:8px;padding:5px 9px;background:#0a0e16;border-color:rgba(255,255,255,.05)}
-details.mini-tech summary{font-size:11px;font-weight:500;color:var(--hint)}
-details.mini-tech[open] summary{color:var(--muted)}
+details.mini-tech{margin-top:8px;padding:6px 10px;background:#0a0e16;border-color:rgba(255,255,255,.05)}
+details.mini-tech summary{font-size:11.5px;font-weight:600;color:var(--muted)}
+details.mini-tech[open] summary{color:var(--label)}
+.sub-sec-hd{font-size:12px;font-weight:700;color:var(--label);margin:0 0 6px;display:flex;align-items:center;justify-content:space-between}
 .mono{font-family:ui-monospace,Consolas,monospace;font-size:11px;white-space:pre-wrap;word-break:break-all;margin-top:5px;color:var(--muted)}
 .err{color:#ffb4b4;display:none;font-size:12px;margin:4px 0 0}.err.on{display:block}
 .okmsg{color:var(--ok);display:none;font-size:12px;margin:4px 0 0}.okmsg.on{display:block}
@@ -152,8 +151,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 </nav>
 <main>
   <div class="page-top">
-    <h1>目录与节点设置</h1>
-    <p class="page-top-sub">多项目「1 主目录 + 多子目录」跨目录授权 · 独立聊天归档 · 远端节点与隧道</p>
+    <h1>目录与设置</h1>
   </div>
 
   <!-- 左栏：多项目与工作目录（主目录 + 多个关联子目录） -->
@@ -173,7 +171,6 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="zone-box">
       <div class="zone-title">
         <span class="zone-title-left"><strong>① 项目主目录</strong></span>
-        <span class="zone-sub">作为当前项目工作根路径</span>
       </div>
       <div class="field-with-open">
         <input type="text" id="inpWork" placeholder="D:\Projects\my-app" spellcheck="false"/>
@@ -185,11 +182,11 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="zone-box">
       <div class="zone-title">
         <span class="zone-title-left"><strong>② 关联子目录</strong><span class="tag" id="extraCountBadge">0 个</span></span>
-        <span class="zone-sub">同项目任意对话可直接读写</span>
+        <span class="zone-sub">跨目录授权</span>
       </div>
       <div class="extra-list" id="extraList" aria-live="polite"></div>
       <div class="extra-add">
-        <input type="text" id="inpExtraNew" placeholder="输入或浏览添加关联子目录绝对路径（回车添加）" spellcheck="false" autocomplete="off"/>
+        <input type="text" id="inpExtraNew" placeholder="输入或浏览添加关联子目录路径（回车添加）" spellcheck="false" autocomplete="off"/>
         <button type="button" class="sm" id="btnPickExtra" title="浏览本机目录">浏览…</button>
         <button type="button" class="sm" id="btnExtraAdd">添加</button>
       </div>
@@ -206,10 +203,9 @@ button:disabled{opacity:.48;cursor:not-allowed}
     </div>
   </div>
 
-  <!-- 右上栏：聊天记录存储（独立分区） -->
+  <!-- 右上栏：聊天记录存储（独立分区） + 关闭按钮行为 -->
   <div class="card" id="chatsCard">
     <h2>聊天记录存储 <span class="tag">独立分区</span></h2>
-    <p>集中归档 Claude 对话记录与远端 <code>~/.claude/projects</code> 挂载（增量同步到本机 chatsDir，历史对话完整保留），与项目源码隔离。同步状态见下方节点列表。</p>
     <div class="field-with-browse">
       <input type="text" id="inpChats" placeholder="D:\ClaudeChats" spellcheck="false"/>
       <button type="button" class="sm" id="btnPickChats" title="浏览本机目录">浏览…</button>
@@ -226,28 +222,27 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="sep"></div>
     <div class="path dim" id="chatsRoot">本机根目录：读取中…</div>
     <div id="chatsList" class="chat-node-list"><span class="hint">正在读取节点挂载状态…</span></div>
-  </div>
 
-  <!-- 桌面壳：关闭按钮行为 -->
-  <div class="card" id="shellCloseCard">
-    <h2>关闭按钮行为</h2>
-    <p>控制桌面壳（ClaudeBridge.exe）点击窗口关闭按钮时的默认动作；可随时在此改回。</p>
-    <div class="proj-inline">
-      <label class="proj-inline-lbl" for="selCloseAction">关闭时</label>
-      <select id="selCloseAction" style="flex:1;min-width:0;max-width:420px;height:34px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 10px">
-        <option value="ask">每次询问</option>
-        <option value="tray">最小化到系统托盘</option>
-        <option value="exit">直接退出软件</option>
-      </select>
-      <div class="btn-group">
-        <button type="button" class="primary sm" id="btnSaveCloseAction">保存</button>
+    <div class="sep"></div>
+    <div id="shellCloseCard">
+      <div class="sub-sec-hd"><span>关闭按钮行为</span></div>
+      <div class="proj-inline">
+        <label class="proj-inline-lbl" for="selCloseAction">关闭时</label>
+        <select id="selCloseAction" style="flex:1;min-width:0;max-width:420px;height:32px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 10px">
+          <option value="ask">每次询问</option>
+          <option value="tray">最小化到系统托盘</option>
+          <option value="exit">直接退出软件</option>
+        </select>
+        <div class="btn-group">
+          <button type="button" class="primary sm" id="btnSaveCloseAction">保存</button>
+        </div>
       </div>
+      <span class="okmsg" id="closeActionOk" style="margin:4px 0 0"></span>
+      <span class="err" id="closeActionErr" style="margin:4px 0 0"></span>
     </div>
-    <span class="okmsg" id="closeActionOk" style="margin:0"></span>
-    <span class="err" id="closeActionErr" style="margin:0"></span>
   </div>
 
-  <!-- 右下栏：节点与 CloudCLI 隧道 -->
+  <!-- 右下栏：节点与 CloudCLI 隧道（含折叠诊断信息） -->
   <div class="card" id="nodes">
     <h2>节点与 CloudCLI 隧道</h2>
     <div class="tunnel-card">
@@ -264,10 +259,8 @@ button:disabled{opacity:.48;cursor:not-allowed}
     <div class="node-sec-label">远端节点</div>
     <div id="nodeList" class="node-list"><span class="hint">正在读取节点…</span></div>
     <p class="err" id="nodeErr"></p>
-  </div>
 
-  <div class="card diag-card">
-    <details id="diag">
+    <details class="mini-tech" id="diag" style="margin-top:10px">
       <summary>环境诊断信息</summary>
       <div class="mono" id="diagOut">加载中…</div>
       <p class="err" id="err"></p>

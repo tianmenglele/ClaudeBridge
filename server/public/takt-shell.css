@@ -132,8 +132,8 @@ body.takt-compact{
 }
 
 /* ——— 非主页日常子页统一排版 ——— */
-body:not(.takt-dashboard) main{padding:16px 20px 22px !important}
-body:not(.takt-dashboard) .shell{gap:12px !important;max-width:1180px !important}
+body:not(.takt-dashboard) main{padding:13px 18px 18px !important}
+body:not(.takt-dashboard) .shell{gap:10px !important;max-width:1180px !important}
 
 body:not(.takt-dashboard) .card,
 body:not(.takt-dashboard) .panel,
@@ -142,12 +142,35 @@ body:not(.takt-dashboard) section.hero,
 body:not(.takt-dashboard) section.panel{
   border:1px solid rgba(255,255,255,.07) !important;
   border-radius:10px !important;
-  padding:14px 16px !important;
+  padding:13px 15px !important;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.025) !important;
   background:var(--takt-card) !important;
   margin-bottom:0;
   filter:none !important;
 }
+body:not(.takt-dashboard) #diskGuardPanel .dg-card{
+  padding:11px 12px !important;
+  background:#0d111a !important;
+  border-radius:8px !important;
+}
+details.takt-fold{
+  border:1px solid var(--takt-line);
+  border-radius:9px;
+  padding:9px 13px;
+  background:var(--takt-card);
+}
+details.takt-fold > summary{
+  cursor:pointer;list-style:none;font-size:12.5px;font-weight:650;
+  color:var(--takt-acc-hi);user-select:none;display:flex;align-items:center;justify-content:space-between;gap:8px;
+}
+details.takt-fold > summary::-webkit-details-marker{display:none}
+details.takt-fold > summary::after{
+  content:"展开 ▾";font-size:11px;font-weight:500;color:var(--takt-hint);flex:0 0 auto;
+}
+details.takt-fold[open] > summary::after{content:"收起 ▴"}
+html[lang="en"] details.takt-fold > summary::after{content:"Expand ▾"}
+html[lang="en"] details.takt-fold[open] > summary::after{content:"Collapse ▴"}
+details.takt-fold[open] > summary{margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.06)}
 body:not(.takt-dashboard) .hero,
 body:not(.takt-dashboard) .card.hero{
   background:linear-gradient(175deg,#151d2d 0%,var(--takt-card) 100%) !important;

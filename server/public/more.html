@@ -65,32 +65,31 @@ button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
 <main>
   <div class="shell">
     <section class="page-hd">
-      <h1>系统与向导工具</h1>
-      <p class="lead">配置向导入口、能力概览、运行日志与本机后台进程控制。</p>
+      <h1>系统更多</h1>
     </section>
 
-    <div class="grid2">
+    <div class="grid2" style="align-items:stretch">
       <section class="panel">
         <h2>向导与能力</h2>
         <div class="list">
           <div class="item">
             <div class="item-body">
-              <p class="item-title">打开配置向导</p>
-              <p class="item-desc">检查或修改 SSH 连接、主机指纹、保活组件与安装计划。</p>
+              <p class="item-title">配置向导</p>
+              <p class="item-desc">修改 SSH、主机指纹与安装计划</p>
             </div>
             <a class="btn" href="/wizard.html">打开向导</a>
           </div>
           <div class="item">
             <div class="item-body">
-              <p class="item-title">回到欢迎页</p>
-              <p class="item-desc">重新选择接入路线（云服务器 / 虚拟机 / 本机）。</p>
+              <p class="item-title">欢迎页</p>
+              <p class="item-desc">重新选择接入路线</p>
             </div>
             <a class="btn" href="/welcome.html">打开欢迎页</a>
           </div>
           <div class="item">
             <div class="item-body">
-              <p class="item-title">按路线查看能力边界</p>
-              <p class="item-desc">浏览当前接入路线的可启用能力说明。</p>
+              <p class="item-title">能力边界</p>
+              <p class="item-desc">按路线查看可启用能力</p>
             </div>
             <a class="btn" href="/tools.html">查看能力</a>
           </div>
@@ -102,22 +101,22 @@ button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
         <div class="list">
           <div class="item">
             <div class="item-body">
-              <p class="item-title">查看运行日志</p>
-              <p class="item-desc">弹出脱敏后的桌面与服务端运行日志（需在桌面壳内）。</p>
+              <p class="item-title">运行日志</p>
+              <p class="item-desc">查看脱敏后的桌面与服务端日志</p>
             </div>
             <button type="button" id="btnLogs">查看日志</button>
           </div>
           <div class="item">
             <div class="item-body">
-              <p class="item-title">在默认浏览器调试本页</p>
-              <p class="item-desc">用系统默认浏览器独立打开当前管理地址。</p>
+              <p class="item-title">浏览器打开</p>
+              <p class="item-desc">用默认浏览器独立打开本页</p>
             </div>
             <button type="button" class="warn" id="btnOpenExternal">浏览器打开</button>
           </div>
           <div class="item">
             <div class="item-body">
-              <p class="item-title">停止本机后台服务</p>
-              <p class="item-desc">停止本地服务与隧道（不影响你的 VPS 文件与设置）。</p>
+              <p class="item-title">停止后台服务</p>
+              <p class="item-desc">停止本地服务与隧道（不影响 VPS）</p>
             </div>
             <button type="button" class="danger" id="btnStopSvc">停止服务</button>
           </div>

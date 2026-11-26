@@ -118,8 +118,7 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
   <div class="shell">
     <section class="page-hd">
       <div>
-        <h1>远程维护与高风险预演</h1>
-        <p>管理远程桌面转发、出入口 IP 核对与高风险桥接预演；高风险操作均需确认且绝不静默改防火墙。</p>
+        <h1>远程维护</h1>
       </div>
       <div class="conn-chip" id="connHint">正在读取连接状态…</div>
     </section>
@@ -127,26 +126,25 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
     <div id="diskGuard">
     <section class="panel" id="diskGuardPanel">
       <div class="dg-head">
-        <h2 style="margin:0">VPS 磁盘防满盘治理（手动配置与执行） <span class="tag" id="dgDiskChip">—</span></h2>
+        <h2 style="margin:0">VPS 磁盘防满盘治理 <span class="tag" id="dgDiskChip">—</span></h2>
         <div class="row">
           <button type="button" id="btnDgRefresh">刷新状态</button>
           <button type="button" class="primary" id="btnDgApplyAll">一键应用全部 3 项</button>
         </div>
       </div>
-      <p class="muted">永久治理：journald 上限 · rsyslog/xrdp/xray 轮转 · 每日清理旧版 Claude/npm 缓存。需 sudo -n；不会静默改防火墙。</p>
       <div class="grid-3">
         <section class="panel dg-card">
-          <h2>① systemd-journald 上限 <span class="tag" id="dgJournalBadge">—</span></h2>
+          <h2>① journald 日志上限 <span class="tag" id="dgJournalBadge">—</span></h2>
           <label class="field-lbl">SystemMaxUse (MB)<input id="dgJournalMaxMb" type="number" min="20" max="500" value="80"></label>
           <div class="dg-actions"><button type="button" id="btnDgApplyJournal">应用并回收</button></div>
         </section>
         <section class="panel dg-card">
           <h2>② rsyslog / xrdp / xray 轮转 <span class="tag" id="dgLogrotateBadge">—</span></h2>
           <div class="mini-fields">
-            <label class="field-lbl">syslog maxsize (MB)<input id="dgSyslogMaxMb" type="number" min="10" max="200" value="50"></label>
-            <label class="field-lbl">服务日志 maxsize (MB)<input id="dgServiceLogMaxMb" type="number" min="10" max="200" value="30"></label>
+            <label class="field-lbl">syslog (MB)<input id="dgSyslogMaxMb" type="number" min="10" max="200" value="50"></label>
+            <label class="field-lbl">服务日志 (MB)<input id="dgServiceLogMaxMb" type="number" min="10" max="200" value="30"></label>
           </div>
-          <div class="dg-actions"><button type="button" id="btnDgApplyLogrotate">写入并立即轮转</button></div>
+          <div class="dg-actions"><button type="button" id="btnDgApplyLogrotate">写入并轮转</button></div>
         </section>
         <section class="panel dg-card">
           <h2>③ 每日旧版 Claude+npm <span class="tag" id="dgCronBadge">—</span></h2>
@@ -156,80 +154,86 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
             <label class="field-lbl">分 (0-59)<input id="dgCronMinute" type="number" min="0" max="59" value="15"></label>
           </div>
           <div class="dg-actions">
-            <button type="button" id="btnDgApplyCron">保存定时任务</button>
-            <button type="button" id="btnDgPruneNow">立即清理一次</button>
+            <button type="button" id="btnDgApplyCron">保存定时</button>
+            <button type="button" id="btnDgPruneNow">立即清理</button>
           </div>
         </section>
       </div>
-      <pre class="mono" id="dgOut">（尚未刷新）</pre>
+      <details class="takt-fold" id="dgOutFold">
+        <summary>查看原始状态与执行日志</summary>
+        <pre class="mono" id="dgOut">（尚未刷新）</pre>
+      </details>
     </section>
     </div>
 
-    <div class="grid-2">
-      <section class="panel">
+    <section class="panel">
+      <div class="dg-head">
         <h2>远程桌面 (RDP) 隧道转发</h2>
-        <p class="muted" id="launchHint">通过 SSH 回环转发 127.0.0.1:13389 后在本机启动 mstsc 连接 VPS 桌面（不与 SSH/工作台入口重复）。</p>
         <div class="row">
           <button type="button" class="primary" id="btnRdpFwd">复制 RDP 转发命令</button>
           <button type="button" id="btnRdpOpen">启动 mstsc · 127.0.0.1:13389</button>
         </div>
-        <pre class="mono" id="launchOut">（尚无）</pre>
-      </section>
+      </div>
+      <p class="muted" id="launchHint">通过 SSH 回环转发 127.0.0.1:13389 后启动 mstsc 连接 VPS 桌面。</p>
+      <pre class="mono" id="launchOut" hidden>（尚无）</pre>
+    </section>
 
-      <section class="panel">
-        <h2>出入口 IP 核对 <span class="tag C">C 高风险</span></h2>
-        <p class="risk-banner">修改路由或锁定出口可能导致断网或失联。本页默认只核对地址并写状态，不静默修改 nftables。</p>
-        <div class="ip-fields">
-          <label class="field-lbl">入口 IP<input id="ingressIp" type="text" placeholder="服务器绑定 IPv4"></label>
-          <label class="field-lbl">出口 IP<input id="egressIp" type="text" placeholder="期望出站源地址"></label>
-        </div>
-        <div class="row">
-          <label class="check"><input type="checkbox" id="lockEgress"> 尝试固定出口（仅核对状态）</label>
-          <label class="check"><input type="checkbox" id="ipRiskAck"> 我已了解断网风险并备好云控制台救援</label>
-        </div>
-        <div class="row">
-          <button type="button" id="btnIpPreview">预演</button>
-          <button type="button" class="danger" id="btnIpApply" disabled>应用核对</button>
-        </div>
-        <pre class="mono" id="ipOut">（尚未预演）</pre>
-      </section>
-    </div>
+    <details class="takt-fold" id="highRiskFold">
+      <summary>高风险预演与第三方桥接（IP 核对 / 公网警示 / 远程控制 / Codex 桥接）</summary>
+      <div class="grid-2" style="align-items:stretch">
+        <section class="panel">
+          <h2>出入口 IP 核对 <span class="tag C">C 高风险</span></h2>
+          <p class="risk-banner">仅核对地址并写状态，不静默修改 nftables。</p>
+          <div class="ip-fields">
+            <label class="field-lbl">入口 IP<input id="ingressIp" type="text" placeholder="服务器绑定 IPv4"></label>
+            <label class="field-lbl">出口 IP<input id="egressIp" type="text" placeholder="期望出站源地址"></label>
+          </div>
+          <div class="row">
+            <label class="check"><input type="checkbox" id="lockEgress"> 尝试固定出口（仅核对状态）</label>
+            <label class="check"><input type="checkbox" id="ipRiskAck"> 我已了解断网风险并备好救援</label>
+          </div>
+          <div class="row">
+            <button type="button" id="btnIpPreview">预演</button>
+            <button type="button" class="danger" id="btnIpApply" disabled>应用核对</button>
+          </div>
+          <pre class="mono" id="ipOut" hidden></pre>
+        </section>
 
-    <div class="grid-3">
-      <section class="panel">
-        <h2>CloudCLI 公网风险预演 <span class="tag C">C 极高风险</span></h2>
-        <p class="risk-banner">公网直接暴露网页控制台等同暴露账号与代码权限。云桥台拒绝自动执行开放，仅展示安全警示。</p>
-        <div><button type="button" class="danger" id="btnCloudPublic">查看风险预演</button></div>
-        <pre class="mono" id="cloudPubOut">（未查看）</pre>
-      </section>
+        <section class="panel">
+          <h2>CloudCLI 公网风险预演 <span class="tag C">C 极高风险</span></h2>
+          <p class="risk-banner">拒绝自动对公网开放网页控制台，仅展示风险警示。</p>
+          <div><button type="button" class="danger" id="btnCloudPublic">查看风险预演</button></div>
+          <pre class="mono" id="cloudPubOut" hidden></pre>
+        </section>
 
-      <section class="panel">
-        <h2>本机远程控制说明 <span class="tag C">C 极高风险</span></h2>
-        <p class="muted">生成远端 AI 访问本机受限目录的手动配置指引，不静默请求管理员或安装系统服务。</p>
-        <label class="check"><input type="checkbox" id="hostRiskAck"> 我理解并确认相关权限风险</label>
-        <div class="row">
-          <label class="field-lbl" style="flex:1">SSH 别名<input id="hostAlias" type="text" value="win" maxlength="32"></label>
-          <button type="button" class="danger" id="btnHostPlan" disabled style="align-self:end">生成启用说明</button>
-        </div>
-        <pre class="mono" id="hostOut">（未生成）</pre>
-      </section>
+        <section class="panel">
+          <h2>本机远程控制说明 <span class="tag C">C 极高风险</span></h2>
+          <p class="muted">生成手动配置指引，不静默安装系统服务。</p>
+          <label class="check"><input type="checkbox" id="hostRiskAck"> 我理解并确认相关权限风险</label>
+          <div class="row">
+            <label class="field-lbl" style="flex:1">SSH 别名<input id="hostAlias" type="text" value="win" maxlength="32"></label>
+            <button type="button" class="danger" id="btnHostPlan" disabled style="align-self:end">生成启用说明</button>
+          </div>
+          <pre class="mono" id="hostOut" hidden></pre>
+        </section>
 
-      <section class="panel">
-        <h2>Codex ↔ Claude 桥接 <span class="tag B">B 第三方</span></h2>
-        <p class="muted">本机 Codex 经 SSH 桥接调用远端已登录 Claude CLI 的接入参数模板（非官方方案）。</p>
-        <label class="check"><input type="checkbox" id="bridgeRiskAck"> 我接受第三方桥接方案说明</label>
-        <div class="mini-fields">
-          <label class="field-lbl">默认模型<input id="bridgeModel" type="text" value="sonnet"></label>
-          <label class="field-lbl">本机端口<input id="bridgePort" type="number" value="18797" min="1024" max="65535"></label>
-        </div>
-        <div><button type="button" id="btnBridge" disabled>生成接入说明</button></div>
-        <pre class="mono" id="bridgeOut">（未生成）</pre>
-      </section>
-    </div>
+        <section class="panel">
+          <h2>Codex ↔ Claude 桥接 <span class="tag B">B 第三方</span></h2>
+          <p class="muted">本机 Codex 经 SSH 调用远端 Claude 的接入参数模板。</p>
+          <label class="check"><input type="checkbox" id="bridgeRiskAck"> 我接受第三方桥接方案说明</label>
+          <div class="mini-fields">
+            <label class="field-lbl">默认模型<input id="bridgeModel" type="text" value="sonnet"></label>
+            <label class="field-lbl">本机端口<input id="bridgePort" type="number" value="18797" min="1024" max="65535"></label>
+          </div>
+          <div><button type="button" id="btnBridge" disabled>生成接入说明</button></div>
+          <pre class="mono" id="bridgeOut" hidden></pre>
+        </section>
+      </div>
+    </details>
 
-    <details class="panel fold-panel">
-      <summary>Safe Code 能力对齐清单（按需展开）</summary>
-      <div class="grid" id="featGrid" style="margin-top:8px"></div>
+    <details class="takt-fold">
+      <summary>Safe Code 能力对齐清单</summary>
+      <div class="grid" id="featGrid"></div>
     </details>
   </div>
 </main>
@@ -327,8 +331,9 @@ $('btnIpPreview').onclick=async()=>{
     const j=await api('/api/maintain/ip-policy/preview',{method:'POST',body:JSON.stringify({
       ingress:$('ingressIp').value.trim(), egress:$('egressIp').value.trim(), lockEgress:$('lockEgress').checked
     })});
+    $('ipOut').hidden=false;
     $('ipOut').textContent=(j.note?j.note+'\n\n':'')+(j.preview||'');
-  }catch(e){ $('ipOut').textContent=e.message||e; }
+  }catch(e){ $('ipOut').hidden=false; $('ipOut').textContent=e.message||e; }
 };
 $('btnIpApply').onclick=async()=>{
   if(!$('ipRiskAck').checked) return;
@@ -338,13 +343,15 @@ $('btnIpApply').onclick=async()=>{
     const j=await api('/api/maintain/ip-policy/apply',{method:'POST',body:JSON.stringify({
       ingress:$('ingressIp').value.trim(), egress:$('egressIp').value.trim(), lockEgress:$('lockEgress').checked, riskAck:true
     })});
+    $('ipOut').hidden=false;
     $('ipOut').textContent=JSON.stringify(j,null,2);
-  }catch(e){ $('ipOut').textContent=e.message||e; }
+  }catch(e){ $('ipOut').hidden=false; $('ipOut').textContent=e.message||e; }
 };
 $('btnCloudPublic').onclick=async()=>{
   const ok=await confirmRisk('CloudCLI 公网开放','<p class="risk-banner">极高风险：云桥台<strong>不会替你执行</strong>开放，仅展示警告预演。</p>');
   if(!ok) return;
   const j=await api('/api/maintain/cloud-public/preview');
+  $('cloudPubOut').hidden=false;
   $('cloudPubOut').textContent=(j.note||'')+'\n\n'+(j.preview||'');
 };
 $('hostRiskAck').onchange=()=>{ $('btnHostPlan').disabled=!$('hostRiskAck').checked; };
@@ -352,6 +359,7 @@ $('btnHostPlan').onclick=async()=>{
   const ok=await confirmRisk('本机远程控制','<p class="risk-banner">将生成启用指引。启用后远端 AI 可能以当前 Windows 用户权限操作本机。</p>');
   if(!ok) return;
   const j=await api('/api/maintain/host-control/plan',{method:'POST',body:JSON.stringify({alias:$('hostAlias').value.trim()||'win',riskAck:true})});
+  $('hostOut').hidden=false;
   $('hostOut').textContent=j.plan||j.error||'';
 };
 $('bridgeRiskAck').onchange=()=>{ $('btnBridge').disabled=!$('bridgeRiskAck').checked; };
@@ -359,6 +367,7 @@ $('btnBridge').onclick=async()=>{
   const j=await api('/api/maintain/codex-bridge/plan',{method:'POST',body:JSON.stringify({
     model:$('bridgeModel').value.trim()||'sonnet', port:Number($('bridgePort').value)||18797, riskAck:true
   })});
+  $('bridgeOut').hidden=false;
   $('bridgeOut').textContent=j.plan||j.error||'';
 };
 function dgCollectOpts(actions){
@@ -446,6 +455,8 @@ async function refreshDiskGuardStatus(){
 async function applyDiskGuard(actions){
   const opts = dgCollectOpts(actions);
   setDiskGuardBusy(true);
+  const fold = $('dgOutFold');
+  if(fold) fold.open = true;
   $('dgOut').textContent = '正在应用：' + (actions || ['all']).join(',') + ' …';
   try{
     const j = await api('/api/vps/disk-guard/apply', { method: 'POST', body: JSON.stringify(opts) });

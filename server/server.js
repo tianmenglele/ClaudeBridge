@@ -37,6 +37,7 @@ const claudeChatsMount = require('./claude-chats-mount');
 const uiPrefs = require('./ui-prefs');
 const claudeUsage = require('./claude-usage');
 const vpsSafeBrowser = require('./vps-safe-browser');
+const collabClaudeBridge = require('./collab-claude-bridge');
 
 platform.ensureDataDirs();
 
@@ -4759,6 +4760,44 @@ const server = http.createServer(async (req, res) => {
     if (req.headers.origin && req.method !== 'GET' && req.method !== 'HEAD' && !isSameLocalOrigin(req.headers.origin)) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       res.end('Forbidden origin');
+      return;
+    }
+
+    // AIDeck collab: loopback + Bearer only (Origin 可空；仍强制 verifyCollabAuth)。
+    if (
+      (req.method === 'GET' && u.pathname === '/api/collab/status')
+      || (req.method === 'POST' && u.pathname === '/api/collab/claude-exec')
+    ) {
+      const auth = collabClaudeBridge.verifyCollabAuth(req, cfg.getMcpToken());
+      if (!auth.ok) {
+        sendJson(res, auth.statusCode, { ok: false, error: auth.error });
+        return;
+      }
+      try {
+        if (req.method === 'GET' && u.pathname === '/api/collab/status') {
+          const st = await collabClaudeBridge.getCollabStatus({
+            vpsWizard,
+            sshCreds,
+            bridge: require('./cloudcli-bridge'),
+            cfg,
+            uiPrefs,
+          });
+          sendJson(res, 200, st);
+          return;
+        }
+        const body = await readJsonBody(req);
+        const out = await collabClaudeBridge.executeCollabClaude(body || {}, {
+          vpsWizard,
+          sshCreds,
+          sshExec,
+          cfg,
+          uiPrefs,
+          bridge: require('./cloudcli-bridge'),
+        });
+        sendJson(res, 200, out);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
       return;
     }
 

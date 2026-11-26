@@ -1207,6 +1207,78 @@ PY
 `);
 }
 
+/**
+ * Safe bash snippet: keep the active Claude binary, delete other entries under
+ * ~/.local/share/claude/versions, then clear npm cacache/logs.
+ * Sets REMOVED_VERSIONS (integer) for callers that need a count.
+ */
+function buildPruneOldClaudeVersionsSnippet() {
+  return `
+ACTIVE="$(readlink -f "$HOME/.local/bin/claude" 2>/dev/null || readlink -f "\${CLAUDE_BIN:-}" 2>/dev/null || true)"
+REMOVED_VERSIONS="\${REMOVED_VERSIONS:-0}"
+if [ -n "$ACTIVE" ] && [ -x "$ACTIVE" ] && [ -d "$HOME/.local/share/claude/versions" ]; then
+  for _takt_ver in "$HOME/.local/share/claude/versions"/*; do
+    [ -e "$_takt_ver" ] || continue
+    _takt_rp="$(readlink -f "$_takt_ver" 2>/dev/null || true)"
+    if [ -n "$_takt_rp" ] && [ "$_takt_rp" = "$ACTIVE" ]; then
+      continue
+    fi
+    if [ -d "$_takt_ver" ]; then
+      rm -rf "$_takt_ver" 2>/dev/null || true
+    else
+      rm -f "$_takt_ver" 2>/dev/null || true
+    fi
+    REMOVED_VERSIONS=$((REMOVED_VERSIONS + 1))
+  done
+fi
+rm -rf "$HOME/.npm/_cacache" "$HOME/.npm/_logs" 2>/dev/null || true
+`.trim();
+}
+
+/** Lightweight read-only disk probe for `/`; emits TAKT_VPS_DISK_JSON:{...}. */
+function buildVpsDiskProbeScript() {
+  return unixScript(`
+set +e
+DF_LINE="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $2" "$3" "$4" "$5}')"
+TOTAL_MB=0; USED_MB=0; AVAIL_MB=0; USE_PCT=0
+if [ -n "$DF_LINE" ]; then
+  TOTAL_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $1+0}')"
+  USED_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $2+0}')"
+  AVAIL_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $3+0}')"
+  USE_PCT="$(printf '%s\\n' "$DF_LINE" | awk '{gsub(/%/,"",$4); print $4+0}')"
+fi
+printf 'TAKT_VPS_DISK_JSON:{"totalMb":%s,"usedMb":%s,"availMb":%s,"usePct":%s}\\n' "$TOTAL_MB" "$USED_MB" "$AVAIL_MB" "$USE_PCT"
+`);
+}
+
+/**
+ * Safe cache cleanup: prune old Claude versions + npm cache, vacuum journal,
+ * apt-get clean (sudo -n only). Emits TAKT_VPS_DISK_CLEANUP_JSON:{...}.
+ */
+function buildVpsSafeCacheCleanupScript() {
+  return unixScript(`
+set +e
+BEFORE_AVAIL="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4+0}')"
+BEFORE_AVAIL="\${BEFORE_AVAIL:-0}"
+REMOVED_VERSIONS=0
+${buildPruneOldClaudeVersionsSnippet()}
+sudo -n journalctl --vacuum-size=80M 2>/dev/null || true
+sudo -n apt-get clean 2>/dev/null || true
+DF_LINE="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $2" "$3" "$4" "$5}')"
+TOTAL_MB=0; USED_MB=0; AFTER_AVAIL=0; USE_PCT=0
+if [ -n "$DF_LINE" ]; then
+  TOTAL_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $1+0}')"
+  USED_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $2+0}')"
+  AFTER_AVAIL="$(printf '%s\\n' "$DF_LINE" | awk '{print $3+0}')"
+  USE_PCT="$(printf '%s\\n' "$DF_LINE" | awk '{gsub(/%/,"",$4); print $4+0}')"
+fi
+FREED_MB=$((AFTER_AVAIL - BEFORE_AVAIL))
+if [ "$FREED_MB" -lt 0 ] 2>/dev/null; then FREED_MB=0; fi
+printf 'TAKT_VPS_DISK_CLEANUP_JSON:{"beforeAvailMb":%s,"afterAvailMb":%s,"freedMb":%s,"totalMb":%s,"usedMb":%s,"usePct":%s,"removedVersions":%s}\\n' \\
+  "$BEFORE_AVAIL" "$AFTER_AVAIL" "$FREED_MB" "$TOTAL_MB" "$USED_MB" "$USE_PCT" "$REMOVED_VERSIONS"
+`);
+}
+
 /** 升级远端用户隔离版 CloudCLI (@cloudcli-ai/cloudcli@latest) 并平滑重启守护进程。 */
 function buildCloudCliUpgradeScript() {
   return unixScript(`
@@ -1224,6 +1296,9 @@ sleep 0.4
 bash "$HOME/.takt/cloudcli/start.sh"
 NEW_VER="$(python3 -c 'import json,pathlib; p=pathlib.Path.home()/".takt/cloudcli/node_modules/@cloudcli-ai/cloudcli/package.json"; print(json.loads(p.read_text()).get("version","") if p.exists() else "")' || true)"
 echo "CLOUDCLI_UPGRADE_OK version=$NEW_VER"
+REMOVED_VERSIONS=0
+${buildPruneOldClaudeVersionsSnippet()}
+echo "CLOUDCLI_PRUNE_DONE removed=$REMOVED_VERSIONS"
 `);
 }
 
@@ -1259,6 +1334,9 @@ ${buildCloudCliFilesWriter().trim()}
 bash "$HOME/.takt/cloudcli/apply-onboarding.sh" || true
 NEW_VER="$("$CLAUDE_BIN" --version 2>/dev/null | head -n 1 || true)"
 echo "CLAUDE_UPGRADE_OK version=$NEW_VER"
+REMOVED_VERSIONS=0
+${buildPruneOldClaudeVersionsSnippet()}
+echo "CLAUDE_PRUNE_DONE removed=$REMOVED_VERSIONS"
 `);
 }
 
@@ -1275,6 +1353,9 @@ module.exports = {
   buildRemoteToolsInspectScript,
   buildCloudCliUpgradeScript,
   buildClaudeCliUpgradeScript,
+  buildPruneOldClaudeVersionsSnippet,
+  buildVpsDiskProbeScript,
+  buildVpsSafeCacheCleanupScript,
   buildCloudCliEnvSh,
   buildCloudCliOnboardingPython,
   buildCloudCliProjectsSyncPython,

@@ -376,6 +376,16 @@ check(
     /rawVpsEgress/.test(home) &&
     /rawVpsEndpoint/.test(home)
 );
+check(
+  'homeVpsDiskMonitorCleanup',
+  /btnVpsDiskCleanup/.test(home) &&
+    /vpsDiskSnap/.test(home) &&
+    /scheduleVpsDiskProbe/.test(home) &&
+    /renderVpsDiskUi/.test(home) &&
+    /\/api\/vps\/disk/.test(home) &&
+    /\/api\/vps\/disk-cleanup/.test(home) &&
+    /runVpsDiskCleanup/.test(home)
+);
 check('homeNoUndefinedQuotaCooldown', !/updateRefreshCooldownBtn/.test(home) && /updateRefreshQuotaBtn/.test(home));
 check(
   'homeRemoteAccessDialog',
@@ -964,6 +974,24 @@ check('shellSoftRestart', /RestartServicesForUpgrade/.test(svc) && /RequiredUiAs
 
 const envDesktop = fs.readFileSync(path.join(root, 'server/env-desktop.js'), 'utf8');
 check('envDesktopPort3101AndTools', /3101/.test(envDesktop) && /projects_sync\.py/.test(envDesktop) && /buildRemoteToolsInspectScript/.test(envDesktop) && /buildCloudCliUpgradeScript/.test(envDesktop));
+check(
+  'envDesktopVpsDiskPruneHelpers',
+  /function buildPruneOldClaudeVersionsSnippet/.test(envDesktop) &&
+    /function buildVpsDiskProbeScript/.test(envDesktop) &&
+    /function buildVpsSafeCacheCleanupScript/.test(envDesktop) &&
+    /TAKT_VPS_DISK_JSON/.test(envDesktop) &&
+    /TAKT_VPS_DISK_CLEANUP_JSON/.test(envDesktop) &&
+    /readlink -f "\$HOME\/\.local\/bin\/claude"/.test(envDesktop) &&
+    /\.local\/share\/claude\/versions/.test(envDesktop) &&
+    /rm -rf "\$HOME\/\.npm\/_cacache"/.test(envDesktop) &&
+    /journalctl --vacuum-size=80M/.test(envDesktop) &&
+    /apt-get clean/.test(envDesktop) &&
+    /buildPruneOldClaudeVersionsSnippet\(\)/.test(envDesktop) &&
+    /CLAUDE_PRUNE_DONE|CLOUDCLI_PRUNE_DONE/.test(envDesktop) &&
+    /buildPruneOldClaudeVersionsSnippet,/.test(envDesktop) &&
+    /buildVpsDiskProbeScript,/.test(envDesktop) &&
+    /buildVpsSafeCacheCleanupScript,/.test(envDesktop)
+);
 
 check('welcomeCompact', /takt-welcome/.test(welcome) && /#0a0c10/.test(welcome));
 const wizard = fs.readFileSync(path.join(root, 'server/public/wizard.html'), 'utf8');
@@ -972,6 +1000,17 @@ check('wizardCompact', /takt-wizard/.test(wizard) && /#0a0c10/.test(wizard));
 const serverJs = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8');
 check('pickFolderApi', /\/api\/pick-folder/.test(serverJs) && /FolderBrowserDialog/.test(serverJs));
 check('updatesRoutesApi', /\/api\/updates\/overview/.test(serverJs) && /\/api\/updates\/check/.test(serverJs) && /\/api\/updates\/upgrade/.test(serverJs));
+check(
+  'serverVpsDiskRoutes',
+  /\/api\/vps\/disk/.test(serverJs) &&
+    /\/api\/vps\/disk-cleanup/.test(serverJs) &&
+    /buildVpsDiskProbeScript/.test(serverJs) &&
+    /buildVpsSafeCacheCleanupScript/.test(serverJs) &&
+    /parseTaggedJsonMarker/.test(serverJs) &&
+    /TAKT_VPS_DISK_JSON/.test(serverJs) &&
+    /TAKT_VPS_DISK_CLEANUP_JSON/.test(serverJs) &&
+    /_vpsDiskCache/.test(serverJs)
+);
 check('bridgeCleanup', /stopManagedProcesses|ensureCleanupHooks/.test(bridge));
 check('bridgeMcpReconnect', /startMcpReconnectWatchdog/.test(bridge) && /stopMcpReconnectWatchdog/.test(bridge));
 check('serverTunnelCache', /invalidateExternalSshReverseTunnelCache/.test(serverJs) && /EXT_SSH_TUNNEL_TTL_MS|_extSshTunnelCache/.test(serverJs));

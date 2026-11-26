@@ -3724,6 +3724,20 @@ function parseRemoteToolsJson(text) {
   try { return JSON.parse(last); } catch { return null; }
 }
 
+function parseTaggedJsonMarker(text, marker) {
+  const src = String(text || '');
+  const re = new RegExp(String(marker).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\{[^\\n]*\\})', 'g');
+  let last = null;
+  let match;
+  while ((match = re.exec(src))) last = match[1];
+  if (!last) return null;
+  try { return JSON.parse(last); } catch { return null; }
+}
+
+/** In-memory VPS disk probe cache — never blocks /api/dashboard first paint. */
+let _vpsDiskCache = { at: 0, disk: null, error: null };
+const VPS_DISK_CACHE_TTL_MS = 60 * 1000;
+
 function parseRemoteReadyInfo(text) {
   const src = String(text || '');
   const re = /CLOUDCLI_REMOTE_READY\s+port=(\d+)(?:\s+pid=(\d+))?/g;
@@ -6773,6 +6787,75 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         }
         const summary = envUpstream.getUpdatesSummary(remoteExtra);
         sendJson(res, 200, { ...summary, errors: upOut.errors || [], remoteError });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/vps/disk') {
+      const envDesktop = require('./env-desktop');
+      const bridge = require('./cloudcli-bridge');
+      try {
+        const force = String(u.searchParams.get('force') || '') === '1';
+        const now = Date.now();
+        if (!force && _vpsDiskCache.disk && (now - _vpsDiskCache.at) < VPS_DISK_CACHE_TTL_MS) {
+          sendJson(res, 200, { ok: true, cached: true, disk: _vpsDiskCache.disk, fetchedAt: new Date(_vpsDiskCache.at).toISOString() });
+          return;
+        }
+        const wst = vpsWizard.loadState() || {};
+        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        if (!canRemote) {
+          sendJson(res, 200, { ok: false, skipped: true, error: 'VPS 未就绪，跳过磁盘探测' });
+          return;
+        }
+        const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsDiskProbeScript(), { timeoutMs: 12000 });
+        const disk = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_JSON');
+        if (!disk || typeof disk.totalMb !== 'number') {
+          sendJson(res, 200, {
+            ok: false,
+            error: '未能解析磁盘探测结果',
+            outputTail: String(r.output || '').slice(-400),
+          });
+          return;
+        }
+        _vpsDiskCache = { at: Date.now(), disk, error: null };
+        sendJson(res, 200, { ok: true, cached: false, disk, fetchedAt: new Date(_vpsDiskCache.at).toISOString() });
+      } catch (e) {
+        sendJson(res, 200, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/vps/disk-cleanup') {
+      const envDesktop = require('./env-desktop');
+      const bridge = require('./cloudcli-bridge');
+      try {
+        const wst = vpsWizard.loadState() || {};
+        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        if (!canRemote) {
+          sendJson(res, 400, { ok: false, error: '尚未连接完成 VPS 节点，无法清理远端缓存。' });
+          return;
+        }
+        const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsSafeCacheCleanupScript(), { timeoutMs: 120000, keepTail: true });
+        const cleanup = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_CLEANUP_JSON');
+        if (!cleanup) {
+          sendJson(res, 500, {
+            ok: false,
+            error: '清理已执行但未能解析结果',
+            outputTail: String(r.output || '').slice(-800),
+          });
+          return;
+        }
+        _vpsDiskCache = {
+          at: Date.now(),
+          disk: {
+            totalMb: Number(cleanup.totalMb) || 0,
+            usedMb: Number(cleanup.usedMb) || 0,
+            availMb: Number(cleanup.afterAvailMb) || 0,
+            usePct: Number(cleanup.usePct) || 0,
+          },
+          error: null,
+        };
+        sendJson(res, 200, { ok: true, cleanup, disk: _vpsDiskCache.disk, outputTail: String(r.output || '').slice(-600) });
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
       }

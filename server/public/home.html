@@ -131,6 +131,24 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .ip-toggle-btn[aria-pressed="true"]{color:var(--ok);border-color:rgba(107,207,142,.35);background:rgba(107,207,142,.08)}
 .ip-toggle-btn .ip-eye{display:block;flex:0 0 auto}
 .ip-toggle-btn .ip-toggle-label{font-size:10px;letter-spacing:.2px}
+.disk-warn-row{
+  display:none;align-items:center;justify-content:space-between;gap:8px;
+  margin-top:4px;padding:5px 7px;border-radius:7px;
+  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);
+  font-size:10.5px;color:var(--muted);line-height:1.35;
+}
+.disk-warn-row.show{display:flex}
+.disk-warn-row.tight{
+  border-color:rgba(240,193,77,.35);background:rgba(240,193,77,.08);color:var(--warn);
+}
+.disk-warn-row .disk-warn-text{flex:1 1 auto;min-width:0}
+.disk-warn-row .sm{
+  flex:0 0 auto;padding:2px 7px;border-radius:6px;border:1px solid var(--line);
+  background:#121826;color:#f3f6fb;font-size:10px;cursor:pointer;white-space:nowrap;
+}
+.disk-warn-row.tight .sm{border-color:rgba(240,193,77,.4)}
+.disk-warn-row .sm:hover{border-color:rgba(255,255,255,.22)}
+.disk-warn-row .sm:disabled{opacity:.55;cursor:wait}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
@@ -452,6 +470,14 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         <div class="kv">
           <div class="kv-row"><span class="kv-k">SSH 目标</span><span class="kv-v" id="vpsEndpoint">—</span></div>
           <div class="kv-row"><span class="kv-k">主机指纹</span><span class="kv-v" id="vpsFp">SHA256 已核对</span></div>
+          <div class="kv-row" id="vpsDiskRow">
+            <span class="kv-k" id="vpsDiskLabel"></span>
+            <span class="kv-v" id="vpsDiskSnap">—</span>
+          </div>
+        </div>
+        <div class="disk-warn-row" id="vpsDiskWarn" hidden>
+          <span class="disk-warn-text" id="vpsDiskWarnText"></span>
+          <button type="button" class="sm" id="btnVpsDiskCleanup"></button>
         </div>
       </div>
 
@@ -902,6 +928,99 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     el.className = 'hint ' + (kind || 'info');
     el.textContent = msg;
   }
+  var lastVpsDisk = null;
+  var vpsDiskProbeInflight = null;
+  var VPS_DISK_WARN_PCT = 85;
+  var VPS_DISK_WARN_AVAIL_MB = 1024;
+  function formatDiskMb(n){
+    var v = Number(n);
+    if (!isFinite(v) || v < 0) return '—';
+    if (v >= 1024) return (Math.round((v / 1024) * 10) / 10) + ' GB';
+    return Math.round(v) + ' MB';
+  }
+  function isDiskTight(disk){
+    if (!disk) return false;
+    var pct = Number(disk.usePct);
+    var avail = Number(disk.availMb);
+    return (isFinite(pct) && pct >= VPS_DISK_WARN_PCT) || (isFinite(avail) && avail > 0 && avail < VPS_DISK_WARN_AVAIL_MB);
+  }
+  function renderVpsDiskUi(disk, meta){
+    var label = document.getElementById('vpsDiskLabel');
+    if (label) label.textContent = tt('磁盘空间', 'Disk');
+    var btn = document.getElementById('btnVpsDiskCleanup');
+    if (btn && !btn.dataset.busy) btn.textContent = tt('一键清缓存', 'Clear caches');
+    var snap = document.getElementById('vpsDiskSnap');
+    var warn = document.getElementById('vpsDiskWarn');
+    var warnText = document.getElementById('vpsDiskWarnText');
+    if (!snap) return;
+    if (!disk) {
+      snap.textContent = (meta && meta.skipped)
+        ? tt('未连接', 'Not linked')
+        : (meta && meta.error ? tt('探测失败', 'Probe failed') : '—');
+      if (warn) { warn.hidden = true; warn.classList.remove('show'); }
+      return;
+    }
+    lastVpsDisk = disk;
+    snap.textContent = formatDiskMb(disk.availMb) + ' ' + tt('可用', 'free') + ' · ' + (Number(disk.usePct) || 0) + '%';
+    var tight = isDiskTight(disk);
+    if (warn && warnText) {
+      warn.hidden = false;
+      warn.classList.add('show');
+      warn.classList.toggle('tight', tight);
+      warnText.textContent = tight
+        ? tt('磁盘紧张：建议清理旧版 Claude / npm 缓存与日志', 'Disk tight: prune old Claude builds / npm cache & logs')
+        : tt('可清理旧版 Claude / npm 缓存释放空间', 'Prune old Claude / npm caches to free space');
+    }
+  }
+  function scheduleVpsDiskProbe(opts){
+    var force = !!(opts && opts.force);
+    if (vpsDiskProbeInflight) return vpsDiskProbeInflight;
+    vpsDiskProbeInflight = fetch('/api/vps/disk' + (force ? '?force=1' : ''), {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Origin: location.origin },
+    }).then(function(r){ return r.json().catch(function(){ return {}; }); }).then(function(j){
+      if (j && j.ok && j.disk) renderVpsDiskUi(j.disk, { cached: !!j.cached });
+      else renderVpsDiskUi(null, { skipped: !!(j && j.skipped), error: j && j.error });
+      return j;
+    }).catch(function(e){
+      renderVpsDiskUi(null, { error: e && e.message ? e.message : String(e) });
+    }).then(function(j){
+      vpsDiskProbeInflight = null;
+      return j;
+    });
+    return vpsDiskProbeInflight;
+  }
+  async function runVpsDiskCleanup(){
+    var btn = document.getElementById('btnVpsDiskCleanup');
+    if (btn) {
+      btn.disabled = true;
+      btn.dataset.busy = '1';
+      btn.textContent = tt('清理中…', 'Cleaning…');
+    }
+    try {
+      var j = await api('/api/vps/disk-cleanup', { method: 'POST', body: '{}' });
+      var c = j && j.cleanup;
+      if (j && j.disk) renderVpsDiskUi(j.disk, {});
+      var freed = c && c.freedMb != null ? formatDiskMb(c.freedMb) : '—';
+      var removed = c && c.removedVersions != null ? c.removedVersions : 0;
+      showNote(
+        tt('已清理远端缓存', 'Remote caches cleared') + ' · ' +
+        tt('释放', 'freed') + ' ' + freed + ' · ' +
+        tt('旧版本', 'old builds') + ' ' + removed,
+        'ok'
+      );
+      scheduleVpsDiskProbe({ force: true });
+    } catch (e) {
+      showNote(tt('清理失败：', 'Cleanup failed: ') + (e && e.message ? e.message : e), 'warn');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        delete btn.dataset.busy;
+        btn.textContent = tt('一键清缓存', 'Clear caches');
+      }
+    }
+  }
   function postUpdatesBadge(count){
     try{
       if(window.chrome && window.chrome.webview && typeof window.chrome.webview.postMessage === 'function'){
@@ -1128,6 +1247,14 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     }
     var now = new Date();
     setText('lastSyncClock', '已同步 ' + [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2,'0'); }).join(':'));
+    // Non-blocking: never await disk probe inside dashboard render
+    try {
+      var diskLabel = document.getElementById('vpsDiskLabel');
+      if (diskLabel) diskLabel.textContent = tt('磁盘空间', 'Disk');
+      if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {});
+      if (accessOk) scheduleVpsDiskProbe({ force: false });
+      else renderVpsDiskUi(null, { skipped: true });
+    } catch (_diskE) { /* ignore */ }
   }
 
   function remPctFromUsed(usedPct){
@@ -1473,6 +1600,14 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       renderVpsIpMasked();
     };
     renderVpsIpMasked();
+  })();
+  (function bindVpsDiskCleanup(){
+    var btn = document.getElementById('btnVpsDiskCleanup');
+    if (!btn) return;
+    btn.textContent = tt('一键清缓存', 'Clear caches');
+    btn.onclick = function(){ runVpsDiskCleanup(); };
+    var label = document.getElementById('vpsDiskLabel');
+    if (label) label.textContent = tt('磁盘空间', 'Disk');
   })();
 
   function drawRemoteQr(canvas, text){
@@ -1883,6 +2018,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   function reRenderLocaleUi(){
     try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
     try{ renderVpsIpMasked(); }catch(_eVis){}
+    try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk){}
     var p = loadHub();
     Promise.resolve(p).then(function(){
       if (lastClaudeUsage) {
@@ -1890,6 +2026,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         renderQuotaDialog(lastClaudeUsage);
       }
       try{ renderVpsIpMasked(); }catch(_eVis2){}
+      try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk2){}
       try{
         var dlgRemote = document.getElementById('dlgRemoteInfo');
         if (dlgRemote && dlgRemote.open && typeof loadRemoteAccess === 'function') loadRemoteAccess();

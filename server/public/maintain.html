@@ -38,6 +38,14 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .panel h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#diskGuardPanel{border-color:rgba(91,157,255,.22)}
+#diskGuardPanel .dg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+#diskGuardPanel .dg-card{
+  padding:12px 13px;background:#0d111a;border:1px solid rgba(255,255,255,.07);
+  border-radius:9px;gap:9px;
+}
+#diskGuardPanel .dg-actions{margin-top:auto;padding-top:4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#dgOut{max-height:140px}
 
 .risk-banner{margin:0;padding:7px 10px;border-radius:7px;border:1px solid rgba(240,80,60,.36);background:rgba(80,24,20,.32);color:#ffd2ca;font-size:11.5px;line-height:1.45}
 .tag{display:inline-block;font-size:10.5px;font-weight:700;padding:1px 7px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
@@ -118,7 +126,7 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
 
     <div id="diskGuard">
     <section class="panel" id="diskGuardPanel">
-      <div class="row" style="justify-content:space-between;align-items:center">
+      <div class="dg-head">
         <h2 style="margin:0">VPS 磁盘防满盘治理（手动配置与执行） <span class="tag" id="dgDiskChip">—</span></h2>
         <div class="row">
           <button type="button" id="btnDgRefresh">刷新状态</button>
@@ -127,27 +135,27 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
       </div>
       <p class="muted">永久治理：journald 上限 · rsyslog/xrdp/xray 轮转 · 每日清理旧版 Claude/npm 缓存。需 sudo -n；不会静默改防火墙。</p>
       <div class="grid-3">
-        <section class="panel" style="padding:10px 12px;background:#0d111a">
+        <section class="panel dg-card">
           <h2>① systemd-journald 上限 <span class="tag" id="dgJournalBadge">—</span></h2>
           <label class="field-lbl">SystemMaxUse (MB)<input id="dgJournalMaxMb" type="number" min="20" max="500" value="80"></label>
-          <div><button type="button" id="btnDgApplyJournal">应用并回收</button></div>
+          <div class="dg-actions"><button type="button" id="btnDgApplyJournal">应用并回收</button></div>
         </section>
-        <section class="panel" style="padding:10px 12px;background:#0d111a">
+        <section class="panel dg-card">
           <h2>② rsyslog / xrdp / xray 轮转 <span class="tag" id="dgLogrotateBadge">—</span></h2>
           <div class="mini-fields">
             <label class="field-lbl">syslog maxsize (MB)<input id="dgSyslogMaxMb" type="number" min="10" max="200" value="50"></label>
             <label class="field-lbl">服务日志 maxsize (MB)<input id="dgServiceLogMaxMb" type="number" min="10" max="200" value="30"></label>
           </div>
-          <div><button type="button" id="btnDgApplyLogrotate">写入并立即轮转</button></div>
+          <div class="dg-actions"><button type="button" id="btnDgApplyLogrotate">写入并立即轮转</button></div>
         </section>
-        <section class="panel" style="padding:10px 12px;background:#0d111a">
+        <section class="panel dg-card">
           <h2>③ 每日旧版 Claude+npm <span class="tag" id="dgCronBadge">—</span></h2>
           <label class="check"><input type="checkbox" id="dgCronEnabled" checked> 启用定时清理</label>
           <div class="mini-fields">
             <label class="field-lbl">时 (0-23)<input id="dgCronHour" type="number" min="0" max="23" value="4"></label>
             <label class="field-lbl">分 (0-59)<input id="dgCronMinute" type="number" min="0" max="59" value="15"></label>
           </div>
-          <div class="row">
+          <div class="dg-actions">
             <button type="button" id="btnDgApplyCron">保存定时任务</button>
             <button type="button" id="btnDgPruneNow">立即清理一次</button>
           </div>

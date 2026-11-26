@@ -98,7 +98,11 @@ button.primary:hover,a.primary:hover{background:linear-gradient(180deg,#4a88ff 0
 button.subtle,a.subtle{padding:4px 10px;font-size:11.5px;background:rgba(255,255,255,.035);color:var(--muted)}
 button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.075)}
 
-.banner-feedback{display:grid;gap:3px}
+.banner-feedback{display:grid;gap:5px;margin-top:2px}
+.banner-feedback .hint{line-height:1.45}
+.banner-feedback button,.banner-feedback a.btn{
+  padding:2px 8px;font-size:11px;border-radius:6px;margin-left:4px;vertical-align:baseline;white-space:nowrap;
+}
 .hint{font-size:11.5px;color:var(--hint);line-height:1.4;margin:0}
 .hint.ok{color:#8fd99f}.hint.err{color:var(--bad)}.hint.info{color:#a8cbff}.hint.warn{color:var(--warn)}
 
@@ -107,14 +111,15 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
   display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));
   gap:11px;
+  align-items:stretch;
 }
 @media (max-width:980px){.dual-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media (max-width:560px){.dual-cards{grid-template-columns:1fr}}
 
 .stat-card{
   background:linear-gradient(180deg,var(--card-hi) 0%,var(--card) 100%);
-  border:1px solid var(--line);border-radius:10px;padding:10px 12px;
-  display:flex;flex-direction:column;gap:5px;
+  border:1px solid var(--line);border-radius:10px;padding:11px 13px;
+  display:flex;flex-direction:column;gap:6px;min-height:148px;min-width:0;
 }
 .stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
 .stat-title{font-size:12px;font-weight:650;color:var(--muted);margin:0}
@@ -132,25 +137,37 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .ip-toggle-btn .ip-eye{display:block;flex:0 0 auto}
 .ip-toggle-btn .ip-toggle-label{font-size:10px;letter-spacing:.2px}
 .disk-warn-row{
-  display:none;align-items:center;justify-content:space-between;gap:8px;
-  margin-top:4px;padding:5px 7px;border-radius:7px;
-  border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.03);
+  display:none;flex-direction:column;align-items:stretch;gap:5px;
+  margin-top:4px;padding:0;border:none;background:transparent;
   font-size:10.5px;color:var(--muted);line-height:1.35;
 }
 .disk-warn-row.show{display:flex}
+.disk-warn-row:not(.tight) .disk-warn-text{display:none}
 .disk-warn-row.tight{
-  border-color:rgba(240,193,77,.35);background:rgba(240,193,77,.08);color:var(--warn);
+  padding:6px 8px;border-radius:7px;
+  border:1px solid rgba(240,193,77,.36);background:rgba(240,193,77,.09);color:var(--warn);
 }
-.disk-warn-row .disk-warn-text{flex:1 1 auto;min-width:0}
+.disk-warn-row .disk-warn-text{
+  display:block;font-size:10.5px;line-height:1.35;white-space:normal;word-break:break-word;
+}
+.disk-warn-actions{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-items:center;
+}
 .disk-warn-row .sm{
-  flex:0 0 auto;padding:2px 7px;border-radius:6px;border:1px solid var(--line);
-  background:#121826;color:#f3f6fb;font-size:10px;cursor:pointer;white-space:nowrap;
+  width:100%;justify-content:center;padding:4px 6px;border-radius:6px;
+  border:1px solid rgba(255,255,255,.1);background:#141c2b;color:#dbe6f6;
+  font-size:10.5px;font-weight:600;line-height:1.25;cursor:pointer;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
   text-decoration:none;display:inline-flex;align-items:center;
+  transition:background .13s,border-color .13s,color .13s;
 }
 .disk-warn-row.tight .sm{border-color:rgba(240,193,77,.4)}
-.disk-warn-row .sm:hover{border-color:rgba(255,255,255,.22)}
+.disk-warn-row .sm:hover{background:#1c273b;border-color:rgba(140,190,255,.35);color:#fff}
 .disk-warn-row .sm:disabled{opacity:.55;cursor:wait}
-.disk-warn-row a.sm{color:#c9d6e8}
+.disk-warn-row a.sm{color:#9dc4ff;border-color:rgba(91,157,255,.24);background:rgba(91,157,255,.08)}
+.disk-warn-row a.sm:hover{background:rgba(91,157,255,.16);border-color:rgba(140,190,255,.42);color:#fff}
+.kv-v.disk-ok{color:#8fd99f}
+.kv-v.disk-warn{color:var(--warn);font-weight:650}
 .pill{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
@@ -317,7 +334,7 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
 .tier-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#0d121c;border:1px solid var(--line);font-size:11px;color:var(--muted)}
 .tier-legend .tl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .tier-legend .tl.ok{color:#34d399}.tier-legend .tl.warn{color:#fbbf24}.tier-legend .tl.bad{color:#f87171}
-#cardClaude{max-height:155px;overflow:hidden;gap:4px}
+#cardClaude{gap:5px}
 #cardClaude .stat-head{gap:5px;flex-wrap:nowrap}
 #cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
 #btnOpenClaudeQuota{
@@ -326,7 +343,7 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
   cursor:pointer;white-space:nowrap;line-height:1.2;
 }
 #btnOpenClaudeQuota:hover{background:rgba(91,157,255,.2);color:#fff}
-.quota-mini{display:grid;gap:3px;margin-top:2px;font-size:11px;color:var(--muted)}
+.quota-mini{display:grid;gap:4px;margin-top:0;font-size:11px;color:var(--muted)}
 .quota-mini .kv-row{align-items:center}
 .quota-mini .qm-track{
   display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;justify-content:flex-end;
@@ -479,8 +496,10 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         </div>
         <div class="disk-warn-row" id="vpsDiskWarn" hidden>
           <span class="disk-warn-text" id="vpsDiskWarnText"></span>
-          <button type="button" class="sm" id="btnVpsDiskCleanup"></button>
-          <a class="sm" id="linkDiskGuard" href="/maintain.html#diskGuard"></a>
+          <div class="disk-warn-actions">
+            <button type="button" class="sm" id="btnVpsDiskCleanup"></button>
+            <a class="sm" id="linkDiskGuard" href="/maintain.html#diskGuard"></a>
+          </div>
         </div>
       </div>
 
@@ -962,18 +981,24 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       snap.textContent = (meta && meta.skipped)
         ? tt('未连接', 'Not linked')
         : (meta && meta.error ? tt('探测失败', 'Probe failed') : '—');
-      if (warn) { warn.hidden = true; warn.classList.remove('show'); }
+      snap.classList.remove('disk-ok', 'disk-warn');
+      if (warn) { warn.hidden = true; warn.classList.remove('show', 'tight'); }
       return;
     }
     lastVpsDisk = disk;
     snap.textContent = formatDiskMb(disk.availMb) + ' ' + tt('可用', 'free') + ' · ' + (Number(disk.usePct) || 0) + '%';
     var tight = isDiskTight(disk);
+    snap.classList.toggle('disk-ok', !tight);
+    snap.classList.toggle('disk-warn', tight);
+    if (btn && !btn.dataset.busy) {
+      btn.title = tt('清理旧版 Claude CLI 与 npm 缓存释放空间', 'Prune old Claude CLI builds & npm cache');
+    }
     if (warn && warnText) {
       warn.hidden = false;
       warn.classList.add('show');
       warn.classList.toggle('tight', tight);
       warnText.textContent = tight
-        ? tt('磁盘紧张：建议清理旧版 Claude / npm 缓存与日志', 'Disk tight: prune old Claude builds / npm cache & logs')
+        ? tt('磁盘偏紧，建议立即清理缓存与日志', 'Disk tight: prune caches & logs')
         : tt('可清理旧版 Claude / npm 缓存释放空间', 'Prune old Claude / npm caches to free space');
     }
   }

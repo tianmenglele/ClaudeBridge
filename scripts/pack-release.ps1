@@ -47,7 +47,7 @@ New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 
 # Core executable & root files
 Copy-Item -LiteralPath $ExeSrc -Destination (Join-Path $StageDir 'ClaudeBridge.exe') -Force
-foreach ($rel in @('config.js', 'package.json', 'package-lock.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.zh-CN.md', 'start-gui.cmd')) {
+foreach ($rel in @('config.js', 'package.json', 'package-lock.json', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'README.en.md', 'start-gui.cmd')) {
   $src = Join-Path $RepoRoot $rel
   if (Test-Path -LiteralPath $src) {
     Copy-Item -LiteralPath $src -Destination (Join-Path $StageDir $rel) -Force

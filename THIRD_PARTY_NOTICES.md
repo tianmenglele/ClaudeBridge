@@ -15,4 +15,13 @@ This repository (`ClaudeBridge` / 云桥台) is licensed under the [MIT License]
 | [tmux](https://github.com/tmux/tmux) | Persistent terminal multiplexer on Linux servers (external, not bundled) | ISC |
 | [CloudCLI](https://github.com/siteboon/claudecodeui) (`@cloudcli-ai/cloudcli`) | External web workbench process connected via SSH loopback tunnel + lightweight client overlay **only — NOT bundled or distributed in this MIT repository** | AGPL-3.0 |
 
+## Engineering Practice & UX References (Zero Upstream Source Included)
+
+The following external projects and tools informed architecture, liveness, routing, and UI ergonomics through public documentation only — **no source code or scripts from these projects are copied or bundled in this repository**:
+
+| Reference | Scope Learned | Boundary |
+|---|---|---|
+| [Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian) | Local / VM / VPS route separation, `swap` / `earlyoom` liveness practices, and read-only C-tier firewall safety boundary | **GPL-3.0 — practice ideas only; independently implemented under MIT** |
+| [safe-code](https://github.com/Muchuaner/safe-code) | VPS Chinese locale, timezone setup, loopback `noVNC`, and tunnel maintenance concepts | **MIT — independently implemented in `server/env-safecode.js`** |
+
 All trademarks belong to their respective owners. "Claude" and "Claude Code" are trademarks/products of Anthropic; this project is an independent third-party tool and is not affiliated with or endorsed by Anthropic.

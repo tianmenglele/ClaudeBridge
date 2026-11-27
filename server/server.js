@@ -4767,6 +4767,7 @@ const server = http.createServer(async (req, res) => {
     if (
       (req.method === 'GET' && u.pathname === '/api/collab/status')
       || (req.method === 'POST' && u.pathname === '/api/collab/claude-exec')
+      || (req.method === 'POST' && u.pathname === '/api/collab/sync-claude-md')
     ) {
       const auth = collabClaudeBridge.verifyCollabAuth(req, cfg.getMcpToken());
       if (!auth.ok) {
@@ -4786,6 +4787,17 @@ const server = http.createServer(async (req, res) => {
           return;
         }
         const body = await readJsonBody(req);
+        if (u.pathname === '/api/collab/sync-claude-md') {
+          const out = await collabClaudeBridge.syncCollabClaudeMd(body || {}, {
+            vpsWizard,
+            sshCreds,
+            sshExec,
+            cfg,
+            uiPrefs,
+          });
+          sendJson(res, out.statusCode || 200, out);
+          return;
+        }
         const out = await collabClaudeBridge.executeCollabClaude(body || {}, {
           vpsWizard,
           sshCreds,
@@ -4794,7 +4806,7 @@ const server = http.createServer(async (req, res) => {
           uiPrefs,
           bridge: require('./cloudcli-bridge'),
         });
-        sendJson(res, 200, out);
+        sendJson(res, out.statusCode || 200, out);
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
       }

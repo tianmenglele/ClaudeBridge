@@ -53,6 +53,10 @@ const UNAUTH_DIR_REASON =
   '目标工程目录尚未加入云桥台授权目录，请先在云桥台项目列表授权该目录，或切换仅讨论模式';
 const SENSITIVE_DIR_REASON = '禁止访问敏感私有目录';
 
+const COLLAB_ANCHOR_START = '<!-- AI-COLLAB-HUB:START -->';
+const COLLAB_ANCHOR_END = '<!-- AI-COLLAB-HUB:END -->';
+const MAX_CLAUDE_MD_BLOCK_CHARS = 12000;
+
 function isLoopbackAddress(ip) {
   const a = String(ip || '').trim();
   if (a === '127.0.0.1' || a === '::1' || a === '0:0:0:0:0:0:0:1') return true;
@@ -707,6 +711,272 @@ async function executeCollabClaude(params = {}, deps = {}) {
   };
 }
 
+/**
+ * Sanitize AIDeck CLAUDE.md hub block: length/sensitive-path checks + privacy shield,
+ * then wrap with exact COLLAB_ANCHOR_START/END.
+ * @throws {Error} with code collab_md_invalid on rejection
+ */
+function sanitizeCollabClaudeMdBlock(rawContent, roots) {
+  const privacy = require('../mcp-server/privacy-shield');
+  let body = String(rawContent == null ? '' : rawContent);
+  if (!body.trim()) {
+    const err = new Error('CLAUDE.md 协同块内容不能为空');
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  // Strip accidental duplicate outer anchors from callers
+  const startRe = new RegExp(`^\\s*${escapeRegExpLiteral(COLLAB_ANCHOR_START)}\\s*`, 'i');
+  const endRe = new RegExp(`\\s*${escapeRegExpLiteral(COLLAB_ANCHOR_END)}\\s*$`, 'i');
+  while (startRe.test(body)) body = body.replace(startRe, '');
+  while (endRe.test(body)) body = body.replace(endRe, '');
+  body = body.trim();
+  if (!body) {
+    const err = new Error('CLAUDE.md 协同块内容不能为空');
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  if (body.length > MAX_CLAUDE_MD_BLOCK_CHARS) {
+    const err = new Error(`CLAUDE.md 协同块超过 ${MAX_CLAUDE_MD_BLOCK_CHARS} 字符上限`);
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  if (hasSensitivePathFragment(body)) {
+    const err = new Error(SENSITIVE_DIR_REASON);
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  const cleaned = privacy.sanitizeForRemoteClaude(body, roots || [], { mode: 'code' });
+  const sanitized = String(cleaned == null ? '' : cleaned).trim();
+  if (!sanitized) {
+    const err = new Error('CLAUDE.md 协同块脱敏后为空');
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  if (sanitized.length > MAX_CLAUDE_MD_BLOCK_CHARS) {
+    const err = new Error(`CLAUDE.md 协同块超过 ${MAX_CLAUDE_MD_BLOCK_CHARS} 字符上限`);
+    err.code = 'collab_md_invalid';
+    throw err;
+  }
+  return `${COLLAB_ANCHOR_START}\n${sanitized}\n${COLLAB_ANCHOR_END}`;
+}
+
+function escapeRegExpLiteral(s) {
+  return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Build remote `python3 -c` base64 script that only mutates ~/.claude/CLAUDE.md
+ * AI-COLLAB-HUB anchors (never touches TAKT-LOCAL-MCP-GUIDE).
+ */
+function buildRemoteSyncClaudeMdScript({ action, block }) {
+  const act = String(action || '').toLowerCase() === 'strip' ? 'strip' : 'upsert';
+  const payload = {
+    action: act,
+    block: String(block || ''),
+    start: COLLAB_ANCHOR_START,
+    end: COLLAB_ANCHOR_END,
+  };
+  const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
+  const py = `
+import base64, json, os, re, sys
+payload = json.loads(base64.b64decode('${payloadB64}').decode('utf-8'))
+action = (payload.get('action') or 'upsert').strip().lower()
+block = payload.get('block') or ''
+ms = payload.get('start') or '<!-- AI-COLLAB-HUB:START -->'
+me = payload.get('end') or '<!-- AI-COLLAB-HUB:END -->'
+md_path = os.path.join(os.path.expanduser('~'), '.claude', 'CLAUDE.md')
+exists = os.path.exists(md_path)
+old_md = open(md_path, 'r', encoding='utf-8', errors='ignore').read() if exists else ''
+pat = re.compile(re.escape(ms) + r'[\\s\\S]*?' + re.escape(me) + r'\\n?', re.MULTILINE)
+had_anchor = bool(pat.search(old_md))
+changed = False
+new_md = old_md
+
+if action == 'strip':
+    if not exists:
+        out = {'ok': True, 'action': 'strip', 'changed': False, 'hadAnchor': False}
+        print('COLLAB_CLAUDE_MD_SYNC_JSON:' + json.dumps(out, ensure_ascii=False))
+        sys.exit(0)
+    if had_anchor:
+        new_md = pat.sub('', old_md, count=1)
+        new_md = re.sub(r'\\n{3,}', '\\n\\n', new_md).strip() + ('\\n' if new_md.strip() else '')
+        changed = new_md != old_md
+    if changed:
+        with open(md_path, 'w', encoding='utf-8', newline='\\n') as f:
+            f.write(new_md)
+    out = {'ok': True, 'action': 'strip', 'changed': changed, 'hadAnchor': had_anchor}
+    print('COLLAB_CLAUDE_MD_SYNC_JSON:' + json.dumps(out, ensure_ascii=False))
+    sys.exit(0)
+
+# upsert
+if not block.strip():
+    out = {'ok': False, 'action': 'upsert', 'changed': False, 'hadAnchor': had_anchor, 'error': 'empty block'}
+    print('COLLAB_CLAUDE_MD_SYNC_JSON:' + json.dumps(out, ensure_ascii=False))
+    sys.exit(0)
+
+block_text = block if block.endswith('\\n') else (block + '\\n')
+if had_anchor:
+    new_md = pat.sub(lambda _m: block_text, old_md, count=1)
+else:
+    if old_md.strip():
+        new_md = old_md.rstrip() + '\\n\\n' + block_text
+    else:
+        new_md = block_text
+changed = new_md != old_md
+if changed:
+    claude_dir = os.path.dirname(md_path)
+    os.makedirs(claude_dir, exist_ok=True)
+    with open(md_path, 'w', encoding='utf-8', newline='\\n') as f:
+        f.write(new_md)
+out = {'ok': True, 'action': 'upsert', 'changed': changed, 'hadAnchor': had_anchor}
+print('COLLAB_CLAUDE_MD_SYNC_JSON:' + json.dumps(out, ensure_ascii=False))
+`.trim();
+  const scriptB64 = Buffer.from(py, 'utf8').toString('base64');
+  return `python3 -c "import base64;exec(base64.b64decode('${scriptB64}'))"`;
+}
+
+function clampSyncTimeoutMs(v) {
+  const n = Number(v);
+  const base = Number.isFinite(n) && n > 0 ? n : 15000;
+  return Math.min(25000, Math.max(3000, Math.floor(base)));
+}
+
+function parseCollabClaudeMdSyncOutput(stdout, stderr) {
+  const trust = require('./ssh-trust');
+  const text = String(stdout || '');
+  const marker = 'COLLAB_CLAUDE_MD_SYNC_JSON:';
+  let jsonPart = '';
+  for (const line of text.split(/\r?\n/)) {
+    const idx = line.indexOf(marker);
+    if (idx >= 0) jsonPart = line.slice(idx + marker.length).trim();
+  }
+  if (!jsonPart) {
+    return {
+      ok: false,
+      error: trust.redactSecrets(String(stderr || stdout || '远端 CLAUDE.md 同步无结构化输出').slice(0, 2000)),
+    };
+  }
+  try {
+    const j = JSON.parse(jsonPart);
+    if (j.ok === false) {
+      return {
+        ok: false,
+        error: trust.redactSecrets(String(j.error || '远端 CLAUDE.md 同步失败')),
+        action: j.action,
+        changed: !!j.changed,
+        hadAnchor: !!j.hadAnchor,
+      };
+    }
+    return {
+      ok: true,
+      action: String(j.action || ''),
+      changed: !!j.changed,
+      hadAnchor: !!j.hadAnchor,
+    };
+  } catch {
+    return { ok: false, error: '解析远端 CLAUDE.md 同步输出失败' };
+  }
+}
+
+async function syncCollabClaudeMd(params = {}, deps = {}) {
+  const trust = require('./ssh-trust');
+  const vpsWizard = deps.vpsWizard || require('./vps-wizard');
+  const sshCreds = deps.sshCreds || require('./ssh-credentials');
+  const sshExec = deps.sshExec || require('./ssh-exec');
+
+  const actionRaw = String(params.action || '').trim().toLowerCase();
+  if (actionRaw !== 'upsert' && actionRaw !== 'strip') {
+    return {
+      ok: false,
+      statusCode: 400,
+      error: 'action 仅允许 upsert 或 strip',
+    };
+  }
+
+  let state = {};
+  try {
+    state = (vpsWizard.loadState && vpsWizard.loadState()) || {};
+  } catch {
+    state = {};
+  }
+  const conn = state.connection || null;
+  const fp = state.fingerprint || null;
+  if (!(conn && conn.host && fp && fp.confirmed)) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: 'VPS SSH 尚未就绪：请先在云桥台完成连接与主机指纹确认',
+    };
+  }
+  try {
+    if (!sshCreds.hasUsableSecret(conn)) {
+      return {
+        ok: false,
+        statusCode: 503,
+        error: '会话中没有可用 SSH 凭据，请回云桥台向导重新输入',
+      };
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      statusCode: 503,
+      error: trust.redactSecrets(e && e.message ? e.message : '无法校验 SSH 凭据'),
+    };
+  }
+
+  let block = '';
+  if (actionRaw === 'upsert') {
+    const roots = loadAuthorizedRoots(deps);
+    try {
+      block = sanitizeCollabClaudeMdBlock(params.content != null ? params.content : params.block, roots);
+    } catch (e) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: trust.redactSecrets(e && e.message ? e.message : String(e)),
+      };
+    }
+  }
+
+  const remoteCmd = buildRemoteSyncClaudeMdScript({ action: actionRaw, block });
+  const timeoutMs = clampSyncTimeoutMs(params.timeoutMs);
+
+  let res;
+  try {
+    if (typeof deps.runRemoteSync === 'function') {
+      res = await deps.runRemoteSync(remoteCmd, { timeoutMs, action: actionRaw, block, conn });
+    } else {
+      res = await sshExec.execCommand(conn, remoteCmd, { timeoutMs });
+    }
+  } catch (e) {
+    return {
+      ok: false,
+      statusCode: 502,
+      error: trust.redactSecrets(e && e.message ? e.message : String(e)),
+    };
+  }
+
+  const parsed = parseCollabClaudeMdSyncOutput(res && res.stdout, res && res.stderr);
+  if (!parsed.ok) {
+    return {
+      ok: false,
+      statusCode: 502,
+      error: parsed.error,
+      action: actionRaw,
+      changed: !!parsed.changed,
+      hadAnchor: !!parsed.hadAnchor,
+      mdPath: '~/.claude/CLAUDE.md',
+    };
+  }
+  return {
+    ok: true,
+    action: parsed.action || actionRaw,
+    changed: !!parsed.changed,
+    hadAnchor: !!parsed.hadAnchor,
+    mdPath: '~/.claude/CLAUDE.md',
+  };
+}
+
 /** Optional helper for isolated HTTP tests / thin routers. */
 async function handleCollabHttp(req, res, deps = {}) {
   const send = deps.sendJson || ((r, status, obj) => {
@@ -732,7 +1002,11 @@ async function handleCollabHttp(req, res, deps = {}) {
     return true;
   }
 
-  if (!(u.pathname === '/api/collab/status' || u.pathname === '/api/collab/claude-exec')) {
+  if (!(
+    u.pathname === '/api/collab/status'
+    || u.pathname === '/api/collab/claude-exec'
+    || u.pathname === '/api/collab/sync-claude-md'
+  )) {
     return false;
   }
 
@@ -754,7 +1028,13 @@ async function handleCollabHttp(req, res, deps = {}) {
     if (req.method === 'POST' && u.pathname === '/api/collab/claude-exec') {
       const body = await readBody(req);
       const out = await executeCollabClaude(body || {}, deps);
-      send(res, 200, out);
+      send(res, out.statusCode || 200, out);
+      return true;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/collab/sync-claude-md') {
+      const body = await readBody(req);
+      const out = await syncCollabClaudeMd(body || {}, deps);
+      send(res, out.statusCode || 200, out);
       return true;
     }
     send(res, 405, { ok: false, error: 'method not allowed' });
@@ -776,9 +1056,15 @@ module.exports = {
   parseRemoteClaudeOutput,
   getCollabStatus,
   executeCollabClaude,
+  sanitizeCollabClaudeMdBlock,
+  buildRemoteSyncClaudeMdScript,
+  syncCollabClaudeMd,
   handleCollabHttp,
   isLoopbackAddress,
   clampTimeoutMs,
+  COLLAB_ANCHOR_START,
+  COLLAB_ANCHOR_END,
+  MAX_CLAUDE_MD_BLOCK_CHARS,
   DISCUSS_ALLOWED,
   EXECUTE_ALLOWED,
   VPS_WRITE_DISALLOWED,

@@ -330,8 +330,256 @@ function httpRequest(port, method, urlPath, { headers = {}, body } = {}) {
   });
 }
 
+function findLocalPython() {
+  const { spawnSync } = require('node:child_process');
+  const candidates = ['python', 'python3', 'py'];
+  if (process.platform === 'win32') {
+    try {
+      const wh = spawnSync('where.exe', ['python'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      for (const line of String(wh.stdout || '').split(/\r?\n/)) {
+        const p = line.trim();
+        if (p && /\.exe$/i.test(p) && !/WindowsApps/i.test(p)) candidates.unshift(p);
+      }
+    } catch { /* ignore */ }
+  }
+  for (const bin of candidates) {
+    try {
+      const args = bin === 'py' ? ['-3', '-c', 'print(3)'] : ['-c', 'print(3)'];
+      const r = spawnSync(bin, args, { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+      if (r.status === 0 && String(r.stdout || '').includes('3')) return bin === 'py' ? 'py' : bin;
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+/** Run buildRemoteSyncClaudeMdScript against a fake HOME via local python (or JS fallback). */
+function runSyncScriptLocally(remoteCmd, fakeHome) {
+  const { spawnSync } = require('node:child_process');
+  const m = /b64decode\('([A-Za-z0-9+/=]+)'\)/.exec(String(remoteCmd || ''));
+  assert.ok(m, 'sync remote cmd must embed base64 python');
+  const pySrc = Buffer.from(m[1], 'base64').toString('utf8');
+  const pyBin = findLocalPython();
+  if (pyBin) {
+    const args = pyBin === 'py' ? ['-3', '-c', pySrc] : ['-c', pySrc];
+    const r = spawnSync(pyBin, args, {
+      encoding: 'utf8',
+      windowsHide: true,
+      timeout: 15000,
+      env: {
+        ...process.env,
+        HOME: fakeHome,
+        USERPROFILE: fakeHome,
+        HOMEDRIVE: path.parse(fakeHome).root.replace(/\\$/, '') || 'C:',
+        HOMEPATH: fakeHome.replace(/^[A-Za-z]:/, '') || fakeHome,
+      },
+    });
+    return {
+      exitCode: r.status == null ? 1 : r.status,
+      stdout: String(r.stdout || ''),
+      stderr: String(r.stderr || ''),
+    };
+  }
+  // JS fallback mirroring remote script semantics
+  const inner = /b64decode\('([A-Za-z0-9+/=]+)'\)/.exec(pySrc);
+  assert.ok(inner);
+  const payload = JSON.parse(Buffer.from(inner[1], 'base64').toString('utf8'));
+  const mdPath = path.join(fakeHome, '.claude', 'CLAUDE.md');
+  const exists = fs.existsSync(mdPath);
+  let oldMd = exists ? fs.readFileSync(mdPath, 'utf8') : '';
+  const ms = payload.start;
+  const me = payload.end;
+  const pat = new RegExp(
+    ms.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?' + me.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\n?',
+    'm'
+  );
+  const hadAnchor = pat.test(oldMd);
+  let newMd = oldMd;
+  let changed = false;
+  if (payload.action === 'strip') {
+    if (!exists) {
+      return { exitCode: 0, stdout: `COLLAB_CLAUDE_MD_SYNC_JSON:${JSON.stringify({ ok: true, action: 'strip', changed: false, hadAnchor: false })}`, stderr: '' };
+    }
+    if (hadAnchor) {
+      newMd = oldMd.replace(pat, '');
+      newMd = newMd.replace(/\n{3,}/g, '\n\n').trim();
+      if (newMd) newMd += '\n';
+      changed = newMd !== oldMd;
+    }
+    if (changed) {
+      fs.mkdirSync(path.dirname(mdPath), { recursive: true });
+      fs.writeFileSync(mdPath, newMd, 'utf8');
+    }
+    return { exitCode: 0, stdout: `COLLAB_CLAUDE_MD_SYNC_JSON:${JSON.stringify({ ok: true, action: 'strip', changed, hadAnchor })}`, stderr: '' };
+  }
+  let block = String(payload.block || '');
+  if (!block.endsWith('\n')) block += '\n';
+  if (hadAnchor) newMd = oldMd.replace(pat, block);
+  else newMd = oldMd.trim() ? `${oldMd.replace(/\s+$/, '')}\n\n${block}` : block;
+  changed = newMd !== oldMd;
+  if (changed) {
+    fs.mkdirSync(path.dirname(mdPath), { recursive: true });
+    fs.writeFileSync(mdPath, newMd, 'utf8');
+  }
+  return { exitCode: 0, stdout: `COLLAB_CLAUDE_MD_SYNC_JSON:${JSON.stringify({ ok: true, action: 'upsert', changed, hadAnchor })}`, stderr: '' };
+}
+
+function testSanitizeCollabClaudeMdBlock() {
+  const user = os.userInfo().username || 'TestUser';
+  const roots = [];
+  const wrapped = collab.sanitizeCollabClaudeMdBlock(
+    `协作说明：请打开 C:\\Users\\${user}\\Demo\\a.js`,
+    roots
+  );
+  assert.ok(wrapped.startsWith(collab.COLLAB_ANCHOR_START));
+  assert.ok(wrapped.endsWith(collab.COLLAB_ANCHOR_END));
+  assert.doesNotMatch(wrapped, new RegExp(`C:\\\\Users\\\\${user}`, 'i'));
+  assert.match(wrapped, /\/home\/user|协作说明/);
+
+  // strip duplicate anchors from input
+  const again = collab.sanitizeCollabClaudeMdBlock(
+    `${collab.COLLAB_ANCHOR_START}\nhello hub\n${collab.COLLAB_ANCHOR_END}`,
+    roots
+  );
+  assert.equal(again.indexOf(collab.COLLAB_ANCHOR_START), again.lastIndexOf(collab.COLLAB_ANCHOR_START));
+
+  let threw = false;
+  try { collab.sanitizeCollabClaudeMdBlock('', roots); } catch { threw = true; }
+  assert.equal(threw, true);
+
+  threw = false;
+  try { collab.sanitizeCollabClaudeMdBlock('x'.repeat(collab.MAX_CLAUDE_MD_BLOCK_CHARS + 1), roots); } catch { threw = true; }
+  assert.equal(threw, true);
+
+  threw = false;
+  try { collab.sanitizeCollabClaudeMdBlock('leak /.ssh/id_rsa please', roots); } catch (e) {
+    threw = true;
+    assert.match(String(e.message), /敏感/);
+  }
+  assert.equal(threw, true);
+
+  threw = false;
+  try { collab.sanitizeCollabClaudeMdBlock('path AppData\\Roaming secret', roots); } catch { threw = true; }
+  assert.equal(threw, true);
+
+  console.log('sanitizeCollabClaudeMdBlock: ok');
+}
+
+async function testSyncCollabClaudeMd() {
+  const fakeHome = path.join(__dirname, '..', 'work', '_collab-md-' + process.pid);
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  const claudeDir = path.join(fakeHome, '.claude');
+  fs.mkdirSync(claudeDir, { recursive: true });
+  const mdPath = path.join(claudeDir, 'CLAUDE.md');
+  const guide = [
+    '<!-- TAKT-LOCAL-MCP-GUIDE-START -->',
+    'guide body keep me',
+    '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
+  ].join('\n');
+  const userBody = '# User notes\nkeep this paragraph\n';
+  fs.writeFileSync(mdPath, `${userBody}\n${guide}\n`, 'utf8');
+
+  const baseDeps = {
+    vpsWizard: {
+      loadState: () => ({
+        connection: { host: 'example.test', user: 'u', port: 22, authMethod: 'agent' },
+        fingerprint: { confirmed: true, sha256: 'local' },
+      }),
+    },
+    sshCreds: { hasUsableSecret: () => true },
+    getRoots: () => [],
+    runRemoteSync: async (remoteCmd) => runSyncScriptLocally(remoteCmd, fakeHome),
+  };
+
+  const badAction = await collab.syncCollabClaudeMd({ action: 'merge', content: 'x' }, baseDeps);
+  assert.equal(badAction.ok, false);
+  assert.equal(badAction.statusCode, 400);
+
+  const emptyUpsert = await collab.syncCollabClaudeMd({ action: 'upsert', content: '   ' }, baseDeps);
+  assert.equal(emptyUpsert.ok, false);
+  assert.equal(emptyUpsert.statusCode, 400);
+
+  const tooLong = await collab.syncCollabClaudeMd({
+    action: 'upsert',
+    content: 'y'.repeat(collab.MAX_CLAUDE_MD_BLOCK_CHARS + 2),
+  }, baseDeps);
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.statusCode, 400);
+
+  const sens = await collab.syncCollabClaudeMd({
+    action: 'upsert',
+    content: 'do not touch .gemini/cache',
+  }, baseDeps);
+  assert.equal(sens.ok, false);
+  assert.equal(sens.statusCode, 400);
+
+  const up1 = await collab.syncCollabClaudeMd({
+    action: 'upsert',
+    content: 'AIDeck hub v1',
+  }, baseDeps);
+  assert.equal(up1.ok, true);
+  assert.equal(up1.changed, true);
+  assert.equal(up1.hadAnchor, false);
+  assert.equal(up1.mdPath, '~/.claude/CLAUDE.md');
+  let md = fs.readFileSync(mdPath, 'utf8');
+  assert.match(md, /AI-COLLAB-HUB:START/);
+  assert.match(md, /AIDeck hub v1/);
+  assert.match(md, /TAKT-LOCAL-MCP-GUIDE-START/);
+  assert.match(md, /keep this paragraph/);
+  assert.match(md, /guide body keep me/);
+
+  const up2 = await collab.syncCollabClaudeMd({
+    action: 'upsert',
+    content: 'AIDeck hub v1',
+  }, baseDeps);
+  assert.equal(up2.ok, true);
+  assert.equal(up2.changed, false, 'idempotent upsert must report changed=false');
+  assert.equal(up2.hadAnchor, true);
+
+  const up3 = await collab.syncCollabClaudeMd({
+    action: 'upsert',
+    content: 'AIDeck hub v2',
+  }, baseDeps);
+  assert.equal(up3.ok, true);
+  assert.equal(up3.changed, true);
+  md = fs.readFileSync(mdPath, 'utf8');
+  assert.match(md, /AIDeck hub v2/);
+  assert.doesNotMatch(md, /AIDeck hub v1/);
+  assert.match(md, /TAKT-LOCAL-MCP-GUIDE-START/);
+
+  const stripped = await collab.syncCollabClaudeMd({ action: 'strip' }, baseDeps);
+  assert.equal(stripped.ok, true);
+  assert.equal(stripped.changed, true);
+  md = fs.readFileSync(mdPath, 'utf8');
+  assert.doesNotMatch(md, /AI-COLLAB-HUB/);
+  assert.match(md, /TAKT-LOCAL-MCP-GUIDE-START/);
+  assert.match(md, /guide body keep me/);
+  assert.match(md, /keep this paragraph/);
+
+  const stripAgain = await collab.syncCollabClaudeMd({ action: 'strip' }, baseDeps);
+  assert.equal(stripAgain.ok, true);
+  assert.equal(stripAgain.changed, false);
+
+  // Missing file + strip => noop
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  const stripMissing = await collab.syncCollabClaudeMd({ action: 'strip' }, baseDeps);
+  assert.equal(stripMissing.ok, true);
+  assert.equal(stripMissing.changed, false);
+
+  try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { /* ignore */ }
+  console.log('syncCollabClaudeMd + remote script: ok');
+}
+
 async function testHttpIsolated() {
   const roots = [];
+  const fakeHome = path.join(__dirname, '..', 'work', '_collab-http-md-' + process.pid);
+  fs.rmSync(fakeHome, { recursive: true, force: true });
+  fs.mkdirSync(path.join(fakeHome, '.claude'), { recursive: true });
+  fs.writeFileSync(
+    path.join(fakeHome, '.claude', 'CLAUDE.md'),
+    '# u\n<!-- TAKT-LOCAL-MCP-GUIDE-START -->\ng\n<!-- TAKT-LOCAL-MCP-GUIDE-END -->\n',
+    'utf8'
+  );
+
   const deps = {
     expectedToken: TOKEN,
     vpsWizard: {
@@ -365,6 +613,7 @@ async function testHttpIsolated() {
         };
       },
     },
+    runRemoteSync: async (remoteCmd) => runSyncScriptLocally(remoteCmd, fakeHome),
   };
 
   const server = http.createServer(async (req, res) => {
@@ -404,17 +653,46 @@ async function testHttpIsolated() {
     assert.equal(execOk.body.sessionId, 'sess-http-1');
     assert.equal(execOk.body.effortArg, '');
 
+    const syncUnauth = await httpRequest(port, 'POST', '/api/collab/sync-claude-md', {
+      body: { action: 'upsert', content: 'hub' },
+    });
+    assert.equal(syncUnauth.status, 401);
+
+    const syncBadToken = await httpRequest(port, 'POST', '/api/collab/sync-claude-md', {
+      headers: { Authorization: 'Bearer wrong-token-xxxxxxxxxxxxxxxx' },
+      body: { action: 'upsert', content: 'hub' },
+    });
+    assert.equal(syncBadToken.status, 401);
+
+    const syncOk = await httpRequest(port, 'POST', '/api/collab/sync-claude-md', {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: { action: 'upsert', content: 'http hub block' },
+    });
+    assert.equal(syncOk.status, 200);
+    assert.equal(syncOk.body.ok, true);
+    assert.equal(syncOk.body.changed, true);
+
+    const syncBadAction = await httpRequest(port, 'POST', '/api/collab/sync-claude-md', {
+      headers: { Authorization: `Bearer ${TOKEN}` },
+      body: { action: 'delete', content: 'x' },
+    });
+    assert.equal(syncBadAction.status, 400);
+    assert.equal(syncBadAction.body.ok, false);
+
     // Source wiring smoke (server.js mounts the same paths)
     const serverSrc = fs.readFileSync(path.join(__dirname, '..', 'server', 'server.js'), 'utf8');
     assert.match(serverSrc, /collab-claude-bridge/);
     assert.match(serverSrc, /\/api\/collab\/status/);
     assert.match(serverSrc, /\/api\/collab\/claude-exec/);
+    assert.match(serverSrc, /\/api\/collab\/sync-claude-md/);
+    assert.match(serverSrc, /syncCollabClaudeMd/);
     assert.match(serverSrc, /verifyCollabAuth/);
     assert.match(serverSrc, /sshExec/);
 
     console.log('HTTP isolated /api/collab/*: ok');
   } finally {
     await new Promise((r) => server.close(r));
+    try { fs.rmSync(fakeHome, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 }
 
@@ -424,7 +702,9 @@ async function main() {
   testNormalizeClaudeEffortArg();
   testResolveAndSanitize();
   testBuildAllowedToolsForMode();
+  testSanitizeCollabClaudeMdBlock();
   await testParseAndExecuteE2E();
+  await testSyncCollabClaudeMd();
   await testHttpIsolated();
   console.log('collab-claude-bridge: all ok');
 }

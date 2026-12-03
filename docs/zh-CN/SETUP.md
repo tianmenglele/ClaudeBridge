@@ -1,8 +1,26 @@
 # 使用指南
 
-从零到可用的多机工作台，每台服务器约 10 分钟。
-
 > English: [docs/SETUP.md](../SETUP.md)
+
+## Windows 便携版快速上手（推荐 · `v1.1.0`）
+
+1. **下载运行**：前往 **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** 下载 `ClaudeBridge-win-x64-v*.zip`，解压到任意目录后直接双击 **`ClaudeBridge.exe`**（内置便携 Node.js 与生产依赖；已有 `~/.claudebridge` / `~/.takt-ai` 配置自动保留）。
+2. **三步向导绑定 VPS & 本机目录**：填入 VPS SSH 连接信息、核验主机指纹并指定本机 1 个主项目目录 + 多个关联子目录（`_extra_dirs`），代码始终留在本机。
+3. **自由选择客户端与 AionUi 7 项增强补丁**：
+   - 在首页顶部或 **模块中心 (`/modules`)** 自由开关 **AionUi (ACP 隐身桥)**、**CloudCLI**、**Friday**、**原生 SSH 终端**，停用的模块开机不拉起隧道；
+   - 点击首页 **「自定义增强补丁…」**（或模块中心补丁面板），可自由勾选 **内联视频/音频与 B 站式垂直倍速 (`0.5x–2.0x`)**、**图片灯箱**、**图片复制下载**、**全格式文件粘贴 (`Ctrl+V` / 右键)**、**原生中文右键菜单**、**多 AI 额度胶囊**、**路径兼容** 7 项能力，并一键 **注册开机自愈 (`AionUi-Patch-Guard`)** 抵抗 AionUi 更新覆盖（也可点 **全不选 / 还原原版** 恢复官方文件）。
+4. **手机 5G 安全远程访问（5 层内核隔离 + mTLS）**：
+   - 进入 **模块中心 → 手机 5G 安全远程访问**，点击 **一键部署到 VPS**：自动为你的 VPS 搭建独立网络命名空间 `aion_ns` + cBPF/TUN + 低权限 Caddy（自动 Let's Encrypt HTTPS + 零日志 + `mTLS`）+ 受限 Unix Socket 隧道，并按人现签双版 `.p12` 证书。
+   - 网页端一键下载 `aion-client-modern.p12`（iOS 15+ / Android 11+）或 `aion-client-legacy.p12`（老旧 Android 兼容兜底）并点击 **复制证书导入密码**：
+     - **iPhone / iPad**：存到「文件」App 后点击 → 打开系统 **设置 → 通用 → VPN 与设备管理** 输入密码安装描述文件 → 用 **Safari** 访问生成的 `https://...sslip.io:24443`。
+     - **Android**：在系统 **设置 → 安全与隐私 → 加密与凭据 / 从存储安装用户证书** 导入 `.p12` → 用 **Chrome** 打开网址并选择证书完成配对。
+   - 支持一键 **防泄露自检** 与 **轮换手机证书**（秒级作废旧证书）。
+
+---
+
+## macOS / Linux 命令行部署（多机节点工作台）
+
+从零到可用的命令行多机部署指南，每台服务器约 10 分钟。
 
 ## 0. 准备清单
 

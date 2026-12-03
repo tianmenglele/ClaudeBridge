@@ -1,8 +1,26 @@
 # Setup guide
 
-This guide takes you from zero to a working multi-machine workbench. Estimated time: 10 minutes per server.
-
 > 简体中文版: [docs/zh-CN/SETUP.md](zh-CN/SETUP.md)
+
+## Windows Portable Quick Start (Recommended · `v1.1.0`)
+
+1. **Download & launch**: grab `ClaudeBridge-win-x64-v*.zip` from **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)**, extract it anywhere, and double-click **`ClaudeBridge.exe`** (bundles portable Node.js and production deps; preserves existing `~/.claudebridge` / `~/.takt-ai` state).
+2. **Complete the 3-step Wizard**: verify your VPS SSH host key and choose local project folders (`1 main dir + extra subdirs`), keeping all source code strictly on your PC.
+3. **Pick Clients & Customize the 7-Feature AionUi Patch**:
+   - Toggle **AionUi (ACP Stealth Bridge)**, **CloudCLI**, **Friday**, and **Native SSH Terminal** freely on Home or **`/modules`** (disabled modules never auto-start on boot).
+   - Click **Customize patch…** on Home (or expand the patch panel on `/modules`) to independently toggle **inline video/audio + vertical speed menu (`0.5x–2.0x`)**, **lightbox**, **image copy/download**, **universal file paste**, **localized context menu**, **multi-AI quota pill**, and **path compat**, plus one-click **Register logon guard (`AionUi-Patch-Guard`)** so updates never wipe your enhancements (or uncheck all to restore vanilla AionUi).
+4. **5G Mobile Remote Access (5-Layer Kernel Isolation + mTLS)**:
+   - Open **Modules → Mobile 5G remote** and click **Deploy to VPS** to automatically configure an isolated network namespace (`aion_ns` + cBPF/TUN), unprivileged Caddy (automatic Let's Encrypt HTTPS + zero access logs + strict `mTLS`), and a restricted Unix Socket reverse tunnel on your own VPS, plus freshly signed `modern` and `legacy` `.p12` client bundles.
+   - Download the `.p12` bundle and copy the random password straight from the UI:
+     - **iPhone / iPad**: save to **Files**, tap it, install the profile in **Settings → General → VPN & Device Management**, then open the generated `https://...sslip.io:24443` URL in **Safari**.
+     - **Android**: install under **Settings → Security → Encryption & credentials → Install from storage (VPN & app user certificate)** (`modern` first, `legacy` fallback), then open in **Chrome**.
+   - Use **Rotate mobile cert** anytime to revoke old phones immediately, and run **Leak audit** to verify zero host exposure.
+
+---
+
+## macOS / Linux CLI Setup (Multi-Machine Workbench)
+
+This guide covers manual CLI multi-machine provisioning on macOS/Linux. Estimated time: 10 minutes per server.
 
 ## 0. What you need
 

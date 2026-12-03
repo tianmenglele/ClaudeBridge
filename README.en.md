@@ -20,9 +20,9 @@
 **ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** modular workbench and SSH bridge hub for remote **Claude Code**, **AionUi**, and **CloudCLI**: **your source code, media assets, and chat archives stay on your local disk, while model compute and network egress run strictly inside your Linux VPS**.
 
 <div align="center">
-  <img src="docs/assets/demo-tour.gif" alt="ClaudeBridge Interactive Tour GIF" width="94%" />
+  <img src="docs/assets/demo-tour.gif" alt="ClaudeBridge v1.1.0 Interactive Tour GIF" width="94%" />
   <br/>
-  <sub>Live Tour (sanitized demo): Overview Dashboard → Multi-Dir & Local Chat Archive → Privacy Shield & Godot/Blender MCP → GitHub Push Auto-Update</sub>
+  <sub>Live Tour (v1.1.0 sanitized demo): Home Client Switcher → Modular AionUi 7-Feature Patch Toggles → 5-Layer 5G mTLS & Dual .p12 Certs → Local Dirs & Chats → Privacy Shield Bridge → GitHub Auto-Update</sub>
 </div>
 
 ---
@@ -80,8 +80,18 @@ flowchart LR
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-home.png" alt="Overview Dashboard" width="100%" />
-      <br/><b>Overview Dashboard</b>: Masked VPS endpoint status, live Claude 5h/7d OAuth quota bars, one-click VPS disk cleanup, and active workspace summary.
+      <img src="docs/assets/screen-home.png" alt="Overview Dashboard & Multi-Client Switcher" width="100%" />
+      <br/><b>Overview & Multi-Client Bar</b>: Switch AionUi / CloudCLI / Friday / SSH Terminal from one screen with masked VPS status, live 5h/7d OAuth quota, and disk cleanup.
+    </td>
+    <td width="50%">
+      <img src="docs/assets/screen-modules.png" alt="Modules Hub & Customizable 7-Feature AionUi Patch" width="100%" />
+      <br/><b>Modules Hub · 7-Feature AionUi Patch</b>: Toggle inline video + Bilibili-style vertical speed menu, lightbox, copy/download, universal file paste, localized context menu, quota pill & path compat, plus logon auto-heal.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="docs/assets/screen-remote.png" alt="5-Layer Isolated 5G Mobile mTLS Access" width="100%" />
+      <br/><b>5G Mobile Remote (5-Layer mTLS)</b>: Zero-hardcoded one-click deploy to any VPS, download modern & legacy <code>.p12</code> bundles, rotate/revoke client CAs in seconds, and run an automated leak audit.
     </td>
     <td width="50%">
       <img src="docs/assets/screen-settings.png" alt="Directories & Settings" width="100%" />
@@ -91,11 +101,11 @@ flowchart LR
   <tr>
     <td width="50%">
       <img src="docs/assets/screen-bridge.png" alt="Local Bridge" width="100%" />
-      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield and allowlisted <b>Godot / Blender</b> tools — zero arbitrary host shell.
+      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield, allowlisted <b>Godot / Blender</b> tools, and HTTP Range 206 media streaming.
     </td>
     <td width="50%">
       <img src="docs/assets/screen-updates.png" alt="Updates & Auto-Upgrade" width="100%" />
-      <br/><b>Updates & GitHub Auto-Upgrade</b>: Push notifications for new GitHub Releases, SHA-256 checksum verification, one-click self-update, and upstream rule sync.
+      <br/><b>Updates & Rule Sync</b>: GitHub Releases SHA-256 self-update alongside AionUi logon guard status and one-click VPS <code>CLAUDE.md</code> media guide sync.
     </td>
   </tr>
 </table>

@@ -2,7 +2,24 @@
 
 > 简体中文版: [zh-CN/ARCHITECTURE.md](zh-CN/ARCHITECTURE.md)
 
-ClaudeBridge has three runtime pieces on your local workstation and a very small footprint on each server.
+ClaudeBridge `v1.1.0` combines a **local-first desktop hub**, **customizable AionUi ACP stealth bridge**, and a **5-layer kernel-isolated 5G mobile mTLS tunnel** alongside the multi-node SSH workbench described below (see also [architecture-visual.png](assets/architecture-visual.png)).
+
+## 0. v1.1.0 Modular & Isolation Extensions
+
+1. **Modular Client Hub (`server/module-registry.js`, `/modules`)**: decouples AionUi (ACP Stealth Bridge), CloudCLI, Friday, and Native SSH Terminal with `ui-prefs.json` persistence so disabled modules do not auto-start tunnels on boot.
+2. **AionUi ACP Proxy & 7-Feature Modular Patch (`server/acp-stdio-proxy.js`, `server/aionui-media-patch.js`)**:
+   - Rewrites virtual paths (`/workspace`, `/extra/<alias>`, `[[AION_FILES]]`) in stdio JSON-RPC streams without leaking local drive letters upstream.
+   - Conditionally patches `app.asar` according to `aionuiPatchFeatures` (7 independent toggles) with 4-layer resilience: exact state fingerprinting (`inspectAsarPatchState`), cross-version ESM/CJS fallback, 10s watchdog polling, and Windows logon task `AionUi-Patch-Guard` (`scripts/ensure-aionui-patch.ps1`), plus HTTP Range `206` local media streaming (`/api/__cb/local-media`).
+3. **5-Layer Kernel-Isolated 5G Mobile Remote (`server/aionui-remote-access.js`)**:
+   - Dedicated network namespace `aion_ns` bridged via `AF_PACKET` cBPF + `TUN` + `SOCK_RAW` (no `veth`/`xt_nat` kernel modules needed);
+   - Host `INPUT` top-priority `DROP` rules + `aion-firewall-guard.timer` (zero host `ss` listeners, zero `ufw` logs);
+   - Unprivileged `aionproxy` running Caddy inside `aion_ns` with `output discard`, stripped forwarding headers, Let's Encrypt HTTPS, and `mTLS require_and_verify`;
+   - Locked-down `aiontunnel` SSH user (`ForceCommand /bin/false`, `AllowTcpForwarding no`, `StreamLocal` Unix socket `/run/aion-tunnel/aionui.sock` only);
+   - Private CA kept at `/root/aion-pki-private` (`0700`, invisible to `dev`), issuing per-user `modern` and `legacy` `.p12` bundles saved locally to `$CLAUDEBRIDGE_HOME/aionui-remote/`.
+
+---
+
+## 1. Node registry
 
 ```mermaid
 flowchart TB

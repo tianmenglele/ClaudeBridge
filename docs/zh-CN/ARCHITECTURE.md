@@ -2,7 +2,23 @@
 
 > English: [ARCHITECTURE.md](../ARCHITECTURE.md)
 
-云桥台（ClaudeBridge）在你的本机有三个运行单元，每台服务器上只有很小的占用。架构图见英文版（Mermaid）；下面是要点。
+云桥台（ClaudeBridge `v1.1.0`）采用「**源码与媒体留本机 + 算力与出口在 VPS + 手机 5G 内核隔离直连**」架构，架构全景图见根目录 [README.md](../../README.md) 与 [architecture-visual.png](../assets/architecture-visual.png)。
+
+## 0. v1.1.0 核心新增模块
+
+1. **模块化多客户端中心 (`server/module-registry.js`, `/modules`)**：
+   - 将 AionUi (ACP 隐身桥)、CloudCLI、Friday、SSH 终端解耦为独立启停模块，偏好持久化在 `$CLAUDEBRIDGE_HOME/ui-prefs.json`，停用模块在应用启动时跳过拉起对应隧道。
+2. **AionUi ACP 隐身桥与 7 项自由勾选补丁 (`server/acp-stdio-proxy.js`, `server/aionui-media-patch.js`)**：
+   - 通过 JSON-RPC stdio 代理将远端虚拟路径（`/workspace`、`/extra/<alias>`、`[[AION_FILES]]`）实时重写为本机受控路径；
+   - 按 `aionuiPatchFeatures` 勾选清单条件注入 `app.asar` 与运行时脚本，并由状态指纹检查、ESM/CJS 跨版本降级、10 秒看门狗与开机任务 `AionUi-Patch-Guard`（`scripts/ensure-aionui-patch.ps1`）保障升级不丢失；支持一键同步 VPS `CLAUDE.md` 媒体直发规则与 `/api/__cb/local-media` HTTP Range `206` 流播放。
+3. **5 层内核隔离手机 5G 远程访问 (`server/aionui-remote-access.js`)**：
+   - **第 1 层**：独立网络命名空间 `aion_ns` + `/dev/net/tun` + `AF_PACKET` cBPF + `SOCK_RAW` 跨命名空间桥接（免 `veth` / `xt_nat` 内核模块）；
+   - **第 2 层**：宿主机 `INPUT` 链顶部对目标端口与 `80` 端口双 `DROP`，宿主机 `ss` 零监听、`ufw` 零日志，并配 `aion-firewall-guard.timer` 周期校验；
+   - **第 3 层**：低权限用户 `aionproxy` 在 `aion_ns` 内运行 Caddy（`protocols h1 h2`、`Alt-Svc "clear"`、`log output discard`、去转发头、`client_auth require_and_verify` + 自动 Let's Encrypt HTTPS）；
+   - **第 4 层**：受限专用 SSH 账号 `aiontunnel`（`ForceCommand /bin/false`、禁 TTY/TCP 转发、仅允许 `StreamLocal` Unix Socket 反向映射 `/run/aion-tunnel/aionui.sock`）；
+   - **第 5 层**：私有 PKI 仅存 VPS `/root/aion-pki-private`（`0700`），`dev` 普通账号彻底不可见；按人现签现代/兼容双版 `.p12` 落盘本机 `$CLAUDEBRIDGE_HOME/aionui-remote/`。
+
+---
 
 ## 1. 节点注册表
 

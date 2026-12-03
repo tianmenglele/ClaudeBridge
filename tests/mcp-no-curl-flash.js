@@ -69,10 +69,12 @@ async function main() {
     const mcpPort = uiPort + 1;
     const env = {
       ...process.env,
-      TAKT_HOME: home,
+      CLAUDEBRIDGE_HOME: home, TAKT_HOME: home,
       TAKT_PORT: String(uiPort),
       PORT: String(uiPort),
+      CLAUDEBRIDGE_PORT: String(uiPort),
       TAKT_MCP_PORT: String(mcpPort),
+      CLAUDEBRIDGE_MCP_PORT: String(mcpPort),
       TAKT_MCP_HOST: '127.0.0.1',
       TAKT_REQUIRE_MCP_TOKEN: '0',
     };

@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0 — 2026-12-03
+
+**模块化多客户端中心 (`/modules`) 与 AionUi ACP 隐身桥**
+- 新增 `/modules` 模块化能力与客户端管理中心，支持自由开启/停用或并行运行 **AionUi (ACP 隐身桥)**、**CloudCLI**、**Friday** 与 **原生 SSH 终端**，提供场景预设；停用模块重启后不再自启。
+- 新增 `server/acp-stdio-proxy.js` 与 `server/acp-bridge.js`：将远端 `/workspace`、`/extra/<alias>` 与 `[[AION_FILES]]` 媒体标记实时重写为本机受控路径，严守盘符与隐私路径不出本机。
+- 新增 **VPS 媒体规则同步**：一键向远端 `CLAUDE.md` 注入 AionUi 聊天内联媒体直发规范（`/api/acp/sync-vps-guide`）。
+
+**AionUi 自由勾选增强补丁与 4 层抗更新自愈**
+- 开放 7 项独立功能复选框（构建期 `app.asar` 条件注入 + 运行期开关，保存于 `ui-prefs.json`）：
+  1. 聊天内联视频 / 音频播放器 + B 站式垂直悬浮倍速菜单（`2.0x`–`0.5x`）；
+  2. 图片原生灯箱与历史图片路径兼容修复；
+  3. 图片一键复制与下载；
+  4. 全格式文件任意粘贴（`Ctrl+V` / 右键直贴视频、音频、压缩包、>80MB 大文件，经 Win32 `CF_HDROP` 原生桥接）；
+  5. 原生中文右键菜单；
+  6. 多 AI（Claude / Codex / Gemini 等）实时额度胶囊；
+  7. `/c:/` 与 `\\?\` 路径归一化与 Fetch 拦截兼容。
+- 4 层抗更新机制：`inspectAsarPatchState` 精确对齐检测、跨版本 ESM/CJS 自动降级、`createPatchGuardian` 10 秒轮询守护、便携开机自愈任务 `AionUi-Patch-Guard`（`scripts/ensure-aionui-patch.ps1`），以及 `app-updater.js` 更新前脏补丁保护（HTTP 409）。支持全选 / 仅媒体与路径 / 全不选一键还原原版。
+
+**5 层内核隔离手机 5G 安全远程访问 (`server/aionui-remote-access.js`)**
+- 零硬编码个人配置的一键部署：自动在用户自有 VPS 创建独立内核网络命名空间 `aion_ns` + cBPF/TUN 跨命名空间桥接（免 `xt_nat` 内核模块）、宿主机 `INPUT` 顶部双 `DROP` 防泄露与 `systemd` 周期守卫、低权限 `aionproxy` 运行 Caddy（`h1/h2`、`Alt-Svc "clear"`、`log output discard`、自动 Let's Encrypt HTTPS、`mTLS require_and_verify`），以及受限账号的 Unix Socket SSH 反向隧道。
+- 按人独立现签 **现代版 (`modern`) + 兼容版 (`legacy`, PBE-SHA1-3DES)** 双格式 `.p12` 手机客户端证书，支持网页端一键下载、复制随机导入密码、秒级轮换作废旧证书，以及一键 **防泄露自检**。
+
+**本地富媒体播放、CloudCLI 优化与自检加固**
+- 新增 `/media-player.html` 与 `/api/__cb/local-media` HTTP Range `206` 本地媒体服务及 5G 移动端令牌代理。
+- 增强 CloudCLI 流式响应解析、工具卡片展示与紧凑侧边栏分区布局；全套 `lint`、`check`、`test:win-all` 与 `test:selfcheck` 全部通过。
+
 ## Unreleased — layout cleanup + DockTerm rework
 
 **Layout**

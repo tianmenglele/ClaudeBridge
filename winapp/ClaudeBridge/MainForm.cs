@@ -76,6 +76,7 @@ sealed partial class MainForm : Form
     Button? _localeBtn;
     Label? _brandName;
     ToolStripMenuItem? _miTrayOpen;
+    ToolStripMenuItem? _miTrayFriday;
     ToolStripMenuItem? _miTrayShow;
     ToolStripMenuItem? _miTrayExit;
     readonly Stopwatch _uptime = Stopwatch.StartNew();
@@ -330,6 +331,8 @@ sealed partial class MainForm : Form
             _trayMenu.Renderer = new ToolStripProfessionalRenderer(new DarkColorTable());
             _miTrayOpen = new ToolStripMenuItem();
             _miTrayOpen.Click += (_, _) => _ = Safe(OpenWorkbenchInBrowserAsync);
+            _miTrayFriday = new ToolStripMenuItem();
+            _miTrayFriday.Click += (_, _) => _ = Safe(OpenFridayWorkbenchAsync);
             _miTrayShow = new ToolStripMenuItem();
             _miTrayShow.Click += (_, _) => ShowFromTray();
             _miTrayExit = new ToolStripMenuItem();
@@ -339,6 +342,7 @@ sealed partial class MainForm : Form
                 try { Close(); } catch { }
             };
             _trayMenu.Items.Add(_miTrayOpen);
+            _trayMenu.Items.Add(_miTrayFriday);
             _trayMenu.Items.Add(_miTrayShow);
             _trayMenu.Items.Add(new ToolStripSeparator());
             _trayMenu.Items.Add(_miTrayExit);
@@ -447,7 +451,6 @@ sealed partial class MainForm : Form
             {
                 _trayPopup = new TrayPopupForm(
                     onShowMain: ShowFromTray,
-                    onOpenWorkbench: () => _ = Safe(OpenWorkbenchInBrowserAsync),
                     onExit: () =>
                     {
                         _forceExit = true;
@@ -563,7 +566,14 @@ sealed partial class MainForm : Form
                     wa.Left + Math.Max(0, (wa.Width - Width) / 2),
                     wa.Top + Math.Max(0, (wa.Height - Height) / 2));
             }
-            try { ShowWindow(Handle, 9); ShowWindow(Handle, 5); } catch { }
+            try
+            {
+                if (WindowState == FormWindowState.Minimized || IsIconic(Handle))
+                    ShowWindow(Handle, 9); // SW_RESTORE only when minimized
+                else
+                    ShowWindow(Handle, 5); // SW_SHOW — preserve maximized
+            }
+            catch { }
             TopMost = true;
             TopMost = false;
             Activate();
@@ -870,12 +880,13 @@ sealed partial class MainForm : Form
         _navSystem.AutoScroll = true;
         _navSystem.Padding = new Padding(8, 4, 8, 8);
         _navSystem.BackColor = UiTheme.Panel;
-        // 8 single-purpose navigation items — no "刷新" button and no duplicate "启动工作台" CTA in sidebar.
+        // 9 single-purpose navigation items — no "刷新" button and no duplicate "启动工作台" CTA in sidebar.
         var featDefs = new (string Text, string Key, EventHandler Click)[]
         {
             (NavLabel("home"), "home", async (_, _) => { if (WizardBusyBlocks(NavLabel("home"))) return; await Safe(() => OpenAppPageAsync("/home.html")); }),
             (NavLabel("settings"), "settings", async (_, _) => { if (WizardBusyBlocks(NavLabel("settings"))) return; await Safe(() => OpenAppPageAsync("/settings.html")); }),
             (NavLabel("bridge"), "bridge", async (_, _) => { if (WizardBusyBlocks(NavLabel("bridge"))) return; await Safe(() => OpenAppPageAsync("/bridge.html")); }),
+            (NavLabel("modules"), "modules", async (_, _) => { if (WizardBusyBlocks(NavLabel("modules"))) return; await Safe(() => OpenAppPageAsync("/modules")); }),
             (NavLabel("updates"), "updates", async (_, _) => { if (WizardBusyBlocks(NavLabel("updates"))) return; await Safe(() => OpenAppPageAsync("/updates.html")); }),
             (NavLabel("monitor"), "monitor", async (_, _) => { if (WizardBusyBlocks(NavLabel("monitor"))) return; await Safe(() => OpenAppPageAsync("/monitor.html")); }),
             (NavLabel("rescue"), "rescue", async (_, _) => { if (WizardBusyBlocks(NavLabel("rescue"))) return; await Safe(() => OpenAppPageAsync("/rescue.html")); }),
@@ -930,6 +941,7 @@ sealed partial class MainForm : Form
         "home" => AppI18n.T("◈  概览主页", "◈  Overview"),
         "settings" => AppI18n.T("⊞  目录与设置", "⊞  Paths and Settings"),
         "bridge" => AppI18n.T("⇄  本机桥接", "⇄  Local Bridge"),
+        "modules" => AppI18n.T("▦  模块中心", "▦  Modules"),
         "updates" => AppI18n.T("↑  组件更新", "↑  Updates"),
         "monitor" => AppI18n.T("◎  环境监测", "◎  Monitor"),
         "rescue" => AppI18n.T("✚  网络急救", "✚  Rescue"),
@@ -943,6 +955,7 @@ sealed partial class MainForm : Form
     void ApplyTrayLocale()
     {
         if (_miTrayOpen != null) _miTrayOpen.Text = AppI18n.T("打开 CloudCLI 工作台", "Open CloudCLI Workbench");
+        if (_miTrayFriday != null) _miTrayFriday.Text = AppI18n.TrayOpenFriday;
         if (_miTrayShow != null) _miTrayShow.Text = AppI18n.T("显示桌面管家", "Show Desktop Hub");
         if (_miTrayExit != null) _miTrayExit.Text = AppI18n.T("退出云桥台", "Exit ClaudeBridge");
         if (_tray != null) _tray.Text = AppI18n.T(AppBrand.Name + " · 桌面管家", AppBrand.NameEn + " · Desktop Hub");
@@ -1041,7 +1054,7 @@ sealed partial class MainForm : Form
         ApplyShellMode(setup: false);
         if (openBrowser && !_opts.MainFormE2E)
         {
-            try { OpenUrlInSystemBrowser(st.UiUrl.TrimEnd('/') + "/?stay=1"); }
+            try { _ = Safe(OpenWorkbenchInBrowserAsync); }
             catch (Exception ex) { _lastNote = "打开工作台失败：" + ex.Message; }
         }
         await EnsureWebViewAsync();
@@ -1115,12 +1128,13 @@ sealed partial class MainForm : Form
 
     Button NavBtn(string text, string? navKey, EventHandler onClick, bool stepStyle)
     {
+        var hovered = false;
         var b = new Button
         {
             Name = "nav_" + (navKey ?? text),
             Text = text,
             Tag = navKey,
-            Height = 36,
+            Height = 34,
             FlatStyle = FlatStyle.Flat,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 8, 0),
@@ -1131,31 +1145,41 @@ sealed partial class MainForm : Form
             TabStop = true
         };
         b.FlatAppearance.BorderSize = 0;
-        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(24, 30, 44);
+        b.FlatAppearance.MouseOverBackColor = UiTheme.Panel;
         b.FlatAppearance.MouseDownBackColor = UiTheme.AccSoft;
+        b.MouseEnter += (_, _) => { hovered = true; b.Invalidate(); };
+        b.MouseLeave += (_, _) => { hovered = false; b.Invalidate(); };
         b.AccessibleDescription = stepStyle ? "step" : "system";
         b.Paint += (_, e) =>
         {
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var selected = b.BackColor.ToArgb() == UiTheme.AccSoft.ToArgb();
-            if (selected)
+            if (selected || hovered)
             {
                 g.Clear(UiTheme.Panel);
                 var rc = new Rectangle(2, 2, Math.Max(10, b.Width - 4), Math.Max(10, b.Height - 4));
                 using var path = new GraphicsPath();
-                const int d = 12;
+                const int d = 14;
                 path.AddArc(rc.X, rc.Y, d, d, 180, 90);
                 path.AddArc(rc.Right - d, rc.Y, d, d, 270, 90);
                 path.AddArc(rc.Right - d, rc.Bottom - d, d, d, 0, 90);
                 path.AddArc(rc.X, rc.Bottom - d, d, d, 90, 90);
                 path.CloseFigure();
-                using var fill = new SolidBrush(Color.FromArgb(28, 42, 68));
-                g.FillPath(fill, path);
-                using var border = new Pen(Color.FromArgb(62, 108, 180), 1f);
-                g.DrawPath(border, path);
-                using var bar = new SolidBrush(UiTheme.Acc);
-                g.FillRectangle(bar, 2, 8, 3, Math.Max(10, b.Height - 16));
+                if (selected)
+                {
+                    using var fill = new SolidBrush(Color.FromArgb(26, 42, 70));
+                    g.FillPath(fill, path);
+                    using var border = new Pen(Color.FromArgb(66, 114, 192), 1f);
+                    g.DrawPath(border, path);
+                    using var bar = new SolidBrush(UiTheme.Acc);
+                    g.FillRectangle(bar, 2, 7, 3, Math.Max(10, b.Height - 14));
+                }
+                else
+                {
+                    using var fill = new SolidBrush(Color.FromArgb(21, 27, 40));
+                    g.FillPath(fill, path);
+                }
                 var textW = string.Equals(navKey, "updates", StringComparison.Ordinal) && _pendingUpdatesCount > 0
                     ? Math.Max(40, b.Width - 50)
                     : Math.Max(40, b.Width - 20);
@@ -1164,7 +1188,7 @@ sealed partial class MainForm : Form
                     b.Text,
                     b.Font,
                     new Rectangle(14, 0, textW, b.Height),
-                    UiTheme.AccHi,
+                    selected ? UiTheme.AccHi : UiTheme.Text,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             if (string.Equals(navKey, "updates", StringComparison.Ordinal) && _pendingUpdatesCount > 0)
@@ -1225,6 +1249,7 @@ sealed partial class MainForm : Form
             if (url.IndexOf("wizard", StringComparison.OrdinalIgnoreCase) >= 0) key = "wizard";
             else if (url.IndexOf("welcome", StringComparison.OrdinalIgnoreCase) >= 0) key = "welcome";
             else if (url.IndexOf("home", StringComparison.OrdinalIgnoreCase) >= 0) key = "home";
+            else if (url.IndexOf("modules", StringComparison.OrdinalIgnoreCase) >= 0) key = "modules";
             else if (url.IndexOf("updates", StringComparison.OrdinalIgnoreCase) >= 0) key = "updates";
             else if (url.IndexOf("monitor", StringComparison.OrdinalIgnoreCase) >= 0) key = "monitor";
             else if (url.IndexOf("rescue", StringComparison.OrdinalIgnoreCase) >= 0) key = "rescue";
@@ -1234,7 +1259,7 @@ sealed partial class MainForm : Form
             else if (url.IndexOf("settings", StringComparison.OrdinalIgnoreCase) >= 0) key = "settings";
             else if (url.IndexOf("more", StringComparison.OrdinalIgnoreCase) >= 0) key = "more";
             if (key is "wizard" or "welcome") ApplyShellMode(setup: true);
-            else if (key is "home" or "updates" or "monitor" or "rescue" or "maintain" or "tools" or "bridge" or "settings" or "more")
+            else if (key is "home" or "modules" or "updates" or "monitor" or "rescue" or "maintain" or "tools" or "bridge" or "settings" or "more")
                 ApplyShellMode(setup: false);
             SetNavSelected(key);
         }
@@ -1580,14 +1605,12 @@ sealed partial class MainForm : Form
             return;
         }
         // Tool window stays on welcome/config pages; workbench is browser-only.
-        var url = preferWelcome
-            ? st.UiUrl.TrimEnd('/') + "/welcome.html"
-            : st.UiUrl.TrimEnd('/') + "/?stay=1";
         if (!preferWelcome && !_opts.MainFormE2E)
         {
-            OpenUrlInSystemBrowser(url);
+            await OpenWorkbenchInBrowserAsync();
             return;
         }
+        var url = st.UiUrl.TrimEnd('/') + "/welcome.html";
         if (_webviewReady) await NavigateAsync(url);
         else Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
     }
@@ -1620,6 +1643,87 @@ sealed partial class MainForm : Form
         catch { }
     }
 
+    /// <summary>
+    /// Tray / menu: POST /api/friday/open. Success only closes the popup (caller already hid it).
+    /// Missing install, unpaired, 404, or any transport error opens the overview instead of throwing.
+    /// Node shutdown still goes through ServiceManager.StopServices(); this method does not touch ssh.exe.
+    /// </summary>
+    async Task OpenFridayWorkbenchAsync()
+    {
+        bool opened;
+        try
+        {
+            var baseUrl = stSafeUiUrl();
+            opened = await Task.Run(() => TryPostFridayOpen(baseUrl));
+        }
+        catch
+        {
+            opened = false;
+        }
+        if (opened)
+        {
+            _lastNote = AppI18n.TrayFridayOpened;
+            try { RefreshStatus(); } catch { }
+            return;
+        }
+        try
+        {
+            ShowFromTray();
+            ApplyShellMode(setup: false);
+            SetNavSelected("home");
+            _lastNote = AppI18n.TrayFridayNeedPair;
+            try { RefreshStatus(); } catch { }
+            const string home = "/home.html";
+            if (_svc.IsReady())
+                await OpenAppPageAsync(home);
+            else
+            {
+                await EnsureWebViewAsync();
+                if (_webviewReady) await NavigateAsync(stSafeUiUrl() + home);
+            }
+        }
+        catch
+        {
+            try
+            {
+                ShowFromTray();
+                _lastNote = AppI18n.TrayFridayNeedPair;
+                RefreshStatus();
+            }
+            catch { }
+        }
+    }
+
+    static bool TryPostFridayOpen(string baseUrl)
+    {
+        try
+        {
+            var port = 3080;
+            var root = (baseUrl ?? "").Trim().TrimEnd('/');
+            if (Uri.TryCreate(root, UriKind.Absolute, out var origin) && origin.Port > 0 && origin.Port < 65536)
+                port = origin.Port;
+            var authority = "http://127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(6) };
+            using var req = new System.Net.Http.HttpRequestMessage(
+                System.Net.Http.HttpMethod.Post, authority + "/api/friday/open");
+            req.Headers.Host = "127.0.0.1:" + port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            req.Headers.TryAddWithoutValidation("Origin", authority);
+            var content = new System.Net.Http.ByteArrayContent(System.Text.Encoding.UTF8.GetBytes("{}"));
+            content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+            req.Content = content;
+            using var resp = http.Send(req);
+            if ((int)resp.StatusCode != 200) return false;
+            var body = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            using var doc = System.Text.Json.JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+            return doc.RootElement.TryGetProperty("ok", out var okEl)
+                && okEl.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <returns>True when /api/cloudcli/ensure succeeded (browser opened or url ready).</returns>
     async Task<bool> OpenWorkbenchInBrowserAsync()
     {
@@ -1634,7 +1738,8 @@ sealed partial class MainForm : Form
             }
             var notReadyMsg = "服务未运行。请先点窗口内「启动并开始使用」。";
             PostOpenWorkbenchResult(false, null, null, null, notReadyMsg);
-            throw new InvalidOperationException(notReadyMsg);
+            await ShowCloudcliEnsureFailureAsync("SERVICE_NOT_READY", notReadyMsg, new[] { "在云桥台窗口点击「启动并开始使用」", "启动完成后再打开工作台" }, notReadyMsg);
+            return false;
         }
         var st = _svc.ReadStatus();
         RefreshStatus(st);
@@ -1645,31 +1750,23 @@ sealed partial class MainForm : Form
             await ShowCompatUpgradePageAsync(probe);
             return false;
         }
-        // Primary workbench = CloudCLI (127.0.0.1:3001). DockTerm index is deep fallback only.
-        var cloudcliUrl = "http://127.0.0.1:3001/";
-        var docktermUrl = st.UiUrl.TrimEnd('/') + "/?stay=1&dockterm=1";
         if (_opts.MainFormE2E)
         {
             await EnsureWebViewAsync();
-            if (_webviewReady) await NavigateAsync(docktermUrl);
+            if (_webviewReady) await NavigateAsync(st.UiUrl.TrimEnd('/') + "/home.html");
             return true;
         }
 
         _lastNote = "正在就绪 CloudCLI 工作台…";
         RefreshStatus(st);
 
-        // Background daemon should only prepare/verify tunnel; foreground desktop shell opens the browser itself.
         var ensure = await Task.Run(() =>
         {
             try
             {
                 using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(120) };
                 using var content = new System.Net.Http.StringContent(
-                    System.Text.Json.JsonSerializer.Serialize(new
-                    {
-                        openBrowser = false,
-                        allowDocktermFallback = true
-                    }),
+                    System.Text.Json.JsonSerializer.Serialize(new { openBrowser = false }),
                     System.Text.Encoding.UTF8,
                     "application/json");
                 var resp = http.PostAsync(st.UiUrl.TrimEnd('/') + "/api/cloudcli/ensure", content).GetAwaiter().GetResult();
@@ -1681,6 +1778,10 @@ sealed partial class MainForm : Form
                 string? guide = null;
                 string? primary = null;
                 string? error = null;
+                string? errorCode = null;
+                string? reason = null;
+                string? evidence = null;
+                var fixSteps = new List<string>();
                 if (root.TryGetProperty("url", out var u) && u.ValueKind == System.Text.Json.JsonValueKind.String)
                     url = u.GetString();
                 if (root.TryGetProperty("guide", out var g) && g.ValueKind == System.Text.Json.JsonValueKind.String)
@@ -1689,11 +1790,28 @@ sealed partial class MainForm : Form
                     primary = p.GetString();
                 if (root.TryGetProperty("error", out var errEl) && errEl.ValueKind == System.Text.Json.JsonValueKind.String)
                     error = errEl.GetString();
-                return (Ok: ok, Url: url, Guide: guide, Primary: primary, Error: error);
+                if (root.TryGetProperty("errorCode", out var ec) && ec.ValueKind == System.Text.Json.JsonValueKind.String)
+                    errorCode = ec.GetString();
+                if (root.TryGetProperty("reason", out var rs) && rs.ValueKind == System.Text.Json.JsonValueKind.String)
+                    reason = rs.GetString();
+                if (root.TryGetProperty("evidence", out var ev) && ev.ValueKind == System.Text.Json.JsonValueKind.String)
+                    evidence = ev.GetString();
+                if (root.TryGetProperty("fixSteps", out var fs) && fs.ValueKind == System.Text.Json.JsonValueKind.Array)
+                {
+                    foreach (var item in fs.EnumerateArray())
+                    {
+                        if (item.ValueKind == System.Text.Json.JsonValueKind.String)
+                        {
+                            var s = item.GetString();
+                            if (!string.IsNullOrWhiteSpace(s)) fixSteps.Add(s!);
+                        }
+                    }
+                }
+                return (Ok: ok, Url: url, Guide: guide, Primary: primary, Error: error, ErrorCode: errorCode, Reason: reason, Evidence: evidence, FixSteps: fixSteps);
             }
             catch (Exception ex)
             {
-                return (Ok: false, Url: (string?)null, Guide: (string?)null, Primary: (string?)null, Error: (string?)ex.Message);
+                return (Ok: false, Url: (string?)null, Guide: (string?)null, Primary: (string?)null, Error: (string?)ex.Message, ErrorCode: (string?)"ENSURE_TIMEOUT", Reason: (string?)ex.Message, Evidence: (string?)ex.Message, FixSteps: new List<string>());
             }
         });
 
@@ -1704,65 +1822,89 @@ sealed partial class MainForm : Form
         {
             _lastCloudCliPort = ensuredUri.Port;
         }
-        if (ensure.Ok && !string.IsNullOrWhiteSpace(ensure.Url))
+        if (ensure.Ok && !string.IsNullOrWhiteSpace(ensure.Url) && IsCloudCliUrl(ensure.Url))
         {
-            var isCli = string.Equals(ensure.Primary, "cloudcli", StringComparison.OrdinalIgnoreCase);
             try
             {
                 OpenUrlInSystemBrowser(ensure.Url!);
-                _lastNote = isCli
-                    ? ("已打开 CloudCLI 工作台 · " + (string.IsNullOrWhiteSpace(ensure.Guide) ? "若没看见请看任务栏" : ensure.Guide))
-                    : ("CloudCLI 不可用，已打开 DockTerm 兜底 · 若没看见请看任务栏");
+                _lastNote = "已打开 CloudCLI 工作台 · " + (string.IsNullOrWhiteSpace(ensure.Guide) ? "若没看见请看任务栏" : ensure.Guide);
                 RefreshStatus(st);
-                PostOpenWorkbenchResult(true, ensure.Url!, ensure.Primary, ensure.Guide, null);
+                PostOpenWorkbenchResult(true, ensure.Url!, "cloudcli", ensure.Guide, null);
                 ensureOk = true;
             }
             catch (Exception ex)
             {
                 _lastNote = "拉起浏览器失败：" + ex.Message;
                 RefreshStatus(st);
-                PostOpenWorkbenchResult(false, ensure.Url!, ensure.Primary, ensure.Guide, ex.Message);
+                PostOpenWorkbenchResult(false, ensure.Url!, "cloudcli", ensure.Guide, ex.Message);
+                await ShowCloudcliEnsureFailureAsync("BROWSER_OPEN_FAILED", ex.Message, new[] { "检查系统默认浏览器", "稍后重试" }, ex.Message);
                 ensureOk = false;
             }
         }
         else
         {
-            // Last resort: try CloudCLI URL directly, then DockTerm.
-            var targetUrl = docktermUrl;
-            var usedCli = false;
-            try
+            // Never open DockTerm / :3080 / arbitrary browser fallback — show Chinese diagnostics in-shell.
+            var rejected3080 = !string.IsNullOrWhiteSpace(ensure.Url) && ensure.Url!.Contains(":3080", StringComparison.OrdinalIgnoreCase);
+            var code = rejected3080
+                ? "WORKBENCH_URL_REJECTED"
+                : (string.IsNullOrWhiteSpace(ensure.ErrorCode) ? "REMOTE_PORT_NOT_LISTENING" : ensure.ErrorCode!);
+            if (rejected3080)
             {
-                using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(2) };
-                var head = http.GetAsync(cloudcliUrl).GetAwaiter().GetResult();
-                if ((int)head.StatusCode >= 200 && (int)head.StatusCode < 500)
-                {
-                    targetUrl = cloudcliUrl;
-                    usedCli = true;
-                }
-            }
-            catch { }
-
-            try
-            {
-                OpenUrlInSystemBrowser(targetUrl);
-                _lastNote = usedCli
-                    ? "已直接打开 CloudCLI（3001）· 若首次使用请创建账号"
-                    : "CloudCLI 未就绪，已打开 DockTerm 兜底";
+                _lastNote = "拒绝打开 :3080。工作台必须用系统外置浏览器打开 http://127.0.0.1:3001/ 。";
                 RefreshStatus(st);
-                PostOpenWorkbenchResult(true, targetUrl, usedCli ? "cloudcli" : "dockterm-fallback", _lastNote, null);
+                PostOpenWorkbenchResult(false, null, null, null, _lastNote);
+                await ShowCloudcliEnsureFailureAsync(code, _lastNote, new[] { "确认 CloudCLI 监听在 127.0.0.1:3001", "不要把伴侣页 :3080 当作工作台打开" }, ensure.Url ?? "");
+                if (_setupMode) ApplyShellMode(setup: false);
+                SetNavSelected("home");
+                return false;
             }
-            catch (Exception ex)
-            {
-                _lastNote = "打开浏览器失败：" + ex.Message;
-                RefreshStatus(st);
-                PostOpenWorkbenchResult(false, targetUrl, null, null, ex.Message ?? ensure.Error);
-            }
+            var reason = string.IsNullOrWhiteSpace(ensure.Reason) ? (ensure.Error ?? "CloudCLI 未能就绪") : ensure.Reason!;
+            var steps = (ensure.FixSteps != null && ensure.FixSteps.Count > 0)
+                ? ensure.FixSteps.ToArray()
+                : new[] { "确认 VPS SSH 已连接", "在云桥台点击重试 ensure", "查看诊断证据后处理" };
+            _lastNote = $"[{code}] {reason}";
+            RefreshStatus(st);
+            PostOpenWorkbenchResult(false, null, null, null, reason);
+            await ShowCloudcliEnsureFailureAsync(code, reason, steps, ensure.Evidence ?? ensure.Error ?? "");
             ensureOk = false;
         }
 
         if (_setupMode) ApplyShellMode(setup: false);
         SetNavSelected("home");
         return ensureOk;
+    }
+
+    async Task ShowCloudcliEnsureFailureAsync(string errorCode, string reason, string[] fixSteps, string evidence)
+    {
+        ShowFromTray();
+        var stepsText = fixSteps == null || fixSteps.Length == 0
+            ? "请检查 VPS 连接后重试。"
+            : string.Join("\n", fixSteps.Select((s, i) => $"{i + 1}. {s}"));
+        var diag = $"错误码：{errorCode}\n原因：{reason}\n\n处理步骤：\n{stepsText}\n\n证据（已脱敏）：\n{evidence}";
+        var page = stSafeUiUrl() + "/";
+        try
+        {
+            await EnsureWebViewAsync();
+            if (_webviewReady) await NavigateAsync(page);
+        }
+        catch { /* ignore */ }
+
+        var r = UiTheme.ShowCloudcliDiagDialog(this, "CloudCLI 不可用", diag);
+        if (r == DialogResult.Retry)
+        {
+            await OpenWorkbenchInBrowserAsync();
+        }
+    }
+
+    string stSafeUiUrl()
+    {
+        try
+        {
+            var st = _svc.ReadStatus();
+            if (!string.IsNullOrWhiteSpace(st.UiUrl)) return st.UiUrl.TrimEnd('/');
+        }
+        catch { }
+        return "http://127.0.0.1:3080";
     }
 
     void ScheduleFocusBrowserWindow()
@@ -1811,8 +1953,9 @@ sealed partial class MainForm : Form
         if (!string.Equals(u.Host, "127.0.0.1", StringComparison.OrdinalIgnoreCase)
             && !string.Equals(u.Host, "localhost", StringComparison.OrdinalIgnoreCase))
             return false;
-        // 127.0.0.1:3001 primary + dynamic fallback loopback port
-        return u.Port == 3001 || (_lastCloudCliPort > 0 && u.Port == _lastCloudCliPort);
+        // Workbench is CloudCLI only. Never the companion UI on :3080.
+        // 127.0.0.1:3001
+        return u.Port == 3001;
     }
 
     static string[] GetBrowserPriorityOrder()
@@ -1868,16 +2011,31 @@ sealed partial class MainForm : Form
     void OpenUrlInSystemBrowser(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) throw new InvalidOperationException("尚无 URL");
+        if (!IsCloudCliUrl(url))
+            throw new InvalidOperationException("工作台只能用系统外置浏览器打开 http://127.0.0.1:3001/ ，已拒绝其他地址（包括 :3080 与内置页面）。");
         try { AllowSetForegroundWindow(-1); } catch { }
 
         Exception? lastErr = null;
         var started = false;
-        try
+        var chrome = FindFallbackBrowserExe(new[] { "chrome" });
+        if (!string.IsNullOrWhiteSpace(chrome))
         {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-            started = true;
+            try
+            {
+                Process.Start(new ProcessStartInfo(chrome) { UseShellExecute = false, Arguments = url });
+                started = true;
+            }
+            catch (Exception exChrome) { lastErr = exChrome; }
         }
-        catch (Exception ex1) { lastErr = ex1; }
+        if (!started)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                started = true;
+            }
+            catch (Exception ex1) { lastErr = ex1; }
+        }
 
         if (!started)
         {
@@ -2669,14 +2827,13 @@ sealed partial class MainForm : Form
                 _ = Safe(async () =>
                 {
                     if (_setupMode) ApplyShellMode(setup: false);
-                    // Explicit CloudCLI / dockterm URL from page — open as-is; otherwise ensure CloudCLI.
-                    if (!string.IsNullOrWhiteSpace(preferUrl) &&
-                        (IsWorkbenchUrl(preferUrl) || IsCloudCliUrl(preferUrl)))
+                    // Only reopen CloudCLI URLs directly; never DockTerm / stay=1 workbench.
+                    if (!string.IsNullOrWhiteSpace(preferUrl) && IsCloudCliUrl(preferUrl))
                     {
                         try
                         {
                             OpenUrlInSystemBrowser(preferUrl!);
-                            PostOpenWorkbenchResult(true, preferUrl!, IsCloudCliUrl(preferUrl) ? "cloudcli" : "dockterm-fallback", "已在系统默认浏览器重新唤起工作台。", null);
+                            PostOpenWorkbenchResult(true, preferUrl!, "cloudcli", "已在系统默认浏览器重新唤起工作台。", null);
                         }
                         catch (Exception ex)
                         {
@@ -3058,28 +3215,19 @@ sealed partial class MainForm : Form
     {
         try
         {
-            // Keep workbench (CloudCLI / DockTerm) out of the tool WebView; open OS browser instead.
-            // E2E still needs in-window navigation to "/".
+            // Keep CloudCLI out of the tool WebView; open OS browser instead.
+            // Root "/" is now the CloudCLI diagnostic page — allow it in-window.
             if (_opts.MainFormE2E) return;
             if (e.IsRedirected) return;
             var isCli = IsCloudCliUrl(e.Uri);
-            var isDock = IsWorkbenchUrl(e.Uri);
-            if (!isCli && !isDock) return;
+            if (!isCli) return;
             e.Cancel = true;
-            if (isCli)
-            {
-                OpenUrlInSystemBrowser(e.Uri);
-                _lastNote = "CloudCLI 已在系统浏览器打开 · 本窗口只做日常工具";
-                RefreshStatus();
-            }
-            else
-            {
-                // Prefer CloudCLI ensure path over embedding DockTerm URL.
-                _ = Safe(OpenWorkbenchInBrowserAsync);
-            }
+            OpenUrlInSystemBrowser(e.Uri);
+            _lastNote = "CloudCLI 已在系统浏览器打开 · 本窗口只做日常工具";
+            RefreshStatus();
             SetNavSelected("home");
             var cur = _web.CoreWebView2?.Source ?? "";
-            if (IsWorkbenchUrl(cur) || IsCloudCliUrl(cur) || string.IsNullOrWhiteSpace(cur) || cur.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
+            if (IsCloudCliUrl(cur) || string.IsNullOrWhiteSpace(cur) || cur.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
             {
                 var st = _svc.ReadStatus();
                 var companion = (st.UiUrl ?? "http://127.0.0.1:3080").TrimEnd('/') + "/home.html";

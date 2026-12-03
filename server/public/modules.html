@@ -1,0 +1,890 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
+<meta http-equiv="Cache-Control" content="no-store"/>
+<title>模块中心 · 云桥台</title>
+<style>
+:root{
+  --bg:#090b10;--card:#10141e;--panel:#0c1018;--elev:#151b28;--fg:#eef2f7;
+  --label:#8eb6ff;--muted:#8c98ad;--hint:#667388;--line:rgba(255,255,255,.07);
+  --acc:#5b9dff;--ok:#6bcf8e;--warn:#f0c14d;--bad:#ff8e8e;
+}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
+.appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
+.appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
+.appnav a:hover{color:var(--fg);background:#151b28}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
+.appnav .spacer{flex:1}
+.zone-pill{font-size:10.5px;color:var(--hint);border:1px solid var(--line);border-radius:999px;padding:2px 8px}
+.cfg-dim{opacity:.72}
+main{flex:1;min-height:0;overflow:auto;padding:14px 20px 20px}
+.shell{max-width:1180px;margin:0 auto;display:grid;gap:12px}
+
+.page-top{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 16px;border-radius:12px;
+  background:radial-gradient(ellipse 60% 130% at 0% 0%, rgba(72,132,245,.15), transparent 62%),linear-gradient(175deg,#151d2e 0%,var(--card) 100%);
+  border:1px solid rgba(91,157,255,.24);box-shadow:inset 0 1px 0 rgba(160,200,255,.08);
+}
+.page-top-left{min-width:0}
+.page-top h1{margin:0 0 2px;font-size:17.5px;font-weight:750;color:#f3f6fc;letter-spacing:-.2px}
+.page-top p{margin:0;font-size:12px;color:var(--muted)}
+.page-top-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.stat-pill{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 11px;border-radius:999px;
+  border:1px solid rgba(91,157,255,.28);background:rgba(91,157,255,.08);
+  font-size:11.5px;color:#a8cbff;font-weight:650;font-variant-numeric:tabular-nums;
+}
+.stat-pill .dot{width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(107,207,142,.15)}
+.stat-pill.warn .dot{background:var(--warn);box-shadow:0 0 0 3px rgba(240,193,77,.15)}
+.stat-pill.bad .dot{background:var(--bad);box-shadow:0 0 0 3px rgba(255,142,142,.15)}
+.btn-refresh{
+  appearance:none;border:1px solid rgba(255,255,255,.1);background:#171f2e;color:var(--muted);
+  border-radius:8px;padding:6px 11px;font:600 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  display:inline-flex;align-items:center;gap:5px;
+}
+.btn-refresh:hover{color:var(--fg);border-color:rgba(140,190,255,.32);background:#1f2a3e}
+.btn-refresh:disabled{opacity:.55;cursor:wait}
+
+.preset-bar{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:860px){.preset-bar{grid-template-columns:1fr}}
+.preset-btn{
+  position:relative;appearance:none;text-align:left;cursor:pointer;
+  border:1px solid rgba(255,255,255,.08);border-radius:11px;padding:10px 12px;
+  background:linear-gradient(165deg,#121826 0%,#0e131d 100%);
+  color:var(--fg);display:flex;gap:10px;align-items:center;
+  transition:border-color .18s,transform .14s,background .18s,box-shadow .18s;
+}
+.preset-btn:hover{border-color:rgba(91,157,255,.42);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}
+.preset-btn.active{
+  border-color:rgba(91,157,255,.55);
+  background:linear-gradient(165deg,rgba(91,157,255,.14) 0%,#0f1523 100%);
+  box-shadow:inset 0 1px 0 rgba(160,200,255,.12),0 6px 20px rgba(38,94,200,.18);
+}
+.preset-btn.active .preset-ico{background:rgba(91,157,255,.22);border-color:rgba(91,157,255,.45);color:#cfe4ff}
+.preset-badge{
+  display:none;margin-left:auto;align-self:flex-start;flex:0 0 auto;
+  padding:1.5px 7px;border-radius:999px;font-size:10px;font-weight:700;
+  color:#98c8ff;border:1px solid rgba(91,157,255,.42);background:rgba(91,157,255,.14);
+}
+.preset-btn.active .preset-badge{display:inline-flex}
+.preset-btn:disabled{opacity:.6;cursor:wait;transform:none}
+.preset-ico{
+  flex:0 0 auto;width:32px;height:32px;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(91,157,255,.12);border:1px solid rgba(91,157,255,.22);color:#9ec7ff;
+}
+.preset-ico svg{display:block}
+.preset-txt{min-width:0;display:grid;gap:2px;flex:1}
+.preset-name{font-size:12.5px;font-weight:700;color:#eef2f8}
+.preset-desc{font-size:11px;color:var(--hint);line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:2px 0 6px}
+.sec-title{margin:0;font-size:13px;font-weight:700;color:var(--label)}
+.sec-hint{margin:0;font-size:11.5px;color:var(--hint)}
+
+.mod-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mod-grid.caps{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:960px){.mod-grid.caps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:860px){.mod-grid,.mod-grid.caps{grid-template-columns:1fr}}
+
+.mod-card{
+  position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#121826 0%,var(--card) 100%);
+  border:1px solid var(--line);border-radius:12px;padding:12px 14px;
+  display:flex;flex-direction:column;gap:8px;min-height:150px;min-width:0;
+  transition:transform .16s ease,border-color .18s ease,box-shadow .18s ease,opacity .18s ease;
+}
+.mod-grid.caps .mod-card{min-height:118px;padding:11px 13px}
+.mod-card::before{
+  content:"";position:absolute;left:0;right:0;top:0;height:1px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);opacity:0;
+  transition:opacity .18s;
+}
+.mod-card.on{
+  border-color:rgba(91,157,255,.28);
+  box-shadow:0 0 0 1px rgba(91,157,255,.06),0 10px 28px rgba(20,40,80,.18);
+}
+.mod-card.on::before{opacity:1;background:linear-gradient(90deg,transparent,rgba(140,190,255,.45),transparent)}
+.mod-card.off{opacity:.78;filter:saturate(.86)}
+.mod-card:hover{transform:translateY(-2px);border-color:rgba(140,190,255,.34)}
+
+.mod-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.mod-hd-left{display:flex;gap:10px;align-items:flex-start;min-width:0}
+.mod-ico{
+  flex:0 0 auto;width:32px;height:32px;border-radius:9px;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(91,157,255,.1);border:1px solid rgba(91,157,255,.2);color:#9ec7ff;
+}
+.mod-ico svg{display:block;width:18px;height:18px}
+.mod-title{margin:0;font-size:14px;font-weight:750;color:#eef2f8}
+.mod-desc{margin:2px 0 0;font-size:11.5px;color:var(--muted);line-height:1.45}
+.mod-hd-right{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  border:1px solid var(--line);font-size:11px;color:var(--muted);background:rgba(255,255,255,.03);
+  white-space:nowrap;
+}
+.pill .dot{width:6px;height:6px;border-radius:50%;background:#6b778c;flex:0 0 auto}
+.pill.ok{color:var(--ok);border-color:rgba(107,207,142,.35);background:rgba(107,207,142,.08)}
+.pill.ok .dot{background:var(--ok)}
+.pill.warn{color:var(--warn);border-color:rgba(240,193,77,.35);background:rgba(240,193,77,.08)}
+.pill.warn .dot{background:var(--warn)}
+.pill.bad{color:var(--bad);border-color:rgba(255,142,142,.35);background:rgba(255,142,142,.08)}
+.pill.bad .dot{background:var(--bad)}
+
+.chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:7px;
+  border:1px solid rgba(255,255,255,.07);background:rgba(255,255,255,.03);
+  font-size:11px;color:#b7c5db;max-width:100%;
+}
+.chip.ok{color:var(--ok);border-color:rgba(107,207,142,.28);background:rgba(107,207,142,.07)}
+.chip.warn{color:var(--warn);border-color:rgba(240,193,77,.28);background:rgba(240,193,77,.07)}
+.chip b{font-weight:650;color:inherit}
+
+.toggle{
+  appearance:none;width:42px;height:24px;border-radius:999px;border:1px solid rgba(255,255,255,.12);
+  background:#1a2232;position:relative;cursor:pointer;padding:0;flex:0 0 auto;
+  transition:background .15s,border-color .15s;
+}
+.toggle::after{
+  content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+  background:#9aa8bf;transition:left .15s,background .15s;
+}
+.toggle.on{background:rgba(91,157,255,.28);border-color:rgba(91,157,255,.5)}
+.toggle.on::after{left:20px;background:#8eb6ff}
+
+button,a.btn,select{
+  appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
+  border-radius:8px;padding:7px 12px;font:600 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+}
+button:hover,a.btn:hover{background:#1f2a3e;border-color:rgba(140,190,255,.32)}
+button.primary{background:linear-gradient(180deg,#3b7cf5 0%,#2659c8 100%);border-color:#6ba3ff;color:#fff;font-weight:700}
+button.primary:hover{background:linear-gradient(180deg,#4a88ff 0%,#2e64da 100%)}
+button.ghost{background:rgba(255,255,255,.03);color:var(--muted);padding:5px 9px;font-size:11.5px}
+button.ghost:hover{color:var(--fg)}
+button:disabled{opacity:.55;cursor:wait}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--muted)}
+.chk input{accent-color:#5b9dff}
+
+.mod-actions{display:flex;flex-wrap:wrap;gap:7px;align-items:center;margin-top:auto}
+.mod-actions.primary-row{margin-top:2px}
+.export-panel{
+  margin-top:2px;padding:8px 9px;border-radius:9px;border:1px solid rgba(255,255,255,.06);
+  background:rgba(0,0,0,.18);display:grid;gap:7px;
+}
+.export-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.export-row select{padding:5px 8px;font-size:11.5px;min-width:108px}
+.export-box{
+  margin:0;padding:8px 10px;border-radius:8px;background:var(--panel);border:1px solid var(--line);
+  font-family:ui-monospace,Consolas,monospace;font-size:11px;color:#c9d6ea;white-space:pre-wrap;word-break:break-all;
+  max-height:150px;overflow:auto;display:none;
+}
+.export-box.on{display:block}
+.note{font-size:11.5px;color:var(--hint);min-height:1.2em;margin:0}
+.note.ok{color:var(--ok)}.note.err{color:var(--bad)}.note.info{color:#a8cbff}
+.stop-row{
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+  padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.05);
+}
+
+.toast-host{
+  position:fixed;right:18px;bottom:18px;z-index:40;
+  display:flex;flex-direction:column;gap:8px;pointer-events:none;
+  max-width:min(360px,calc(100vw - 28px));
+}
+.toast{
+  pointer-events:none;opacity:0;transform:translateY(8px);
+  padding:10px 13px;border-radius:10px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(16,20,30,.94);backdrop-filter:blur(8px);
+  color:#e8eef8;font-size:12px;line-height:1.4;box-shadow:0 12px 30px rgba(0,0,0,.35);
+  transition:opacity .22s ease,transform .22s ease;
+}
+.toast.on{opacity:1;transform:translateY(0)}
+.toast.ok{border-color:rgba(107,207,142,.35);color:#b6ebc7}
+.toast.err{border-color:rgba(255,142,142,.35);color:#ffc0c0}
+.toast.info{border-color:rgba(91,157,255,.35);color:#c3dbff}
+</style>
+<link rel="stylesheet" href="/claudebridge-shell.css">
+<script src="/claudebridge-i18n.js"></script>
+<script src="/claudebridge-shell.js"></script>
+</head><body class="takt-compact">
+<nav class="appnav" aria-label="日常工具">
+  <a href="/home.html" data-i18n="nav.home">概览主页</a>
+  <a href="/settings.html" data-i18n="nav.settings">目录与设置</a>
+  <a href="/bridge.html" data-i18n="nav.bridge">本机桥接</a>
+  <a href="/modules" class="on" data-i18n="nav.modules">模块</a>
+  <a href="/updates.html" data-i18n="nav.updates">组件更新</a>
+  <a href="/monitor.html" data-i18n="nav.monitor">环境监测</a>
+  <a href="/rescue.html" data-i18n="nav.rescue">网络急救</a>
+  <a href="/maintain.html" data-i18n="nav.maintain">远程维护</a>
+  <a href="/more.html" data-i18n="nav.more">系统更多</a>
+  <span class="spacer"></span>
+  <a class="cfg-dim" href="/wizard.html" data-i18n="nav.reconfig">重新配置</a>
+  <span class="zone-pill" data-i18n="nav.zone">日常工具</span>
+</nav>
+<main>
+  <div class="shell">
+    <div class="page-top">
+      <div class="page-top-left">
+        <h1 data-i18n="modules.title">模块中心</h1>
+        <p data-i18n="modules.lead">自由选择客户端入口与能力扩展；关闭后主启动不会自动拉起对应隧道。</p>
+      </div>
+      <div class="page-top-right">
+        <span class="stat-pill" id="modulesHealthPill"><span class="dot"></span><span id="modulesHealthText" data-i18n="modules.status.loading">加载中</span></span>
+        <button type="button" class="btn-refresh" id="btnModulesRefresh" data-act="refresh" data-i18n="modules.refresh">刷新</button>
+      </div>
+    </div>
+
+    <div class="preset-bar" id="presetBar" role="group" aria-label="场景预设">
+      <button type="button" class="preset-btn" data-preset="aionui">
+        <span class="preset-ico" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="18" height="18" fill="none"><path d="M4 13.5V5.8L9 3l5 2.8v7.7L9 16.2 4 13.5z" stroke="currentColor" stroke-width="1.4"/><path d="M9 8.2v4.2M7 10.3h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </span>
+        <span class="preset-txt">
+          <span class="preset-name" data-i18n="modules.preset.aionui">AionUi 多 AI 团队</span>
+          <span class="preset-desc" data-i18n="modules.preset.aionuiDesc">ACP + 本机工具；停用 CloudCLI / Friday</span>
+        </span>
+        <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
+      </button>
+      <button type="button" class="preset-btn" data-preset="cloudcli">
+        <span class="preset-ico" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="18" height="18" fill="none"><path d="M4.5 11.2a3.2 3.2 0 0 1 .4-6.4 4.2 4.2 0 0 1 8.1 1.2A2.8 2.8 0 1 1 13.2 12H5.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M7 12.8h4M9 11v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        </span>
+        <span class="preset-txt">
+          <span class="preset-name" data-i18n="modules.preset.cloudcli">CloudCLI 网页工作台</span>
+          <span class="preset-desc" data-i18n="modules.preset.cloudcliDesc">CloudCLI + ACP + 本机工具；停用 Friday</span>
+        </span>
+        <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
+      </button>
+      <button type="button" class="preset-btn" data-preset="all">
+        <span class="preset-ico" aria-hidden="true">
+          <svg viewBox="0 0 18 18" width="18" height="18" fill="none"><circle cx="5" cy="5" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="13" cy="5" r="2" stroke="currentColor" stroke-width="1.4"/><circle cx="9" cy="13" r="2" stroke="currentColor" stroke-width="1.4"/><path d="M6.7 6.2 8 11.4M11.3 6.2 10 11.4M7 5h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        </span>
+        <span class="preset-txt">
+          <span class="preset-name" data-i18n="modules.preset.all">全客户端并行</span>
+          <span class="preset-desc" data-i18n="modules.preset.allDesc">同时开启 ACP / CloudCLI / Friday / 终端</span>
+        </span>
+        <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
+      </button>
+    </div>
+
+    <section aria-labelledby="secClients">
+      <div class="sec-head">
+        <h2 class="sec-title" id="secClients" data-i18n="modules.sec.clients">客户端入口（自由选择）</h2>
+        <p class="sec-hint" data-i18n="modules.sec.clientsHint">ACP / CloudCLI / Friday / 原生终端可并存或单独开关。</p>
+      </div>
+      <div class="mod-grid" id="clientGrid"></div>
+    </section>
+
+    <section aria-labelledby="secCaps">
+      <div class="sec-head">
+        <h2 class="sec-title" id="secCaps" data-i18n="modules.sec.caps">能力扩展</h2>
+        <p class="sec-hint" data-i18n="modules.sec.capsHint">本机 MCP、跨端访问与隔离浏览器各自独立。</p>
+      </div>
+      <div class="mod-grid caps" id="capGrid"></div>
+    </section>
+  </div>
+</main>
+<div class="toast-host" id="toastHost" aria-live="polite"></div>
+<script>
+(function () {
+  var state = { modules: [], acp: null, busy: false, stopRemoteCloudcli: true };
+  var ICONS = {
+    'acp-bridge': '<svg viewBox="0 0 18 18" fill="none"><path d="M4 13.5V5.8L9 3l5 2.8v7.7L9 16.2 4 13.5z" stroke="currentColor" stroke-width="1.4"/><path d="M6.4 9.1h5.2M9 6.8v4.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>',
+    cloudcli: '<svg viewBox="0 0 18 18" fill="none"><path d="M4.4 11.4a3.1 3.1 0 0 1 .5-6.1 4.1 4.1 0 0 1 8 1.1A2.7 2.7 0 1 1 13 12.1H5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><path d="M7.2 13.2h3.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+    friday: '<svg viewBox="0 0 18 18" fill="none"><rect x="3.2" y="3.5" width="11.6" height="11" rx="2.2" stroke="currentColor" stroke-width="1.4"/><path d="M6.2 8.2h5.6M6.2 11h3.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>',
+    terminal: '<svg viewBox="0 0 18 18" fill="none"><rect x="2.8" y="3.6" width="12.4" height="10.8" rx="2" stroke="currentColor" stroke-width="1.4"/><path d="M5.4 7.2 7.5 9 5.4 10.8M9.2 11.4h3.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'local-tools-mcp': '<svg viewBox="0 0 18 18" fill="none"><path d="M7.2 4.2 4.4 7l2.8 2.8M10.8 4.2 13.6 7l-2.8 2.8M6.2 13.4h5.6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    'remote-access': '<svg viewBox="0 0 18 18" fill="none"><path d="M4.2 9a4.8 4.8 0 0 1 9.6 0M6 9a3 3 0 0 1 6 0" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="9" cy="12.4" r="1.2" fill="currentColor"/></svg>',
+    'safe-browser': '<svg viewBox="0 0 18 18" fill="none"><path d="M9 3.4 13.8 5.4v3.4c0 3.1-2 5.4-4.8 6.4-2.8-1-4.8-3.3-4.8-6.4V5.4L9 3.4z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M7.1 9.1 8.5 10.5 11.1 7.7" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  var PRESETS = {
+    aionui: {
+      enable: ['acp-bridge', 'local-tools-mcp', 'safe-browser'],
+      disable: ['cloudcli', 'friday'],
+      stopRemote: true
+    },
+    cloudcli: {
+      enable: ['cloudcli', 'acp-bridge', 'local-tools-mcp', 'safe-browser'],
+      disable: ['friday'],
+      stopRemote: false
+    },
+    all: {
+      enable: ['acp-bridge', 'cloudcli', 'friday', 'terminal', 'local-tools-mcp', 'safe-browser'],
+      disable: [],
+      stopRemote: false
+    }
+  };
+
+  function t(key, fallback) {
+    try {
+      if (window.TaktI18n && typeof window.TaktI18n.tk === 'function') {
+        var v = window.TaktI18n.tk(key);
+        if (v && v !== key) return v;
+      }
+    } catch (_e) { /* ignore */ }
+    return fallback || key;
+  }
+
+  function isEn() {
+    return (document.documentElement.lang || '').toLowerCase().indexOf('en') === 0;
+  }
+
+  function pillClass(health, enabled) {
+    if (!enabled) return 'pill';
+    if (health === 'degraded') return 'pill warn';
+    if (health === 'ok') return 'pill ok';
+    return 'pill';
+  }
+
+  function findMod(id) {
+    return (state.modules || []).find(function (m) { return m && m.id === id; }) || null;
+  }
+
+  async function api(path, opts) {
+    var res = await fetch(path, Object.assign({
+      headers: { 'Content-Type': 'application/json' },
+      cache: 'no-store',
+    }, opts || {}));
+    var text = await res.text();
+    var json = null;
+    try { json = JSON.parse(text || '{}'); } catch (_e) { json = { ok: false, error: text }; }
+    return { status: res.status, json: json };
+  }
+
+  function setNote(el, msg, cls) {
+    if (!el) return;
+    el.textContent = msg || '';
+    el.className = 'note' + (cls ? ' ' + cls : '');
+  }
+
+  function toast(msg, cls) {
+    var host = document.getElementById('toastHost');
+    if (!host || !msg) return;
+    var el = document.createElement('div');
+    el.className = 'toast' + (cls ? ' ' + cls : '');
+    el.textContent = msg;
+    host.appendChild(el);
+    requestAnimationFrame(function () { el.classList.add('on'); });
+    setTimeout(function () {
+      el.classList.remove('on');
+      setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 240);
+    }, 3000);
+  }
+
+  function acpChipsHtml(acp) {
+    if (!acp) {
+      return '<div class="chip-row"><span class="chip">' + t('modules.acp.checking', '正在检测本机 ACP 环境…') + '</span></div>';
+    }
+    var ccOk = !!(acp.ccRemote && acp.ccRemote.found);
+    var aionOk = !!(acp.aionUi && acp.aionUi.found);
+    var mounts = (acp.sandbox && Array.isArray(acp.sandbox.mounts)) ? acp.sandbox.mounts.length : 0;
+    var ap = acp.aionuiPatch || {};
+    var feat = ap.features || {};
+    var featTotal = (Array.isArray(ap.featureCatalog) && ap.featureCatalog.length) || Object.keys(feat).length || 7;
+    var featOn = Object.keys(feat).filter(function (k) { return feat[k] !== false; }).length;
+    var patchCls = !ap.exists ? '' : (ap.upToDate ? 'ok' : 'warn');
+    var patchTxt = !ap.exists ? '未找到' : (ap.upToDate ? ('已生效 ' + featOn + '/' + featTotal) : ('待应用 ' + featOn + '/' + featTotal));
+    var ar = acp.aionuiRemote || {};
+    var remCls = !ar.configured ? '' : (ar.tunnelAlive ? 'ok' : 'warn');
+    var remTxt = !ar.configured ? '未配置' : (ar.tunnelAlive ? ('运行中 :' + (ar.port || 24443)) : '已部署 · 未连');
+    return '<div class="chip-row">'
+      + '<span class="chip ' + (ccOk ? 'ok' : 'warn') + '"><b>cc-remote</b> · ' + (ccOk ? t('modules.acp.ccOkShort', '就绪') : t('modules.acp.ccMissingShort', '未找到')) + '</span>'
+      + '<span class="chip ' + (aionOk ? 'ok' : 'warn') + '"><b>AionUi</b> · ' + (aionOk ? t('modules.acp.aionOkShort', '就绪') : t('modules.acp.aionMissingShort', '未找到')) + '</span>'
+      + '<span class="chip"><b>' + t('modules.acp.mountsChip', '隐私白名单') + '</b> · ' + mounts + ' ' + t('modules.acp.mountsUnit', '目录') + '</span>'
+      + '<span class="chip ' + patchCls + '"><b>AionUi 增强</b> · ' + patchTxt + '</span>'
+      + '<span class="chip ' + remCls + '"><b>5G 远程</b> · ' + remTxt + '</span>'
+      + '</div>';
+  }
+
+  function cloudcliChipsHtml(mod) {
+    var tunnelOk = !!(mod && (mod.health === 'ok' || (mod.status && mod.status.tunnelUp)));
+    var portOk = !!(mod && mod.enabled);
+    return '<div class="chip-row">'
+      + '<span class="chip ' + (tunnelOk ? 'ok' : '') + '">' + t('modules.cloudcli.tunnelChip', '隧道') + ' · ' + (tunnelOk ? t('modules.status.ready', '已就绪') : t('modules.status.idle', '待命')) + '</span>'
+      + '<span class="chip ' + (portOk ? 'ok' : '') + '">:3001 · ' + (portOk ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用')) + '</span>'
+      + '</div>';
+  }
+
+  function simpleChipsHtml(mod) {
+    var enabled = !!(mod && mod.enabled);
+    var label = enabled ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用');
+    if (enabled && mod.health === 'degraded') label = t('modules.degraded', '状态降级');
+    return '<div class="chip-row"><span class="chip ' + (enabled ? (mod.health === 'degraded' ? 'warn' : 'ok') : '') + '">' + label + '</span></div>';
+  }
+
+  function renderCard(mod) {
+    var enabled = !!(mod && mod.enabled);
+    var card = document.createElement('article');
+    card.className = 'mod-card ' + (enabled ? 'on' : 'off');
+    card.id = 'mod-' + mod.id;
+    var name = isEn() ? (mod.nameEn || mod.nameZh) : (mod.nameZh || mod.nameEn);
+    var desc = isEn() ? (mod.descEn || mod.descZh) : (mod.descZh || mod.descEn);
+    var statusLabel = enabled ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用');
+    if (mod.health === 'degraded') statusLabel = t('modules.degraded', '状态降级');
+    var icon = ICONS[mod.id] || ICONS.terminal;
+
+    var body = '';
+    if (mod.id === 'acp-bridge') {
+      var ap = (state.acp && state.acp.aionuiPatch) || {};
+      var cat = Array.isArray(ap.featureCatalog) ? ap.featureCatalog : [];
+      var feat = ap.features || {};
+      var featBoxes = cat.map(function (item) {
+        var on = feat[item.id] !== false;
+        return '<label class="chk" style="display:flex;align-items:flex-start;gap:7px;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.02)">'
+          + '<input type="checkbox" class="aion-patch-cb" value="' + item.id + '"' + (on ? ' checked' : '') + '/>'
+          + '<span><b style="color:#eef2f8">' + (item.labelZh || item.id) + '</b><br><span style="font-size:10.5px;color:#8f9db5">' + (item.descZh || '') + '</span></span>'
+          + '</label>';
+      }).join('');
+      var ar = (state.acp && state.acp.aionuiRemote) || {};
+      var remoteOpen = location.hash === '#aion-remote' ? ' open' : '';
+      var urlTxt = ar.url || '尚未生成 HTTPS 域名';
+      var tunTxt = ar.tunnelAlive
+        ? ((ar.externalTask && ar.externalTask.running) ? '计划任务隧道运行中' : '云桥台托管隧道运行中')
+        : '隧道未运行';
+      var dlLinks = '';
+      if (ar.hasModernP12 || ar.hasLegacyP12) {
+        dlLinks = '<div class="export-row">'
+          + (ar.hasModernP12 ? '<a class="btn" href="/api/acp/aionui-remote/download?variant=modern" download>下载现代版 .p12</a>' : '')
+          + (ar.hasLegacyP12 ? '<a class="btn" href="/api/acp/aionui-remote/download?variant=legacy" download>下载兼容版 .p12</a>' : '')
+          + (ar.p12Password ? '<button type="button" class="ghost" data-act="aion-remote-copypass">复制证书导入密码</button>' : '')
+          + '</div>';
+      }
+      body = acpChipsHtml(state.acp)
+        + '<div class="mod-actions primary-row">'
+        + '<button type="button" class="primary" data-act="open-aionui">▶ ' + t('modules.acp.openAion', '启动 AionUi') + '</button>'
+        + '<button type="button" data-act="sync-aionui">' + t('modules.acp.syncAion', '一键接入 AionUi') + '</button>'
+        + '<button type="button" data-act="sync-mounts">' + t('modules.acp.syncMounts', '同步隐私白名单') + '</button>'
+        + '<button type="button" class="ghost" data-act="sync-vps-guide">同步 VPS 媒体规则</button>'
+        + '<button type="button" class="ghost" data-act="register-aion-guard">注册开机自愈</button>'
+        + '</div>'
+        + '<details class="export-panel" id="aionPatchDetails">'
+        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">AionUi 增强补丁 · 功能自由勾选（自由开启 / 关闭每项功能）</summary>'
+        + '<div style="display:grid;gap:5px;margin-top:4px">' + (featBoxes || '<span class="hint">未检测到 AionUi 功能清单</span>') + '</div>'
+        + '<div class="export-row">'
+        + '<button type="button" class="ghost" data-act="aion-patch-all">全选</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-media">仅媒体与路径</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-none">全不选</button>'
+        + '<button type="button" data-act="aion-patch-save">仅保存勾选</button>'
+        + '<button type="button" class="primary" data-act="aion-patch-apply">保存并应用补丁</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-uninstall">还原原版</button>'
+        + '</div>'
+        + '</details>'
+        + '<details class="export-panel" id="aionRemoteDetails"' + remoteOpen + '>'
+        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">手机 5G 安全远程访问（5 层内核隔离 + mTLS 双向证书）</summary>'
+        + '<div class="export-row" style="font-size:11.5px;color:#b7c5db">'
+        + '<span>访问地址：<code id="aionRemoteUrlCode">' + urlTxt + '</code> · ' + tunTxt + '</span>'
+        + (ar.url ? '<button type="button" class="ghost" data-act="aion-remote-copyurl">复制地址</button>' : '')
+        + '</div>'
+        + '<div class="export-row">'
+        + '<label class="chk">端口 <input type="number" id="aionRemotePort" min="1024" max="65535" value="' + (ar.port || 24443) + '" style="width:78px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
+        + '<label class="chk">域名(可选) <input type="text" id="aionRemoteDomain" placeholder="留空自动生成 sslip.io" value="' + (ar.domain || '') + '" style="width:190px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
+        + '</div>'
+        + '<div class="export-row">'
+        + '<button type="button" data-act="aion-remote-probe">探测/同步 VPS</button>'
+        + '<button type="button" class="primary" data-act="aion-remote-setup">一键部署到 VPS</button>'
+        + '<button type="button" data-act="aion-remote-toggle">' + (ar.tunnelAlive ? '停止托管隧道' : '启动远程隧道') + '</button>'
+        + '<button type="button" class="ghost" data-act="aion-remote-audit">防泄露自检</button>'
+        + '<button type="button" class="ghost" data-act="aion-remote-rotate">轮换手机证书</button>'
+        + '</div>'
+        + dlLinks
+        + '<p class="note" id="aionRemoteNote"></p>'
+        + '</details>'
+        + '<div class="export-panel">'
+        + '<div class="export-row">'
+        + '<select id="acpExportClient" aria-label="ACP export client">'
+        + '<option value="aionui">AionUi</option><option value="zed">Zed</option><option value="generic">' + t('modules.acp.generic', '通用') + '</option>'
+        + '</select>'
+        + '<button type="button" data-act="export-acp" id="btnAcpCopy">' + t('modules.acp.copy', '复制配置') + '</button>'
+        + '<button type="button" class="ghost" data-act="toggle-export">' + t('modules.acp.preview', '预览 JSON') + '</button>'
+        + '</div>'
+        + '<pre class="export-box" id="acpExportBox"></pre>'
+        + '</div>'
+        + '<p class="note" id="acpNote"></p>';
+    } else if (mod.id === 'cloudcli') {
+      body = cloudcliChipsHtml(mod)
+        + '<div class="stop-row">'
+        + '<label class="chk"><input type="checkbox" id="chkStopRemote"' + (state.stopRemoteCloudcli ? ' checked' : '') + '/> '
+        + t('modules.cloudcli.stopRemote', '同时停止 VPS 端 CloudCLI 释放内存') + '</label>'
+        + '</div>'
+        + '<div class="mod-actions">'
+        + '<button type="button" data-act="dedupe-cloudcli">' + t('modules.cloudcli.dedupe', '清理 VPS 重复进程') + '</button>'
+        + '<a class="btn" href="/home.html#access-cloudcli">' + t('modules.openConfig', '打开配置') + '</a>'
+        + '</div><p class="note" id="cloudcliNote"></p>';
+    } else if (mod.id === 'friday') {
+      body = simpleChipsHtml(mod)
+        + '<div class="mod-actions">'
+        + '<a class="btn" href="/home.html#access-friday">' + t('modules.openConfig', '打开配置') + '</a>'
+        + '</div>';
+    } else if (mod.id === 'terminal') {
+      body = simpleChipsHtml(mod)
+        + '<div class="mod-actions">'
+        + '<a class="btn" href="/home.html#access-terminal">' + t('modules.openConfig', '打开配置') + '</a>'
+        + '</div>';
+    } else {
+      body = simpleChipsHtml(mod)
+        + '<div class="mod-actions">'
+        + '<a class="btn" href="' + (mod.configHref || '#') + '">' + t('modules.openConfig', '打开配置') + '</a>'
+        + '</div>';
+    }
+
+    card.innerHTML =
+      '<div class="mod-hd">'
+      + '<div class="mod-hd-left">'
+      + '<span class="mod-ico" aria-hidden="true">' + icon + '</span>'
+      + '<div><h3 class="mod-title">' + name + '</h3><p class="mod-desc">' + desc + '</p></div>'
+      + '</div>'
+      + '<div class="mod-hd-right">'
+      + '<span class="' + pillClass(mod.health, enabled) + '"><span class="dot"></span>' + statusLabel + '</span>'
+      + '<button type="button" class="toggle' + (enabled ? ' on' : '') + '" data-act="toggle" data-id="' + mod.id + '" aria-pressed="' + (enabled ? 'true' : 'false') + '" title="toggle"></button>'
+      + '</div>'
+      + '</div>'
+      + body;
+
+    return card;
+  }
+
+  function updateHealthPill() {
+    var pill = document.getElementById('modulesHealthPill');
+    var text = document.getElementById('modulesHealthText');
+    if (!pill || !text) return;
+    var mods = state.modules || [];
+    var enabled = mods.filter(function (m) { return m && m.enabled; }).length;
+    var total = mods.length || 7;
+    text.textContent = t('modules.status.enabledCount', '已启用') + ' ' + enabled + ' / ' + total;
+    var degraded = mods.some(function (m) { return m && m.enabled && m.health === 'degraded'; });
+    pill.className = 'stat-pill' + (degraded ? ' warn' : (enabled ? '' : ' bad'));
+  }
+
+  function updatePresetHighlight() {
+    var map = {};
+    (state.modules || []).forEach(function (m) { if (m && m.id) map[m.id] = !!m.enabled; });
+    document.querySelectorAll('.preset-btn[data-preset]').forEach(function (btn) {
+      var key = btn.getAttribute('data-preset');
+      var p = PRESETS[key];
+      var match = !!p
+        && p.enable.every(function (id) { return !!map[id]; })
+        && p.disable.every(function (id) { return !map[id]; });
+      btn.classList.toggle('active', match);
+    });
+  }
+
+  function render() {
+    var clientGrid = document.getElementById('clientGrid');
+    var capGrid = document.getElementById('capGrid');
+    if (!clientGrid || !capGrid) return;
+    clientGrid.innerHTML = '';
+    capGrid.innerHTML = '';
+    (state.modules || []).forEach(function (mod) {
+      if (!mod) return;
+      var card = renderCard(mod);
+      if (mod.category === 'capability') capGrid.appendChild(card);
+      else clientGrid.appendChild(card);
+    });
+    updateHealthPill();
+    updatePresetHighlight();
+    bindActions();
+  }
+
+  function bindActions() {
+    var chk = document.getElementById('chkStopRemote');
+    if (chk) {
+      chk.onchange = function () { state.stopRemoteCloudcli = !!chk.checked; };
+    }
+    document.querySelectorAll('[data-act]').forEach(function (btn) {
+      btn.onclick = function () { handleAct(btn.getAttribute('data-act'), btn); };
+    });
+    document.querySelectorAll('[data-preset]').forEach(function (btn) {
+      btn.onclick = function () { applyPreset(btn.getAttribute('data-preset'), btn); };
+    });
+  }
+
+  async function refresh() {
+    var r = await api('/api/modules');
+    if (r.status === 200 && r.json && r.json.ok) {
+      state.modules = r.json.modules || [];
+      state.acp = r.json.acp || null;
+      render();
+    } else {
+      var pill = document.getElementById('modulesHealthPill');
+      var text = document.getElementById('modulesHealthText');
+      if (text) text.textContent = t('modules.status.err', '加载失败');
+      if (pill) pill.className = 'stat-pill bad';
+      toast(t('modules.status.err', '加载失败'), 'err');
+    }
+  }
+
+  async function setModule(id, enabled, stopRemote) {
+    var body = { enabled: !!enabled };
+    if (id === 'cloudcli' && !enabled && stopRemote) body.stopRemote = true;
+    var tr = await api('/api/modules/' + encodeURIComponent(id) + '/toggle', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
+    if (tr.status >= 400) throw new Error((tr.json && tr.json.error) || ('HTTP ' + tr.status));
+    return tr.json;
+  }
+
+  async function applyPreset(key, btn) {
+    var preset = PRESETS[key];
+    if (!preset || state.busy) return;
+    state.busy = true;
+    if (btn) btn.disabled = true;
+    try {
+      var i;
+      for (i = 0; i < preset.enable.length; i++) {
+        var enId = preset.enable[i];
+        var curEn = findMod(enId);
+        if (!curEn || !curEn.enabled) await setModule(enId, true, false);
+      }
+      for (i = 0; i < preset.disable.length; i++) {
+        var offId = preset.disable[i];
+        var curOff = findMod(offId);
+        if (!curOff || curOff.enabled) await setModule(offId, false, !!(preset.stopRemote && offId === 'cloudcli'));
+      }
+      await refresh();
+      toast(t('modules.preset.done', '场景预设已应用'), 'ok');
+    } catch (e) {
+      toast((e && e.message) || String(e), 'err');
+      try { await refresh(); } catch (_e) { /* ignore */ }
+    } finally {
+      state.busy = false;
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function handleAct(act, btn) {
+    if (act === 'refresh') {
+      if (state.busy) return;
+      state.busy = true;
+      if (btn) btn.disabled = true;
+      try {
+        await refresh();
+        toast(t('modules.refresh.done', '已刷新模块状态'), 'ok');
+      } catch (e) {
+        toast((e && e.message) || String(e), 'err');
+      } finally {
+        state.busy = false;
+        if (btn) btn.disabled = false;
+      }
+      return;
+    }
+    if (act === 'toggle-export') {
+      var box0 = document.getElementById('acpExportBox');
+      if (box0) box0.classList.toggle('on');
+      return;
+    }
+    if (state.busy) return;
+    state.busy = true;
+    try {
+      if (act === 'toggle') {
+        var id = btn.getAttribute('data-id');
+        var mod = findMod(id);
+        var want = !(mod && mod.enabled);
+        await setModule(id, want, id === 'cloudcli' && !want && !!state.stopRemoteCloudcli);
+        await refresh();
+        toast(want ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用'), 'ok');
+        return;
+      }
+      if (act === 'dedupe-cloudcli') {
+        var dr = await api('/api/modules/cloudcli/dedupe', { method: 'POST', body: '{}' });
+        var dmsg = dr.json && dr.json.skipped
+          ? t('modules.cloudcli.noRemote', '当前无活跃远端节点，已跳过。')
+          : (t('modules.cloudcli.dedupeDone', '清理完成') + ' · remaining=' + ((dr.json && dr.json.remainingCount) || 0));
+        setNote(document.getElementById('cloudcliNote'), dmsg, dr.json && dr.json.ok !== false ? 'ok' : 'err');
+        toast(dmsg, dr.json && dr.json.ok !== false ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'sync-mounts') {
+        var sm = await api('/api/acp/sync-mounts', { method: 'POST', body: '{}' });
+        var smsg = sm.json && sm.json.ok
+          ? (t('modules.acp.syncOk', '白名单已同步') + ' · mounts=' + (sm.json.mountCount || 0))
+          : ((sm.json && sm.json.error) || t('modules.acp.syncFail', '同步失败'));
+        setNote(document.getElementById('acpNote'), smsg, sm.json && sm.json.ok ? 'ok' : 'err');
+        toast(smsg, sm.json && sm.json.ok ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'sync-aionui') {
+        var sa = await api('/api/acp/sync-aionui', { method: 'POST', body: JSON.stringify({ allowRestart: false }) });
+        var amsg = sa.json && sa.json.ok
+          ? t('modules.acp.aionSynced', '已同步到 AionUi（VPS Claude 主脑已就绪，重启 AionUi 即可生效）')
+          : ((sa.json && sa.json.error) || t('modules.acp.syncFail', '同步失败'));
+        setNote(document.getElementById('acpNote'), amsg, sa.json && sa.json.ok ? 'ok' : 'err');
+        toast(amsg, sa.json && sa.json.ok ? 'ok' : 'err');
+        if (sa.json && sa.json.ok) await refresh();
+        return;
+      }
+      if (act === 'sync-vps-guide') {
+        var sg = await api('/api/acp/sync-vps-guide', { method: 'POST', body: '{}' });
+        var gmsg = (sg.json && sg.json.ok) ? '已同步 VPS Claude AionUi 媒体直发规则' : ((sg.json && sg.json.error) || '同步失败');
+        setNote(document.getElementById('acpNote'), gmsg, (sg.json && sg.json.ok) ? 'ok' : 'err');
+        toast(gmsg, (sg.json && sg.json.ok) ? 'ok' : 'err');
+        return;
+      }
+      if (act === 'register-aion-guard') {
+        var rg = await api('/api/acp/aionui-media-patch/register-guard', { method: 'POST', body: '{}' });
+        var rgmsg = (rg.json && rg.json.ok) ? '已注册开机自动自愈任务 AionUi-Patch-Guard' : ((rg.json && rg.json.error) || '注册失败');
+        setNote(document.getElementById('acpNote'), rgmsg, (rg.json && rg.json.ok) ? 'ok' : 'err');
+        toast(rgmsg, (rg.json && rg.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-patch-all' || act === 'aion-patch-none' || act === 'aion-patch-media') {
+        var mediaOnly = { mediaInlinePlayer: 1, galleryLightbox: 1, imageCopyDownload: 1, pathCompat: 1 };
+        document.querySelectorAll('.aion-patch-cb').forEach(function (cb) {
+          if (act === 'aion-patch-all') cb.checked = true;
+          else if (act === 'aion-patch-none') cb.checked = false;
+          else cb.checked = !!mediaOnly[cb.value];
+        });
+        return;
+      }
+      if (act === 'aion-patch-save' || act === 'aion-patch-apply') {
+        var chosen = {};
+        document.querySelectorAll('.aion-patch-cb').forEach(function (cb) { chosen[cb.value] = !!cb.checked; });
+        if (act === 'aion-patch-save') {
+          var sv = await api('/api/acp/aionui-media-patch/features', { method: 'POST', body: JSON.stringify({ features: chosen }) });
+          var svMsg = (sv.json && sv.json.ok) ? '已保存补丁功能勾选偏好' : ((sv.json && sv.json.error) || '保存失败');
+          setNote(document.getElementById('acpNote'), svMsg, (sv.json && sv.json.ok) ? 'ok' : 'err');
+          toast(svMsg, (sv.json && sv.json.ok) ? 'ok' : 'err');
+          await refresh();
+          return;
+        }
+        var ins = await api('/api/acp/aionui-media-patch/install', { method: 'POST', body: JSON.stringify({ features: chosen, allowRestart: false }) });
+        if (ins.json && !ins.json.ok && ins.json.needsRestart) {
+          if (window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并立即应用你勾选的补丁？')) {
+            ins = await api('/api/acp/aionui-media-patch/install', { method: 'POST', body: JSON.stringify({ features: chosen, allowRestart: true }) });
+          }
+        }
+        var insMsg = (ins.json && ins.json.ok)
+          ? (ins.json.uninstalledAll ? '已按勾选还原原版 AionUi' : '已按你的勾选应用 AionUi 增强补丁')
+          : ((ins.json && ins.json.error) || '应用补丁失败');
+        setNote(document.getElementById('acpNote'), insMsg, (ins.json && ins.json.ok) ? 'ok' : 'err');
+        toast(insMsg, (ins.json && ins.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-patch-uninstall') {
+        var un = await api('/api/acp/aionui-media-patch/uninstall', { method: 'POST', body: JSON.stringify({ allowRestart: false }) });
+        if (un.json && !un.json.ok && un.json.needsRestart) {
+          if (window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并还原原版？')) {
+            un = await api('/api/acp/aionui-media-patch/uninstall', { method: 'POST', body: JSON.stringify({ allowRestart: true }) });
+          }
+        }
+        var unMsg = (un.json && un.json.ok) ? '已还原为原版 AionUi' : ((un.json && un.json.error) || '还原失败');
+        setNote(document.getElementById('acpNote'), unMsg, (un.json && un.json.ok) ? 'ok' : 'err');
+        toast(unMsg, (un.json && un.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-remote-probe') {
+        var pr = await api('/api/acp/aionui-remote/status?probe=1');
+        var prMsg = (pr.json && pr.json.ok && pr.json.url)
+          ? ('已检测到 VPS 远程地址：' + pr.json.url)
+          : ((pr.json && pr.json.error) || 'VPS 尚未部署远程隔离代理');
+        setNote(document.getElementById('aionRemoteNote'), prMsg, (pr.json && pr.json.ok && pr.json.url) ? 'ok' : 'info');
+        toast(prMsg, (pr.json && pr.json.ok && pr.json.url) ? 'ok' : 'info');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-remote-setup') {
+        var pVal = Number((document.getElementById('aionRemotePort') || {}).value || 24443);
+        var dVal = String((document.getElementById('aionRemoteDomain') || {}).value || '').trim();
+        var stp = await api('/api/acp/aionui-remote/setup', { method: 'POST', body: JSON.stringify({ port: pVal, domain: dVal }) });
+        var stpMsg = (stp.json && stp.json.ok) ? (stp.json.note || 'VPS 远程部署完成') : ((stp.json && stp.json.error) || '部署失败');
+        setNote(document.getElementById('aionRemoteNote'), stpMsg, (stp.json && stp.json.ok) ? 'ok' : 'err');
+        toast(stpMsg, (stp.json && stp.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-remote-toggle') {
+        var curRem = (state.acp && state.acp.aionuiRemote) || {};
+        var tg = await api('/api/acp/aionui-remote/toggle', { method: 'POST', body: JSON.stringify({ enabled: !curRem.managedTunnelAlive }) });
+        var tgMsg = (tg.json && tg.json.ok) ? (tg.json.note || '已切换隧道状态') : ((tg.json && tg.json.error) || '切换失败');
+        setNote(document.getElementById('aionRemoteNote'), tgMsg, (tg.json && tg.json.ok) ? 'ok' : 'err');
+        toast(tgMsg, (tg.json && tg.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-remote-audit') {
+        var au = await api('/api/acp/aionui-remote/audit', { method: 'POST', body: '{}' });
+        var auMsg = (au.json && au.json.ok) ? '防泄露自检通过：宿主零监听、私钥与套接字隔离正常、日志已丢弃' : ((au.json && au.json.error) || '自检发现异常');
+        setNote(document.getElementById('aionRemoteNote'), auMsg, (au.json && au.json.ok) ? 'ok' : 'err');
+        toast(auMsg, (au.json && au.json.ok) ? 'ok' : 'err');
+        return;
+      }
+      if (act === 'aion-remote-rotate') {
+        if (!window.confirm('轮换证书将吊销手机端旧 .p12 证书并重新签发，确定继续？')) return;
+        var rt = await api('/api/acp/aionui-remote/rotate-cert', { method: 'POST', body: '{}' });
+        var rtMsg = (rt.json && rt.json.ok) ? '已签发新手机 .p12 证书并重载 Caddy，旧证书已立即失效' : ((rt.json && rt.json.error) || '轮换失败');
+        setNote(document.getElementById('aionRemoteNote'), rtMsg, (rt.json && rt.json.ok) ? 'ok' : 'err');
+        toast(rtMsg, (rt.json && rt.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
+      if (act === 'aion-remote-copyurl') {
+        var curU = (state.acp && state.acp.aionuiRemote && state.acp.aionuiRemote.url) || '';
+        if (curU) {
+          try { await navigator.clipboard.writeText(curU); toast('已复制远程访问地址', 'ok'); } catch (_e) { toast(curU, 'info'); }
+        }
+        return;
+      }
+      if (act === 'aion-remote-copypass') {
+        var curP = (state.acp && state.acp.aionuiRemote && state.acp.aionuiRemote.p12Password) || '';
+        if (curP) {
+          try { await navigator.clipboard.writeText(curP); toast('已复制 .p12 导入密码', 'ok'); } catch (_e) { toast('密码：' + curP, 'info'); }
+        }
+        return;
+      }
+      if (act === 'open-aionui') {
+        var oa = await api('/api/acp/open-aionui', { method: 'POST', body: '{}' });
+        var omsg = oa.json && oa.json.ok
+          ? t('modules.acp.opened', '已请求启动 AionUi')
+          : ((oa.json && oa.json.error) || t('modules.acp.openFail', '启动失败'));
+        setNote(document.getElementById('acpNote'), omsg, oa.json && oa.json.ok ? 'ok' : 'err');
+        toast(omsg, oa.json && oa.json.ok ? 'ok' : 'err');
+        return;
+      }
+      if (act === 'export-acp') {
+        var sel = document.getElementById('acpExportClient');
+        var client = (sel && sel.value) || 'generic';
+        var ex = await api('/api/acp/export?client=' + encodeURIComponent(client));
+        var box = document.getElementById('acpExportBox');
+        if (box && ex.json) {
+          var text = JSON.stringify(ex.json.json || ex.json, null, 2);
+          box.textContent = text;
+          try {
+            await navigator.clipboard.writeText(text);
+            setNote(document.getElementById('acpNote'), t('modules.acp.copied', '✓ 已复制'), 'ok');
+            toast(t('modules.acp.copied', '✓ 已复制'), 'ok');
+            if (btn) {
+              var prev = btn.textContent;
+              btn.textContent = t('modules.acp.copiedShort', '✓ 已复制');
+              setTimeout(function () { if (btn) btn.textContent = prev; }, 1600);
+            }
+          } catch (_e) {
+            box.classList.add('on');
+            setNote(document.getElementById('acpNote'), t('modules.acp.copyManual', '请手动复制下方 JSON'), 'info');
+            toast(t('modules.acp.copyManual', '请手动复制下方 JSON'), 'info');
+          }
+        }
+      }
+    } catch (e) {
+      var err = (e && e.message) || String(e);
+      setNote(document.getElementById('acpNote') || document.getElementById('cloudcliNote'), err, 'err');
+      toast(err, 'err');
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  refresh().catch(function () {});
+})();
+</script>
+</body></html>

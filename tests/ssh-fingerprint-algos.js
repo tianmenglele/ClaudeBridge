@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 
 const home = path.join(os.tmpdir(), 'takt-fp-' + crypto.randomBytes(4).toString('hex'));
 fs.mkdirSync(path.join(home, 'wizard'), { recursive: true });
+process.env.CLAUDEBRIDGE_HOME = home;
 process.env.TAKT_HOME = home;
 delete process.env.TAKT_PORT;
 delete process.env.TAKT_MCP_PORT;

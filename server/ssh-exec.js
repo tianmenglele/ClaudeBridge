@@ -104,6 +104,9 @@ function buildSsh2ConnectConfig(conn, timeoutMs, onAbort) {
     port: conn.port,
     username: conn.user,
     readyTimeout: Math.min(timeoutMs, 20000),
+    // claude-exec 长轮（最长 30 分钟）期间 stdout 可能长时间无输出，保活防 NAT/防火墙掐断空闲连接。
+    keepaliveInterval: 15000,
+    keepaliveCountMax: 4,
     tryKeyboard: true,
     hostVerifier: (key) => {
       try {
@@ -296,6 +299,8 @@ function nativeArgs(conn, { remoteCmd, extraArgs = [], tty = false } = {}) {
   const args = [
     ...trust.sshTrustArgs({ batchMode: !creds.needsInteractiveSecret(conn) }),
     '-o', 'ConnectTimeout=8',
+    '-o', 'ServerAliveInterval=15',
+    '-o', 'ServerAliveCountMax=4',
     '-o', 'NumberOfPasswordPrompts=1',
     '-o', 'PreferredAuthentications=' + (
       conn.authMethod === 'password' ? 'password,keyboard-interactive' :

@@ -148,7 +148,7 @@ function attachSftpSession(sftp, root) {
       if (flags & OPEN_MODE.APPEND) nodeFlags |= fs.constants.O_APPEND;
       if (flags & OPEN_MODE.EXCL) nodeFlags |= fs.constants.O_EXCL;
       fd = fs.openSync(abs, nodeFlags, 0o644);
-      const handle = newHandle('file', { fd, path: abs });
+      const handle = newHandle('file', { fd, path: abs, closed: false });
       sftp.handle(reqid, handle);
     } catch (e) {
       sftp.status(reqid, e.code === 'ENOENT' ? STATUS_CODE.NO_SUCH_FILE
@@ -160,33 +160,32 @@ function attachSftpSession(sftp, root) {
   sftp.on('READ', (reqid, handle, offset, length) => {
     const id = parseHandle(handle);
     const ent = id != null ? openFiles.get(id) : null;
-    if (!ent) return sftp.status(reqid, STATUS_CODE.FAILURE);
-    try {
-      const buf = Buffer.alloc(Math.min(length, 256 * 1024));
-      const n = fs.readSync(ent.fd, buf, 0, buf.length, offset);
-      if (n === 0) return sftp.status(reqid, STATUS_CODE.EOF);
-      sftp.data(reqid, buf.subarray(0, n));
-    } catch {
-      sftp.status(reqid, STATUS_CODE.FAILURE);
-    }
+    if (!ent || ent.closed) return sftp.status(reqid, STATUS_CODE.FAILURE);
+    const readLen = Math.max(1, Math.min(Number(length) || 0, 512 * 1024));
+    const buf = Buffer.allocUnsafe(readLen);
+    fs.read(ent.fd, buf, 0, readLen, offset, (err, bytesRead) => {
+      if (ent.closed) return sftp.status(reqid, STATUS_CODE.FAILURE);
+      if (err) return sftp.status(reqid, STATUS_CODE.FAILURE);
+      if (!bytesRead) return sftp.status(reqid, STATUS_CODE.EOF);
+      sftp.data(reqid, buf.subarray(0, bytesRead));
+    });
   });
 
   sftp.on('WRITE', (reqid, handle, offset, data) => {
     const id = parseHandle(handle);
     const ent = id != null ? openFiles.get(id) : null;
-    if (!ent) return sftp.status(reqid, STATUS_CODE.FAILURE);
-    try {
-      fs.writeSync(ent.fd, data, 0, data.length, offset);
+    if (!ent || ent.closed) return sftp.status(reqid, STATUS_CODE.FAILURE);
+    const payload = Buffer.isBuffer(data) ? data : Buffer.from(data);
+    fs.write(ent.fd, payload, 0, payload.length, offset, (err) => {
+      if (ent.closed || err) return sftp.status(reqid, STATUS_CODE.FAILURE);
       sftp.status(reqid, STATUS_CODE.OK);
-    } catch {
-      sftp.status(reqid, STATUS_CODE.FAILURE);
-    }
+    });
   });
 
   sftp.on('FSTAT', (reqid, handle) => {
     const id = parseHandle(handle);
     const ent = id != null ? openFiles.get(id) : null;
-    if (!ent) return sftp.status(reqid, STATUS_CODE.FAILURE);
+    if (!ent || ent.closed) return sftp.status(reqid, STATUS_CODE.FAILURE);
     try {
       sftp.attrs(reqid, attrsFromStat(fs.fstatSync(ent.fd)));
     } catch {
@@ -197,9 +196,13 @@ function attachSftpSession(sftp, root) {
   sftp.on('CLOSE', (reqid, handle) => {
     const id = parseHandle(handle);
     if (id != null && openFiles.has(id)) {
-      try { fs.closeSync(openFiles.get(id).fd); } catch {}
+      const ent = openFiles.get(id);
+      ent.closed = true;
       openFiles.delete(id);
-      return sftp.status(reqid, STATUS_CODE.OK);
+      fs.close(ent.fd, () => {
+        sftp.status(reqid, STATUS_CODE.OK);
+      });
+      return;
     }
     if (id != null && openDirs.has(id)) {
       openDirs.delete(id);
@@ -299,6 +302,19 @@ function attachSftpSession(sftp, root) {
 
   sftp.on('SETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK));
   sftp.on('FSETSTAT', (reqid) => sftp.status(reqid, STATUS_CODE.OK));
+
+  const cleanupAllHandles = () => {
+    for (const [id, ent] of openFiles.entries()) {
+      openFiles.delete(id);
+      if (ent && !ent.closed) {
+        ent.closed = true;
+        try { fs.closeSync(ent.fd); } catch {}
+      }
+    }
+    openDirs.clear();
+  };
+  sftp.once('close', cleanupAllHandles);
+  sftp.once('end', cleanupAllHandles);
 }
 
 function pickPort() {
@@ -368,6 +384,77 @@ function stopLocalSftp(nodeId) {
   return true;
 }
 
+/**
+ * Shared non-blocking FUSE helpers for remote mount/health/unmount scripts.
+ * Reads /proc/self/mountinfo only (no findmnt -T / blocking timeout-on-FUSE).
+ */
+function buildRemoteFuseHelpersSh() {
+  return `
+# ---- non-blocking FUSE helpers (shared) ----
+_mountinfo_has() {
+  local m="$1"
+  awk -v m="$m" 'BEGIN{f=0} $5==m {f=1; exit 0} END{exit !f}' /proc/self/mountinfo 2>/dev/null || return 1
+  return 0
+}
+_mountinfo_src() {
+  local m="$1"
+  awk -v m="$m" '
+    $5==m {
+      for (i=6;i<=NF;i++) if ($i=="-") { print $(i+2); exit }
+    }
+  ' /proc/self/mountinfo 2>/dev/null || true
+}
+# Background IO with 2s cap. Zombies still pass kill -0 — read /proc/PID/stat instead.
+# If stat missing or state Z/X: wait for real exit code. If still R/S/D: poll; after 2s do NOT wait.
+_probe_bg_2s() {
+  "$@" >/dev/null 2>&1 &
+  local _sp=$!
+  local _i=0
+  local _line _st
+  while [ "$_i" -lt 20 ]; do
+    _line=""
+    _st=""
+    if [ ! -r "/proc/$_sp/stat" ]; then
+      wait "$_sp" 2>/dev/null
+      return $?
+    fi
+    _line=$(cat "/proc/$_sp/stat" 2>/dev/null || true)
+    if [ -z "$_line" ]; then
+      wait "$_sp" 2>/dev/null
+      return $?
+    fi
+    # Field after last ')' is state (comm may contain spaces).
+    # Escape \${ so JS template literal does not interpolate bash parameter expansion.
+    _st="\${_line##*)}"
+    _st="\${_st#"\${_st%%[![:space:]]*}"}"
+    _st="\${_st%%[[:space:]]*}"
+    case "$_st" in
+      Z|X)
+        wait "$_sp" 2>/dev/null
+        return $?
+        ;;
+    esac
+    sleep 0.1 || true
+    _i=$((_i+1))
+  done
+  kill -TERM "$_sp" 2>/dev/null || true
+  kill -KILL "$_sp" 2>/dev/null || true
+  return 1
+}
+_probe_mount_2s() { _probe_bg_2s stat "$1"; }
+_probe_file_2s() { _probe_bg_2s test -f "$1"; }
+# Lazy-unmount + kill only ~/.claude/projects sshfs (never /mnt/local-projects-raw vpsmount).
+# [s]shfs avoids pkill matching its own argv.
+_cleanup_dead_fuse() {
+  fusermount -uz "$MOUNT" 2>/dev/null || umount -l "$MOUNT" 2>/dev/null || true
+  pkill -TERM -f "[s]shfs.*/\\.claude/projects" 2>/dev/null || true
+  sleep 0.2 || true
+  pkill -KILL -f "[s]shfs.*/\\.claude/projects" 2>/dev/null || true
+  return 0
+}
+`.trim();
+}
+
 function buildRemoteMountScript({ sftpPort, clientKeyB64, markerFile }) {
   const port = Number(sftpPort) || 18770;
   const marker = markerFile || '.takt-chats-mounted';
@@ -375,13 +462,16 @@ function buildRemoteMountScript({ sftpPort, clientKeyB64, markerFile }) {
   return `
 set -euo pipefail
 PORT=${port}
-MARKER="$HOME/.claude/${marker}"
+MARKER_NAME="${marker}"
+MARKER="$HOME/.claude/$MARKER_NAME"
 MOUNT="$HOME/.claude/projects"
 KEYFILE="$HOME/.takt/claude-chats-client_ed25519"
 mkdir -p "$HOME/.takt" "$HOME/.claude"
 chmod 700 "$HOME/.takt" "$HOME/.claude" 2>/dev/null || true
 printf '%s' '${clientKeyB64}' | base64 -d > "$KEYFILE"
 chmod 600 "$KEYFILE"
+
+${buildRemoteFuseHelpersSh()}
 
 if ! command -v sshfs >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1; then
@@ -394,23 +484,25 @@ if ! command -v sshfs >/dev/null 2>&1; then
   exit 20
 fi
 
-# If already our mount, refresh and exit ok
-if mountpoint -q "$MOUNT" 2>/dev/null || findmnt -T "$MOUNT" >/dev/null 2>&1; then
-  if [ -f "$MOUNT/$MARKER" ] || [ -f "$MARKER" ]; then
+# Kernel mount table only — never target-path findmnt / blocking timeout on FUSE.
+# Inside $MOUNT always use $MARKER_NAME (basename), never $MARKER (absolute — double path bug).
+if _mountinfo_has "$MOUNT"; then
+  if _probe_mount_2s "$MOUNT" && _probe_file_2s "$MOUNT/$MARKER_NAME"; then
     echo "ALREADY_MOUNTED"
     echo "MOUNT_OK"
     exit 0
   fi
-  fusermount -u "$MOUNT" 2>/dev/null || umount "$MOUNT" 2>/dev/null || true
+  _cleanup_dead_fuse || true
 fi
 
-# Migrate existing local projects once (copy into mount after empty mount — use backup then remount)
-if [ -d "$MOUNT" ] && [ ! -L "$MOUNT" ]; then
-  if findmnt -T "$MOUNT" >/dev/null 2>&1; then
-    :
-  else
+# Symlink / local-dir migrate ONLY when mountinfo says unmounted (no FUSE syscall).
+if ! _mountinfo_has "$MOUNT"; then
+  if [ -L "$MOUNT" ]; then
+    rm -f "$MOUNT" 2>/dev/null || true
+  fi
+  if [ -d "$MOUNT" ] && [ ! -L "$MOUNT" ]; then
     BAK="$HOME/.claude/projects-vps-bak-$(date +%Y%m%d%H%M%S)"
-    if [ "$(ls -A "$MOUNT" 2>/dev/null | head -1)" ]; then
+    if ls -A "$MOUNT" 2>/dev/null | head -1 | grep -q .; then
       mv "$MOUNT" "$BAK"
       mkdir -p "$MOUNT"
       echo "MIGRATED_TO $BAK"
@@ -422,21 +514,25 @@ mkdir -p "$MOUNT"
 # Wait for reverse tunnel SFTP
 for i in 1 2 3 4 5 6 7 8 9 10; do
   if (echo >/dev/tcp/127.0.0.1/$PORT) >/dev/null 2>&1; then break; fi
-  sleep 0.4
+  sleep 0.4 || true
 done
 
 sshfs -o IdentityFile="$KEYFILE" \\
   -o StrictHostKeyChecking=no \\
   -o UserKnownHostsFile=/dev/null \\
   -o reconnect,ServerAliveInterval=15,ServerAliveCountMax=3 \\
-  -o compression=no \\
+  -o compression=yes \\
+  -o attr_timeout=5 \\
+  -o entry_timeout=5 \\
+  -o dcache_timeout=30 \\
   -o cache=yes \\
+  -o kernel_cache \\
   -p "$PORT" \\
   takt@127.0.0.1:/ "$MOUNT"
 
-# Marker both places: local claude meta + inside mount (lands on PC)
+# Local marker (non-FUSE) + FUSE marker via non-blocking write probe.
 echo "mounted $(date -Iseconds)" > "$MARKER"
-echo "mounted $(date -Iseconds)" > "$MOUNT/$MARKER" || true
+_probe_bg_2s bash -c 'echo "mounted $(date -Iseconds)" > "$1"' _ "$MOUNT/$MARKER_NAME" || true
 echo "MOUNT_OK"
 `.trim();
 }
@@ -447,13 +543,16 @@ set -euo pipefail
 MOUNT="$HOME/.claude/projects"
 MARKER="$HOME/.claude/.takt-chats-mounted"
 HIST="$HOME/.claude/history.jsonl"
-if mountpoint -q "$MOUNT" 2>/dev/null || findmnt -T "$MOUNT" >/dev/null 2>&1; then
-  fusermount -u "$MOUNT" 2>/dev/null || umount "$MOUNT" 2>/dev/null || true
+${buildRemoteFuseHelpersSh()}
+if _mountinfo_has "$MOUNT"; then
+  _cleanup_dead_fuse || true
 fi
 rm -f "$MARKER" 2>/dev/null || true
-# Broken symlink / dead sshfs target leaves Claude unable to write transcripts.
-if [ -L "$MOUNT" ] || [ ! -e "$MOUNT" ]; then
-  rm -f "$MOUNT" 2>/dev/null || true
+# Broken symlink only when unmounted — never touch FUSE path while listed in mountinfo.
+if ! _mountinfo_has "$MOUNT"; then
+  if [ -L "$MOUNT" ] || [ ! -e "$MOUNT" ]; then
+    rm -f "$MOUNT" 2>/dev/null || true
+  fi
 fi
 mkdir -p "$MOUNT"
 chmod 700 "$MOUNT" 2>/dev/null || true
@@ -473,24 +572,40 @@ MARKER="$HOME/.claude/.takt-chats-mounted"
 mounted=0
 ours=0
 broken=0
-# Heal dead symlink / unreadable mount so DockTerm can find *.jsonl again (upstream scans this path).
-if [ -L "$MOUNT" ] && [ ! -e "$MOUNT" ]; then
-  rm -f "$MOUNT" 2>/dev/null || true
-  mkdir -p "$MOUNT"
-  chmod 700 "$MOUNT" 2>/dev/null || true
-  broken=1
-elif [ ! -d "$MOUNT" ]; then
-  mkdir -p "$MOUNT"
-  chmod 700 "$MOUNT" 2>/dev/null || true
-  broken=1
+src=""
+${buildRemoteFuseHelpersSh()}
+# Heal dead symlink / missing dir only when NOT in mountinfo (no FUSE syscall).
+if ! _mountinfo_has "$MOUNT"; then
+  if [ -L "$MOUNT" ]; then
+    rm -f "$MOUNT" 2>/dev/null || true
+    mkdir -p "$MOUNT"
+    chmod 700 "$MOUNT" 2>/dev/null || true
+    broken=1
+  elif [ ! -d "$MOUNT" ]; then
+    mkdir -p "$MOUNT"
+    chmod 700 "$MOUNT" 2>/dev/null || true
+    broken=1
+  fi
+else
+  src="$(_mountinfo_src "$MOUNT" || true)"
+  # Liveness and ownership are decoupled: never unmount a healthy FUSE just for a missing marker.
+  if _probe_mount_2s "$MOUNT"; then
+    mounted=1
+    if _probe_file_2s "$MOUNT/.takt-chats-mounted" || [ -f "$MARKER" ]; then
+      ours=1
+    fi
+  else
+    _cleanup_dead_fuse || true
+    mounted=0
+    ours=0
+    broken=1
+    src=""
+  fi
 fi
-if mountpoint -q "$MOUNT" 2>/dev/null || findmnt -T "$MOUNT" >/dev/null 2>&1; then
-  mounted=1
-fi
-if [ -f "$MARKER" ] || [ -f "$MOUNT/.takt-chats-mounted" ]; then
+# Local marker is non-FUSE and authoritative for "ours" when healthy.
+if [ -f "$MARKER" ]; then
   ours=1
 fi
-src=$(findmnt -n -o SOURCE "$MOUNT" 2>/dev/null || true)
 echo "mounted=$mounted ours=$ours broken=$broken source=$src"
 `.trim();
 }

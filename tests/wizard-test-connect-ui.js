@@ -81,6 +81,10 @@ function makeEl(tag, id) {
       if (Object.prototype.hasOwnProperty.call(el.attributes, k)) return el.attributes[k];
       return null;
     },
+    hasAttribute(k) {
+      if (k === 'hidden') return el.hidden === true;
+      return Object.prototype.hasOwnProperty.call(el.attributes, k);
+    },
     removeAttribute(k) { delete el.attributes[k]; if (k === 'hidden') el.hidden = false; },
     addEventListener(type, fn) { (el.listeners[type] = el.listeners[type] || []).push(fn); },
     removeEventListener() {},
@@ -185,6 +189,8 @@ function loadApp(doc, fetchImpl, messages) {
     Number,
     Math,
     Promise,
+    URL,
+    URLSearchParams,
     fetch: fetchImpl,
     confirm: () => true,
     alert: () => {},
@@ -216,6 +222,14 @@ function loadApp(doc, fetchImpl, messages) {
   return sandbox;
 }
 
+async function waitFor(pred, ms = 500) {
+  const start = Date.now();
+  while (Date.now() - start < ms) {
+    if (pred()) return true;
+    await new Promise((r) => setTimeout(r, 15));
+  }
+  return !!pred();
+}
 function lastBusy(messages) {
   const list = messages.filter((m) => m && m.type === 'takt-wizard-busy');
   return list[list.length - 1] || null;
@@ -302,17 +316,19 @@ async function runCase(name, opts) {
     {
       const { doc, messages, getTestCalls } = await runCase('missing', {
         probe: missingProbe,
-        fingerprint: { sha256: 'AA', confirmed: false, keys: [{ type: 'ssh-ed25519', sha256: 'AA' }] }
+        fingerprint: { sha256: 'AA', confirmed: false, keys: [{ type: 'ssh-ed25519', sha256: 'AA' }] },
+        delayMs: 250
       });
       rec('boot is idle, test button enabled',
         doc.getElementById('btnTestConnect').disabled === false && !doc.body.classSet.has('takt-busy'));
       const p = doc.getElementById('btnTestConnect').click();
-      // mid-flight: startBusy is sync before first await, so chrome/disabled should already be on
-      rec('during click, host received busy on and controls lock',
+      // Draft autosave awaits before runBusy; observe the lock while test-connection is still in flight.
+      const locked = await waitFor(() =>
         messages.some((m) => m.type === 'takt-wizard-busy' && m.on === true && /正在测试连接/.test(m.label || ''))
         && doc.getElementById('btnTestConnect').disabled === true
         && doc.getElementById('sshPassword').disabled === true
         && doc.getElementById('wizardBusyModal').hidden === false);
+      rec('during click, host received busy on and controls lock', locked);
       await p;
       const last = lastBusy(messages);
       rec('after secret_missing, last host busy message is off', last && last.on === false, JSON.stringify(last));
@@ -323,8 +339,7 @@ async function runCase(name, opts) {
       rec('after secret_missing, test/password/action are usable',
         doc.getElementById('btnTestConnect').disabled === false
         && doc.getElementById('sshPassword').disabled === false
-        && doc.getElementById('btnProbeAction').disabled === false
-        && doc.getElementById('btnProbeAction').hidden === false);
+        && doc.getElementById('btnProbeAction').hidden === true);
       rec('missing-secret card is prominent fill action, not green login success',
         /补填登录信息/.test(doc.getElementById('probeVerdict').textContent + doc.getElementById('btnProbeAction').textContent)
         && doc.getElementById('probeBox').attributes['data-kind'] === 'need'
@@ -375,7 +390,7 @@ async function runCase(name, opts) {
         doc.getElementById('probeBox').attributes['data-kind'] === 'bad'
         && doc.getElementById('btnTestConnect').disabled === false
         && !doc.body.classSet.has('takt-busy')
-        && /重新测试连接/.test(doc.getElementById('btnProbeAction').textContent));
+        && /重新测试连接/.test(doc.getElementById('btnTestConnect').textContent));
     }
 
     // 5) http error timeout, no leftover busy
@@ -401,9 +416,13 @@ async function runCase(name, opts) {
 
     // 7) cancel during busy does not pretend the job already stopped, then unlocks after end
     {
-      const { doc, messages } = await runCase('cancel', { probe: missingProbe, delayMs: 50 });
+      const { doc, messages } = await runCase('cancel', { probe: missingProbe, delayMs: 250 });
       const pending = doc.getElementById('btnTestConnect').click();
-      rec('cancel is available during real busy', doc.getElementById('btnCancel').hidden === false);
+      const cancelReady = await waitFor(() =>
+        doc.getElementById('wizardBusyModal').hidden === false
+        && lastBusy(messages) && lastBusy(messages).on === true
+        && doc.getElementById('btnCancel').hidden === false);
+      rec('cancel is available during real busy', cancelReady);
       await doc.getElementById('btnCancel').click();
       rec('cancel mid-flight does not clear busy early',
         doc.getElementById('wizardBusyModal').hidden === false
@@ -426,7 +445,7 @@ async function runCase(name, opts) {
       await new Promise((r) => setTimeout(r, 20));
       rec('refresh after complete does not leave false busy',
         doc.getElementById('btnTestConnect').disabled === false
-        && doc.getElementById('btnProbeAction').hidden === false
+        && doc.getElementById('btnProbeAction').hidden === true
         && !doc.body.classSet.has('takt-busy')
         && doc.getElementById('wizardBusyModal').hidden === true);
     }

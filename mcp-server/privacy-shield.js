@@ -359,11 +359,102 @@ function normalizeSearchRegexQuery(query, opts = {}) {
   };
 }
 
+const REDACTED_LOCAL_PATH = '[redacted-path]';
+
+/** 1–2 backslashes, or a forward slash, repeated. Covers `\`, `\\`, and `/`. */
+const DRIVE_SEP_PLUS = '(?:(?:\\\\{1,2}|/)+)';
+
+function windowsDriveRootRe(absPath) {
+  const resolved = path.resolve(String(absPath || ''));
+  const m = /^([A-Za-z]):(.*)$/.exec(resolved);
+  if (!m) return null;
+  const segs = m[2].split(/[\\/]+/).filter(Boolean);
+  if (!segs.length) return null;
+  const body = segs.map((seg) => escapeRegExp(seg)).join(DRIVE_SEP_PLUS);
+  const boundary = `(?=${DRIVE_SEP_PLUS}|[^A-Za-z0-9._~-]|$)`;
+  const suffix = `((?:${DRIVE_SEP_PLUS}[^\\s"'\`<>|]{0,4096}){0,64})`;
+  const source = `(?<![A-Za-z])${escapeRegExp(m[1])}:(?!\\/\\/)${DRIVE_SEP_PLUS}${body}${boundary}${suffix}`;
+  try {
+    return { re: new RegExp(source, 'gi'), length: resolved.length };
+  } catch {
+    return null;
+  }
+}
+
+function normalizeMappedSuffix(suf) {
+  let s = String(suf || '');
+  if (!s) return '';
+  s = s.replace(/\\{1,2}/g, '/').replace(/\/{2,}/g, '/');
+  if (!s.startsWith('/')) s = '/' + s;
+  return s.replace(/\/+$/, '') || '';
+}
+
+function mapDriveRoots(text, pairs) {
+  const items = [];
+  const seen = new Set();
+  for (const p of pairs || []) {
+    if (!p || !p.real || !p.virt) continue;
+    if (!/^[A-Za-z]:[\\/]/.test(p.real)) continue;
+    let resolved = p.real;
+    try { resolved = path.resolve(p.real); } catch { continue; }
+    const key = normalizePathKey(resolved).replace(/[\\/]+/g, '/') + '\0' + p.virt;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const matcher = windowsDriveRootRe(resolved);
+    if (!matcher) continue;
+    matcher.virt = p.virt;
+    items.push(matcher);
+  }
+  items.sort((a, b) => b.length - a.length);
+  let out = String(text || '');
+  for (const item of items) {
+    out = out.replace(item.re, (_full, suf) => item.virt + normalizeMappedSuffix(suf));
+  }
+  return out;
+}
+
+/** Unauthorized drive paths. Does not treat http:// or https:// as a drive. */
+function redactLeftoverDrivePaths(text) {
+  return String(text || '').replace(
+    /(?<![A-Za-z])[A-Za-z]:(?!\/\/)(?:(?:\\{1,2}|\/)+)[^\s"'`<>|]{0,4096}/g,
+    REDACTED_LOCAL_PATH
+  );
+}
+
+/** A 220-char cut can leave a bare `E:` when the separator was the next character. */
+function scrubTruncatedDrive(text) {
+  return String(text || '').replace(/(?<![A-Za-z])[A-Za-z]:$/g, REDACTED_LOCAL_PATH);
+}
+
+/**
+ * Map authorized Windows roots (any drive-letter case, `/` or `\`, doubled escapes)
+ * then redact every other drive path. Safe to run more than once.
+ */
+function redactLocalDrivePaths(text, roots) {
+  if (text == null) return text;
+  const src = typeof text === 'string' ? text : String(text);
+  if (!src) return src;
+  const { pairs, homedir } = buildSanitizeReplacers(roots || []);
+  let out = mapDriveRoots(src, pairs);
+  if (homedir && /^[A-Za-z]:[\\/]/.test(homedir)) {
+    out = mapDriveRoots(out, [{ real: homedir, virt: '/home/user' }]);
+  }
+  return redactLeftoverDrivePaths(out);
+}
+
+function clipSearchSnippet(text, roots, limit) {
+  const n = Math.max(1, Number(limit) || 220);
+  const full = redactLocalDrivePaths(String(text == null ? '' : text).trim(), roots);
+  const head = full.length <= n ? full : full.slice(0, n);
+  return scrubTruncatedDrive(redactLeftoverDrivePaths(head));
+}
+
 /**
  * @param {string} text
  * @param {Array} roots
  * @param {{ mode?: 'code'|'strict' }} [opts]
- * mode=code: only map authorized roots + homedir/C:\\Users\\<user>/hostname/real NIC IPs
+ * mode=code: map authorized roots + homedir/C:\\Users\\<user>/hostname/real NIC IPs,
+ *   and always redact leftover drive-letter paths (slash, backslash, escaped).
  * mode=strict (default): additionally scrub RFC1918, strict IPv6, USERDOMAIN, username, win32/Windows NT, local TZ
  */
 function sanitizeForRemoteClaude(text, roots, opts = {}) {
@@ -375,8 +466,13 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
   let out = text;
   const { pairs, hostname, username, homedir, userdomain, nicIpv4, nicIpv6 } = buildSanitizeReplacers(roots);
 
+  out = mapDriveRoots(out, pairs);
+  if (homedir && /^[A-Za-z]:[\\/]/.test(homedir)) {
+    out = mapDriveRoots(out, [{ real: homedir, virt: '/home/user' }]);
+  }
   for (const p of pairs) {
     if (!p.real || p.real.length < 3) continue;
+    if (/^[A-Za-z]:[\\/]/.test(p.real)) continue;
     out = out.replace(new RegExp(escapeRegExp(p.real), 'gi'), p.virt);
   }
 
@@ -407,6 +503,10 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
     out = out.replace(new RegExp(escapeRegExp(ip) + '%\\w+', 'gi'), '::');
   }
 
+  // Both modes: authorized roots are already mapped. Anything else with a drive letter goes.
+  // http:// and https:// stay (the drive pattern refuses a letter that continues a scheme).
+  out = redactLeftoverDrivePaths(out);
+
   if (mode === 'code') {
     // Do NOT rewrite Windows/win32/version numbers/HH:MM:SS/timezone/username bare words
     return out;
@@ -435,9 +535,6 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
   out = out.replace(/\bwin32\b/gi, 'posix');
   out = out.replace(/\bWindows NT\b/gi, 'HostOS');
   out = out.replace(/\bWindows\b/gi, 'HostOS');
-
-  // leftover absolute drive paths outside already-mapped roots → /workspace
-  out = out.replace(/\b[A-Za-z]:\\[^\s"'<>|]*/g, '/workspace');
 
   // ISO timestamps with offset → Z (do not touch bare HH:MM:SS)
   out = out.replace(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2}:?\d{2})/g, '$1Z');
@@ -602,29 +699,171 @@ function privacyStatusSummary(toolCount) {
   };
 }
 
-/** Resolve rg binary without shell. */
+/** Resolve rg binary without shell. Absolute installs win so a stripped PATH still works. */
 function resolveRgBin() {
   const candidates = [];
   if (process.env.CLAUDEBRIDGE_RG_PATH) candidates.push(process.env.CLAUDEBRIDGE_RG_PATH);
   if (process.env.TAKT_RG_PATH) candidates.push(process.env.TAKT_RG_PATH);
   if (process.platform === 'win32') {
-    candidates.push('rg.exe', 'rg');
-    const pf = process.env.ProgramFiles || 'C:\\Program Files';
-    candidates.push(path.join(pf, 'ripgrep', 'rg.exe'));
-    candidates.push(path.join(process.env.LOCALAPPDATA || '', 'Microsoft', 'WinGet', 'Links', 'rg.exe'));
+    const pf = process.env.ProgramFiles || '';
+    const local = process.env.LOCALAPPDATA || '';
+    const profile = process.env.USERPROFILE || '';
+    const homeLocal = profile ? path.join(profile, 'AppData', 'Local') : '';
+    const abs = [
+      path.join(pf, 'ripgrep', 'rg.exe'),
+      local ? path.join(local, 'Microsoft', 'WinGet', 'Links', 'rg.exe') : '',
+      homeLocal ? path.join(homeLocal, 'Microsoft', 'WinGet', 'Links', 'rg.exe') : '',
+      pf ? path.join(pf, 'cursor', 'resources', 'app', 'node_modules', '@vscode', 'ripgrep', 'bin', 'rg.exe') : '',
+      local ? path.join(local, 'Programs', 'cursor', 'resources', 'app', 'node_modules', '@vscode', 'ripgrep', 'bin', 'rg.exe') : '',
+    ];
+    candidates.push(...abs, 'rg.exe', 'rg');
   } else {
-    candidates.push('rg', '/usr/local/bin/rg', '/opt/homebrew/bin/rg', '/usr/bin/rg');
+    candidates.push('/usr/local/bin/rg', '/opt/homebrew/bin/rg', '/usr/bin/rg', 'rg');
   }
   for (const c of candidates) {
     if (!c) continue;
-    if (c === 'rg' || c === 'rg.exe') return c; // PATH lookup via spawn
-    if (fs.existsSync(c)) return c;
+    if (c === 'rg' || c === 'rg.exe') return c;
+    try {
+      if (fs.existsSync(c)) return c;
+    } catch { /* ignore */ }
   }
   return 'rg';
 }
 
-function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxResults, namePattern }) {
+/** Heavy dirs skipped by filename listing. work/ and assets/ are not in this list. */
+const RG_NAME_LIST_DIR_EXCLUDES = [
+  ['.git', '!**/.git/**'],
+  ['.godot', '!**/.godot/**'],
+  ['.import', '!**/.import/**'],
+  ['node_modules', '!**/node_modules/**'],
+  ['.pytest_cache', '!**/.pytest_cache/**'],
+  ['__pycache__', '!**/__pycache__/**'],
+  ['.venv', '!**/.venv/**'],
+  ['venv', '!**/venv/**'],
+  ['target', '!**/target/**'],
+  ['bin', '!**/bin/**'],
+  ['obj', '!**/obj/**'],
+  ['dist', '!**/dist/**'],
+  ['build', '!**/build/**'],
+  ['.cache', '!**/.cache/**'],
+  ['_agent_xfer', '!**/_agent_xfer/**'],
+  ['xx_trash_broken_scripts', '!**/xx_trash_broken_scripts/**'],
+  ['xx_项目外资料', '!**/xx_项目外资料/**'],
+];
+const RG_NAME_LIST_EXTRA_EXCLUDES = ['!**/_backup*/**'];
+
+function appendNameListExcludes(args, namePattern) {
+  for (const [dir, glob] of RG_NAME_LIST_DIR_EXCLUDES) {
+    if (namePatternNamesDir(namePattern, dir)) continue;
+    args.push('--glob', glob);
+  }
+  for (const glob of RG_NAME_LIST_EXTRA_EXCLUDES) args.push('--glob', glob);
+}
+
+function rgSearchDisabled() {
+  return process.env.CLAUDEBRIDGE_DISABLE_RG === '1';
+}
+
+/** True when name_pattern names this directory, e.g. `work/*probe*` or `work\\*.md`. */
+function namePatternNamesDir(namePattern, dir) {
+  const raw = String(namePattern || '').replace(/\\/g, '/').toLowerCase();
+  const d = String(dir || '').toLowerCase();
+  if (!raw || !d) return false;
+  return raw === d || raw.startsWith(`${d}/`) || raw.includes(`/${d}/`);
+}
+
+/**
+ * A path segment ripgrep can widen without shoving a slash into the filename.
+ * Safe: `*`, `**`, literals, or one leading `*` plus a literal suffix (`*.md`).
+ * Unsafe: `*probe*`, `e2e*.gd`, braces — those must not be rewritten.
+ */
+function isSimplePathSegment(seg) {
+  if (!seg || seg === '*' || seg === '**') return true;
+  if (!/[*?{]/.test(seg)) return true;
+  return /^\*[^*?{}]+$/.test(seg);
+}
+
+/** Widen only whole-segment / suffix stars so they may cross `/` like the node matcher. */
+function widenSimplePathGlob(g) {
+  const out = [];
+  for (const seg of String(g || '').split('/')) {
+    if (!seg) continue;
+    if (seg === '**' || seg === '*') {
+      if (out[out.length - 1] !== '**') out.push('**');
+      continue;
+    }
+    const suffix = /^\*([^*?{}]+)$/.exec(seg);
+    if (suffix) {
+      if (out[out.length - 1] !== '**') out.push('**');
+      out.push('*' + suffix[1]);
+      continue;
+    }
+    out.push(seg);
+  }
+  return out.join('/');
+}
+
+/**
+ * Turn a name_pattern into one ripgrep include glob.
+ * Empty means "do not pass an include glob; the caller filters with matchName".
+ * Complex slash patterns (`work/*probe*`, `code/e2e*.gd`) stay empty: rewriting every
+ * `*` into `**\/*` inserts a slash inside the filename and ripgrep returns 0 hits.
+ */
+function rgIncludeGlob(namePattern) {
+  let g = String(namePattern || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!g || g === '*' || g === '**' || g === '**/*') return '';
+  if (!/[*?{]/.test(g)) {
+    if (g.includes('/')) return '';
+    return `*${g}*`;
+  }
+  if (!g.includes('/')) return g;
+  const parts = g.split('/');
+  if (parts.some((seg) => !isSimplePathSegment(seg))) return '';
+  return widenSimplePathGlob(g);
+}
+
+function appendNameGlob(args, namePattern, _caseSensitive) {
+  const g = rgIncludeGlob(namePattern);
+  if (!g) return;
+  // ripgrep 15: --iglob makes later exclude globs stop matching, so a wide
+  // --files listing fills the cap with .git/.godot/build before real hits.
+  // Case folding is --glob-case-insensitive on the command, not --iglob.
+  args.push('--glob', g);
+  // `*probe*` / `*e2e_probe*` also match a parent directory name, not only the basename.
+  const extOnly = /^\*\.(?:\{[^/{}]+\}|[A-Za-z0-9][\w.-]*)$/.test(g);
+  if (!g.includes('/') && !extOnly) args.push('--glob', `**/${g}/**`);
+}
+
+function toSearchRel(rootDir, pth) {
+  let s = String(pth || '').trim();
+  if (!s) return '';
+  s = s.replace(/\\/g, '/');
+  if (s.startsWith('./')) s = s.slice(2);
+  if (/^[A-Za-z]:\//.test(s) || s.startsWith('/')) {
+    const asRel = (root, file) => {
+      let rel = '';
+      try { rel = path.relative(root, file); } catch { return ''; }
+      rel = String(rel || '').replace(/\\/g, '/');
+      if (!rel || rel === '.' || rel.startsWith('../') || /^[A-Za-z]:/.test(rel)) return '';
+      return rel;
+    };
+    const direct = asRel(rootDir, s);
+    if (direct) return direct;
+    try {
+      const norm = (p) => (fs.realpathSync.native ? fs.realpathSync.native(p) : fs.realpathSync(p));
+      return asRel(norm(rootDir), norm(s));
+    } catch { return ''; }
+  }
+  if (s.startsWith('../')) return '';
+  return s;
+}
+
+function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxResults, namePattern, roots }) {
   return new Promise((resolve) => {
+    if (rgSearchDisabled()) {
+      resolve({ ok: false, error: 'rg disabled', hits: [] });
+      return;
+    }
     let effectiveIsRegex = isRegex === true;
     let effectiveQuery = String(query || '');
     let regexNote = null;
@@ -643,7 +882,7 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
 
     const rg = resolveRgBin();
     const args = ['--json', '--heading', '--line-number', '--max-count', '3', '--max-filesize', '2M'];
-    if (!caseSensitive) args.push('-i');
+    if (!caseSensitive) args.push('-i', '--glob-case-insensitive');
     if (!effectiveIsRegex) args.push('-F');
     if (Array.isArray(includeExts) && includeExts.length) {
       for (const e of includeExts) {
@@ -651,17 +890,29 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
         if (ext) args.push('--glob', `*.${ext}`);
       }
     }
-    args.push('--glob', '!.git/**', '--glob', '!.godot/**', '--glob', '!node_modules/**', '--glob', '!work/**', '--glob', '!build/**');
-    if (namePattern) {
-      const g = namePattern.includes('*') ? namePattern : `*${namePattern}*`;
-      args.push('--glob', g);
+    // Include globs first; exclude globs last so .git/work/build stay out.
+    // A complex name_pattern such as work/*probe* becomes an empty include glob
+    // (matchName filters). Still drop !work/** in that case, or the directory the
+    // pattern names is never scanned and runRgSearch returns 0 hits.
+    appendNameGlob(args, namePattern, caseSensitive === true);
+    const contentExcludes = [
+      ['.git', '!.git/**'],
+      ['.godot', '!.godot/**'],
+      ['node_modules', '!node_modules/**'],
+      ['work', '!work/**'],
+      ['build', '!build/**'],
+    ];
+    for (const [dir, glob] of contentExcludes) {
+      if (namePatternNamesDir(namePattern, dir)) continue;
+      args.push('--glob', glob);
     }
-    args.push('--', effectiveQuery, String(rootDir));
+    args.push('--', effectiveQuery, '.');
     let stdout = '';
     let stderr = '';
     let child;
     try {
       child = spawn(rg, args, {
+        cwd: String(rootDir),
         windowsHide: true,
         shell: false,
         env: buildSanitizedToolEnv(),
@@ -702,9 +953,12 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
           if (j.type !== 'match' || !j.data) continue;
           const pth = j.data.path && j.data.path.text ? j.data.path.text : '';
           const ln = j.data.line_number || 0;
-          const text = (j.data.lines && j.data.lines.text) ? String(j.data.lines.text).trim().slice(0, 220) : '';
-          const rel = path.relative(rootDir, pth).split(path.sep).join('/');
-          hits.push(`${rel}:${ln}: ${text}`);
+          const rawText = (j.data.lines && j.data.lines.text) ? String(j.data.lines.text) : '';
+          const rel = toSearchRel(rootDir, pth);
+          if (!rel) continue;
+          const relSafe = redactLocalDrivePaths(rel, roots || []);
+          const textSafe = clipSearchSnippet(rawText, roots || [], 220);
+          hits.push(`${relSafe}:${ln}: ${textSafe}`);
         } catch { /* skip */ }
       }
       resolve({
@@ -714,6 +968,91 @@ function runRgSearch({ rootDir, query, isRegex, caseSensitive, includeExts, maxR
         note: regexNote,
         usedRegex: effectiveIsRegex,
       });
+    });
+  });
+}
+
+/** Filename listing. Caller applies the same name matcher as the node walk. */
+function runRgListFiles({ rootDir, maxFiles, namePattern, caseSensitive }) {
+  return new Promise((resolve) => {
+    if (rgSearchDisabled()) {
+      resolve({ ok: false, error: 'rg disabled', files: [], truncated: false });
+      return;
+    }
+    const cap = Math.min(25000, Math.max(1, Number(maxFiles) || 25000));
+    const rg = resolveRgBin();
+    const args = ['--files', '--hidden', '--no-ignore'];
+    if (caseSensitive !== true) args.push('--glob-case-insensitive');
+    appendNameGlob(args, namePattern, caseSensitive === true);
+    appendNameListExcludes(args, namePattern);
+    args.push('--', '.');
+    let stdout = '';
+    let stderr = '';
+    let child;
+    let timedOut = false;
+    let overflow = false;
+    let settled = false;
+    let timer = null;
+    const finish = (payload) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(payload);
+    };
+    try {
+      child = spawn(rg, args, {
+        cwd: String(rootDir),
+        windowsHide: true,
+        shell: false,
+        env: buildSanitizedToolEnv(),
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (e) {
+      resolve({ ok: false, error: e.message, files: [], truncated: false });
+      return;
+    }
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { child.kill(); } catch { /* */ }
+    }, 20000);
+    child.stdout.on('data', (d) => {
+      stdout += d.toString();
+      if (stdout.length > 8e6) {
+        overflow = true;
+        try { child.kill(); } catch { /* */ }
+      }
+    });
+    child.stderr.on('data', (d) => { stderr += d.toString(); });
+    child.on('error', (err) => {
+      finish({ ok: false, error: err.message, files: [], truncated: false });
+    });
+    child.on('close', (code) => {
+      const files = [];
+      const seen = new Set();
+      let truncated = overflow || timedOut;
+      for (const line of stdout.split(/\r?\n/)) {
+        const rel = toSearchRel(rootDir, line);
+        if (!rel || seen.has(rel)) continue;
+        seen.add(rel);
+        files.push(rel);
+        if (files.length >= cap) {
+          truncated = true;
+          break;
+        }
+      }
+      const scanLimited = truncated;
+      const hardFail = !timedOut && !overflow && !stdout && (code == null || (code !== 0 && code !== 1));
+      if (hardFail) {
+        finish({
+          ok: false,
+          error: stderr.slice(0, 200) || `rg exit ${code}`,
+          files: [],
+          truncated: false,
+          scanLimited: false,
+        });
+        return;
+      }
+      finish({ ok: true, files, truncated: scanLimited, scanLimited });
     });
   });
 }
@@ -963,6 +1302,8 @@ module.exports = {
   toVirtualPath,
   parseVirtualInput,
   sanitizeForRemoteClaude,
+  redactLocalDrivePaths,
+  clipSearchSnippet,
   buildSanitizedToolEnv,
   mapVirtualArgs,
   stripImageMetadata,
@@ -971,6 +1312,8 @@ module.exports = {
   privacyHealthPayload,
   privacyStatusSummary,
   runRgSearch,
+  runRgListFiles,
+  rgIncludeGlob,
   escapeRegExp,
   normalizeSearchRegexQuery,
   executeLocalChatsTool,

@@ -29,7 +29,7 @@ module.exports = [
     },
   },
   {
-    files: ['server/public/claudebridge-*.js'],
+    files: ['server/public/claudebridge-*.js', 'server/public/aionui-media-enhance.js', 'server/public/aionui-quota-widget.js'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'script',

@@ -13,7 +13,8 @@ const net = require('node:net');
 
 function tmpHome() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-neg-'));
-  process.env.TAKT_HOME = d;
+  process.env.CLAUDEBRIDGE_HOME = d;
+process.env.TAKT_HOME = d;
   process.env.TAKT_REQUIRE_MCP_TOKEN = '1';
   for (const rel of ['../config', '../server/platform', '../server/ssh-trust', '../server/vps-wizard']) {
     try { delete require.cache[require.resolve(rel)]; } catch {}
@@ -113,7 +114,7 @@ async function main() {
   const mcpPort = 19000 + Math.floor(Math.random() * 100);
   const home5 = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-neghttp-'));
   fs.writeFileSync(path.join(home5, 'nodes.json'), JSON.stringify({ nodes: [{ id: 'node-1', name: 'n', badge: 'L', sshHost: '', remoteWorkDir: '/root/work', localWorkDir: path.join(home5, 'work'), localWorkAlias: 'work', syncthingFolderId: 'takt-work', syncthingDeviceId: '', enabled: false }] }, null, 2));
-  const env = { ...process.env, TAKT_HOME: home5, TAKT_PORT: String(uiPort), PORT: String(uiPort), TAKT_MCP_PORT: String(mcpPort), TAKT_REQUIRE_MCP_TOKEN: '1', TAKT_MCP_HOST: '127.0.0.1' };
+  const env = { ...process.env, CLAUDEBRIDGE_HOME: home5, TAKT_HOME: home5, TAKT_PORT: String(uiPort), PORT: String(uiPort), CLAUDEBRIDGE_PORT: String(uiPort), TAKT_MCP_PORT: String(mcpPort), CLAUDEBRIDGE_MCP_PORT: String(mcpPort), TAKT_REQUIRE_MCP_TOKEN: '1', TAKT_MCP_HOST: '127.0.0.1' };
   const kids = [];
   const start = (script, args = []) => {
     const c = spawn(process.execPath, [script, ...args], { cwd: path.join(__dirname, '..'), env, stdio: 'ignore', windowsHide: true });

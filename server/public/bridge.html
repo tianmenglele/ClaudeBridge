@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
@@ -21,32 +21,35 @@ main{flex:1;min-height:0;overflow:auto;padding:12px 18px 16px}
 
 .page-top{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding:2px 2px 6px;border-bottom:1px solid rgba(255,255,255,.06);
+  padding:12px 16px;border-radius:12px;
+  background:radial-gradient(ellipse 60% 130% at 0% 0%, rgba(72,132,245,.15), transparent 62%),linear-gradient(175deg,#151d2e 0%,var(--card) 100%);
+  border:1px solid rgba(91,157,255,.24);box-shadow:inset 0 1px 0 rgba(160,200,255,.08);
 }
-.page-top h1{margin:0 0 2px;font-size:17px;font-weight:750;color:#f3f6fc}
+.page-top h1{margin:0;font-size:17.5px;font-weight:750;color:#f3f6fc}
 .page-top p{margin:0;font-size:12px;color:var(--muted)}
 .top-badges{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 .mode-pill{font-weight:700;padding:3px 10px}
 
 /* 互斥二选一控制卡 */
-.scheme-switcher{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:stretch}
+.scheme-switcher{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:stretch}
 @media (max-width:860px){.scheme-switcher{grid-template-columns:1fr}}
 .mode-card{
-  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;
-  display:flex;flex-direction:column;gap:11px;min-height:204px;transition:border-color .15s,background .15s;
+  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:15px 17px;
+  display:flex;flex-direction:column;gap:9px;min-height:180px;min-width:0;transition:border-color .15s,background .15s;
 }
 .bridge-bottom-grid{
-  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:stretch;
+  display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:12px;align-items:stretch;
 }
+.bridge-bottom-grid > *{min-width:0}
 @media (max-width:860px){.bridge-bottom-grid{grid-template-columns:1fr}}
-.engine-list{display:grid;gap:8px;margin-top:2px}
+.engine-list{display:grid;gap:7px;margin-top:2px;min-width:0}
 .engine-row{
-  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;overflow:hidden;
   padding:8px 11px;border-radius:8px;background:var(--panel);border:1px solid rgba(255,255,255,.06);
 }
-.engine-row-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
+.engine-row-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1;overflow:hidden}
 .engine-name{font-size:12.5px;font-weight:700;color:#e6eef9;flex:0 0 auto}
-.engine-path{font-size:11.5px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.engine-path{font-size:11.5px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;min-width:0;flex:1 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mode-card.active-ok{border-color:rgba(107,207,142,.48);background:linear-gradient(170deg,rgba(107,207,142,.07),var(--card) 58%)}
 .mode-card.active-warn{border-color:rgba(240,193,77,.48);background:linear-gradient(170deg,rgba(240,193,77,.07),var(--card) 58%)}
 .mode-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
@@ -183,6 +186,7 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
   <a href="/home.html">概览主页</a>
   <a href="/settings.html">目录与设置</a>
   <a class="on" href="/bridge.html">本机桥接</a>
+  <a href="/modules" data-i18n="nav.modules">模块</a>
   <a href="/updates.html">组件更新</a>
   <a href="/monitor.html">环境监测</a>
   <a href="/rescue.html">网络急救</a>

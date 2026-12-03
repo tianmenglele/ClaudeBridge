@@ -1,4 +1,7 @@
-﻿. "$PSScriptRoot\_common.ps1"
+﻿param(
+  [switch]$IncludeShell
+)
+. "$PSScriptRoot\_common.ps1"
 $script:SkipLastFailWrite = $true
 Write-Host '== Stopping ClaudeBridge (validated own PIDs + repo orphans) ==' -ForegroundColor Green
 function Stop-One($Name) {
@@ -117,8 +120,8 @@ function Stop-RepoOrphans {
 
 function Stop-OrphanSshTunnels {
   $killed = 0
-  # Only TAKT CloudCLI / MCP loopback forwards: -N -L|-R 127.0.0.1:local:127.0.0.1:(310x|311x|18765)
-  $pat = '-N\s+-(?:L|R)\s+127\.0\.0\.1:\d+:127\.0\.0\.1:(?:310\d|311\d|18765)\b'
+  # Only TAKT CloudCLI / MCP / chats loopback forwards: -N -L|-R 127.0.0.1:local:127.0.0.1:(310x|311x|18765|1877x)
+  $pat = '-N\s+-(?:L|R)\s+127\.0\.0\.1:\d+:127\.0\.0\.1:(?:310\d|311\d|18765|1877\d)\b'
   try {
     $list = Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object {
       $_.Name -match '^ssh(\.exe)?$' -and
@@ -144,6 +147,42 @@ function Stop-OrphanSshTunnels {
   if ($killed -eq 0) { Ok 'no orphan ssh tunnels' }
 }
 
+function Stop-RepoShell {
+  if (-not $IncludeShell) { return }
+  $expected = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot 'ClaudeBridge.exe'))
+  try {
+    $list = @(Get-CimInstance Win32_Process -ErrorAction Stop | Where-Object { $_.Name -eq 'ClaudeBridge.exe' })
+  } catch {
+    Warn "shell scan skipped: $($_.Exception.Message)"
+    return
+  }
+  $killed = 0
+  foreach ($p in $list) {
+    $procId = [int]$p.ProcessId
+    if ($procId -le 0) { continue }
+    $exePath = [string]$p.ExecutablePath
+    if ([string]::IsNullOrWhiteSpace($exePath)) {
+      Warn "skip shell pid ${procId}: executable path unavailable"
+      continue
+    }
+    $full = ''
+    try { $full = [System.IO.Path]::GetFullPath($exePath) } catch { $full = $exePath }
+    if (-not $full.Equals($expected, [System.StringComparison]::OrdinalIgnoreCase)) {
+      Warn "skip foreign shell pid ${procId}"
+      continue
+    }
+    try {
+      Stop-Process -Id $procId -Force -ErrorAction Stop
+      Ok "stopped repo shell pid=$procId"
+      $killed++
+    } catch {
+      Warn ("shell pid ${procId}: " + $_.Exception.Message)
+    }
+  }
+  if ($killed -eq 0) { Ok 'no repo ClaudeBridge.exe' }
+}
+
+Stop-RepoShell
 Stop-One 'workbench'
 Stop-One 'mcp-server'
 Stop-RepoOrphans

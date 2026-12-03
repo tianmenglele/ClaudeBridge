@@ -13,6 +13,7 @@ const home = path.join(os.tmpdir(), 'takt-sshauth-' + crypto.randomBytes(4).toSt
 fs.mkdirSync(path.join(home, 'wizard'), { recursive: true });
 fs.mkdirSync(path.join(home, 'run'), { recursive: true });
 fs.mkdirSync(path.join(home, 'logs'), { recursive: true });
+process.env.CLAUDEBRIDGE_HOME = home;
 process.env.TAKT_HOME = home;
 process.env.TAKT_SSH_CONFIG = path.join(home, 'ssh_config');
 delete process.env.TAKT_PORT;
@@ -205,9 +206,7 @@ function assertNoSecretLeak(secret, label) {
   const failed = results.filter((r) => !r.ok);
   console.log('\n--- summary ---');
   console.log('passed=' + (results.length - failed.length) + ' failed=' + failed.length + ' home=' + home);
-  if (failed.length) {
-    process.exitCode = 1;
-  }
+  process.exit(failed.length ? 1 : 0);
 })().catch((e) => {
   console.error('FATAL', e);
   process.exit(1);

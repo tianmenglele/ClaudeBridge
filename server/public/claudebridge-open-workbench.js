@@ -1,10 +1,9 @@
 'use strict';
 /**
  * Open primary workbench = CloudCLI (127.0.0.1:3001), AGPL isolated process.
- * DockTerm (TAKT index.html) is deep fallback only.
+ * No DockTerm fallback — failures show structured Chinese diagnostics only.
  */
 (function (global) {
-  // Desktop WebView: hide duplicate page .appnav (shell left nav is primary).
   try {
     if (global.chrome && global.chrome.webview) {
       var root = global.document.documentElement;
@@ -61,8 +60,9 @@
     reopenBtn.style.cssText = 'margin-left:8px;padding:2px 8px;font-size:11px';
     reopenBtn.textContent = '重新唤起';
     reopenBtn.onclick = function () {
-      if (!postHost('takt-open-workbench', { url: url, prefer: 'cloudcli' })) {
-        try { global.open(url, '_blank', 'noopener'); } catch (_e) {}
+      var safe = isExternalCloudCliUrl(url) ? url : 'http://127.0.0.1:3001/';
+      if (!postHost('takt-open-workbench', { url: safe, prefer: 'cloudcli' })) {
+        try { global.open(safe, '_blank', 'noopener'); } catch (_e) {}
       }
     };
 
@@ -108,21 +108,33 @@
         var cur = pendingHostLaunch;
         clearPendingHost();
         var url = d.url || '';
-        var isCli = !d.primary || String(d.primary).toLowerCase() === 'cloudcli';
         if (d.ok) {
-          var msg = isCli
-            ? ('已打开 CloudCLI 工作台（' + (url || 'http://127.0.0.1:3001/') + '）')
-            : ('CloudCLI 暂不可用，已打开 DockTerm 兜底（' + url + '）');
+          var msg = '已打开 CloudCLI 工作台（' + (url || 'http://127.0.0.1:3001/') + '）';
           if (d.guide) msg += ' · ' + d.guide;
           noteWithUrl(msg, 'ok', url);
         } else {
-          var errMsg = '打开工作台失败：' + (d.error || '请检查默认浏览器或 SSH 隧道');
-          noteWithUrl(errMsg, 'err', url);
+          var errMsg = '打开工作台失败：' + (d.error || d.reason || '请检查 SSH 隧道与 CloudCLI');
+          if (d.errorCode) errMsg = '[' + d.errorCode + '] ' + errMsg;
+          noteWithUrl(errMsg, 'err', url || '');
         }
         if (cur && typeof cur.resolve === 'function') cur.resolve(!!d.ok);
       });
     }
   } catch (_e) { /* ignore */ }
+
+  var WORKBENCH_URL = 'http://127.0.0.1:3001/';
+
+  function isExternalCloudCliUrl(url) {
+    try {
+      var u = new URL(String(url || ''), WORKBENCH_URL);
+      var host = String(u.hostname || '').toLowerCase();
+      if (host !== '127.0.0.1' && host !== 'localhost') return false;
+      var port = u.port || (u.protocol === 'https:' ? '443' : '80');
+      return port === '3001';
+    } catch (_e) {
+      return false;
+    }
+  }
 
   function postHost(type, payload) {
     try {
@@ -138,19 +150,17 @@
     opts = opts || {};
     var origin = String(global.location && global.location.origin ? global.location.origin : 'http://127.0.0.1:3080').replace(/\/$/, '');
     var btn = opts.button || null;
-    var forceDockterm = !!opts.forceDockterm;
-    setBusy(btn, true, forceDockterm ? '打开兜底…' : '正在启动工作台…');
-    note(forceDockterm ? '正在打开 DockTerm 兜底页…' : '正在确保 CloudCLI（3001）就绪并唤醒系统浏览器…', 'info');
+    setBusy(btn, true, '正在启动工作台…');
+    note('正在确保 CloudCLI（3001）就绪…', 'info');
 
-    // Desktop shell path: let MainForm call /api/cloudcli/ensure and launch system browser from interactive session.
-    if (!forceDockterm && global.chrome && global.chrome.webview && typeof global.chrome.webview.postMessage === 'function') {
+    if (global.chrome && global.chrome.webview && typeof global.chrome.webview.postMessage === 'function') {
       clearPendingHost();
       return await new Promise(function (resolve) {
         var timer = setTimeout(function () {
           clearPendingHost();
-          noteWithUrl('等待浏览器拉起超时；如未弹出窗口可点右侧重试或复制地址。', 'err', 'http://127.0.0.1:3001/');
+          note('等待桌面壳拉起超时；请在云桥台窗口查看报错并重试。', 'err');
           resolve(false);
-        }, 20000);
+        }, 65000);
         pendingHostLaunch = { btn: btn, timer: timer, resolve: resolve };
         if (!postHost('takt-open-workbench', { prefer: 'cloudcli' })) {
           clearTimeout(timer);
@@ -165,26 +175,26 @@
     var err = '';
     var url = '';
     var guide = '';
+    var errorCode = '';
     try {
       var res = await fetch('/api/cloudcli/ensure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Origin: origin },
-        body: JSON.stringify({
-          openBrowser: true,
-          allowDocktermFallback: !!forceDockterm || !!opts.allowDocktermFallback,
-        }),
+        body: JSON.stringify({ openBrowser: true }),
       });
       var j = await res.json().catch(function () { return {}; });
       ok = !!(j && j.ok);
       url = (j && j.url) || '';
       guide = (j && (j.guide || j.authGuide)) || '';
-      if (!ok) err = (j && j.error) || ('HTTP ' + res.status);
-      else if (j.openError) {
-        // ensure succeeded but browser open failed — try window.open
+      errorCode = (j && j.errorCode) || '';
+      if (!ok) {
+        err = (j && (j.reason || j.error)) || ('HTTP ' + res.status);
+        if (Array.isArray(j.fixSteps) && j.fixSteps.length) {
+          err += ' · ' + j.fixSteps.slice(0, 2).join('；');
+        }
+      } else if (j.openError) {
         err = j.openError;
         ok = false;
-      } else if (j.primary === 'dockterm-fallback') {
-        guide = guide || '已改用 DockTerm 兜底';
       } else if (j.needsSetup) {
         guide = guide || 'CloudCLI 首次使用：请在打开的页面创建账号（Create Account）。';
       }
@@ -192,18 +202,15 @@
       err = e && e.message ? e.message : String(e);
     }
 
-    if (!ok && url) {
+    if (url && !isExternalCloudCliUrl(url)) {
+      ok = false;
+      err = '已拒绝打开非工作台地址。请使用系统外置浏览器访问 http://127.0.0.1:3001/ ，不要打开 :3080。';
+      url = '';
+    } else if (!ok && url && isExternalCloudCliUrl(url)) {
       try {
         var w = global.open(url, '_blank', 'noopener');
         ok = !!w;
       } catch (_e2) {}
-    }
-
-    if (!ok && !forceDockterm && opts.allowDocktermFallback !== false) {
-      // Last resort: open TAKT DockTerm explicitly as deep fallback.
-      note('CloudCLI 未就绪，尝试 DockTerm 兜底…', 'info');
-      setBusy(btn, true, '打开兜底…');
-      return taktOpenWorkbench({ button: btn, forceDockterm: true, allowDocktermFallback: true });
     }
 
     setBusy(btn, false);
@@ -212,20 +219,136 @@
       if (guide) msg += ' · ' + guide;
       noteWithUrl(msg, 'ok', url || 'http://127.0.0.1:3001/');
     } else {
-      noteWithUrl('打开失败：' + (err || '未知错误') + (url ? '' : '。请检查 3001 / SSH 隧道。'), 'err', url);
+      noteWithUrl((errorCode ? '[' + errorCode + '] ' : '') + '打开失败：' + (err || '未知错误'), 'err', '');
+    }
+    return ok;
+  }
+
+  function tr(zh, en) {
+    try {
+      if (global.TaktI18n && typeof global.TaktI18n.t === 'function') return global.TaktI18n.t(zh, en);
+    } catch (_e) {}
+    return zh;
+  }
+
+  function fridayNote(msg, kind, key, detail) {
+    var el = null;
+    try { el = global.document.getElementById('fridayActionNote'); } catch (_e0) { el = null; }
+    if (!el) {
+      try { el = global.document.getElementById('launchNote'); } catch (_e1) { el = null; }
+    }
+    if (!el) return;
+    el.hidden = !msg;
+    el.textContent = msg || '';
+    if (el.id === 'fridayActionNote') el.className = 'hint wb-note ' + (kind || 'info');
+    else el.className = 'hint' + (kind ? (' ' + kind) : '');
+    el.style.color = kind === 'err' ? '#ff8e8e' : kind === 'ok' ? '#8fd99f' : '#9ec7ff';
+    try {
+      if (el.id === 'fridayActionNote') {
+        el.dataset.fridayNoteKey = key || '';
+        el.dataset.fridayNoteDetail = detail || '';
+      }
+    } catch (_e2) {}
+  }
+
+  function fridayNotInstalled(j) {
+    if (!j || typeof j !== 'object') return false;
+    if (j.installed === false) return true;
+    if (j.local && j.local.installed === false) return true;
+    if (j.status && j.status.local && j.status.local.installed === false) return true;
+    var err = String(j.error || j.reason || j.message || '');
+    return /未安装|未找到|not installed|ENOENT/i.test(err);
+  }
+
+  async function taktOpenFriday(opts) {
+    opts = opts || {};
+    var origin = String(global.location && global.location.origin ? global.location.origin : 'http://127.0.0.1:3080').replace(/\/$/, '');
+    var btn = opts.button || null;
+    var mode = opts.mode || (btn && btn.getAttribute && btn.getAttribute('data-friday-open-mode')) || '';
+    if (mode !== 'desktop' && mode !== 'browser') mode = '';
+    if (!opts.quiet) setBusy(btn, true, tr('正在打开 Friday…', 'Opening Friday…'));
+    var ok = false;
+    var missing = false;
+    var notInstalled = false;
+    var err = '';
+    try {
+      var res = await fetch('/api/friday/open', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Origin: origin },
+        body: JSON.stringify(mode ? { mode: mode } : {}),
+      });
+      var j = await res.json().catch(function () { return {}; });
+      if (res.status === 404) {
+        missing = true;
+        err = 'HTTP 404';
+      } else if (fridayNotInstalled(j)) {
+        notInstalled = true;
+      } else if (!res.ok || (j && j.ok === false)) {
+        err = (j && (j.error || j.reason || j.message)) || ('HTTP ' + res.status);
+      } else {
+        ok = true;
+      }
+    } catch (e) {
+      err = e && e.message ? e.message : String(e);
+      missing = true;
+    }
+    if (!opts.quiet) setBusy(btn, false);
+    if (ok) {
+      fridayNote(tr('已请求打开 Friday。', 'Asked to open Friday.'), 'ok', 'friday.note.opened', '');
+    } else if (notInstalled) {
+      fridayNote(
+        tr('未检测到本机 Friday 桌面端，无法打开。', 'Local Friday desktop app was not found, so it cannot be opened.'),
+        'err',
+        'friday.note.notInstalled',
+        ''
+      );
+    } else if (missing) {
+      fridayNote(
+        tr('Friday 接口暂不可用，CloudCLI 不受影响。', 'Friday API is unavailable. CloudCLI is unaffected.'),
+        'info',
+        'friday.err.unavailable',
+        ''
+      );
+    } else {
+      fridayNote(
+        tr('操作失败：', 'Action failed: ') + (err || ''),
+        'err',
+        'friday.err.action',
+        err || ''
+      );
     }
     return ok;
   }
 
   global.taktOpenWorkbench = taktOpenWorkbench;
-  global.document.addEventListener('click', function (e) {
-    var t = e.target && e.target.closest ? e.target.closest('[data-open-workbench]') : null;
-    if (!t) return;
-    e.preventDefault();
-    e.stopPropagation();
-    taktOpenWorkbench({
-      button: t.tagName === 'BUTTON' ? t : t.querySelector('button') || t,
-      allowDocktermFallback: t.getAttribute('data-allow-dockterm') === '1',
-    });
-  });
+  global.isExternalCloudCliUrl = isExternalCloudCliUrl;
+  global.taktOpenFriday = taktOpenFriday;
+
+  // home.html #btnLaunchWorkbench[data-open-workbench] and other launch buttons
+  try {
+    if (global.document && typeof global.document.addEventListener === 'function') {
+      global.document.addEventListener('click', function (ev) {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('[data-open-workbench]');
+        if (!btn) return;
+        ev.preventDefault();
+        taktOpenWorkbench({ button: btn });
+      }, true);
+    }
+  } catch (_e) { /* ignore */ }
+
+  try {
+    if (global.document && typeof global.document.addEventListener === 'function') {
+      global.document.addEventListener('click', function (ev) {
+        var t = ev && ev.target;
+        if (!t || !t.closest) return;
+        var btn = t.closest('[data-open-friday]');
+        if (!btn) return;
+        ev.preventDefault();
+        var mode = btn.getAttribute('data-friday-open-mode') || '';
+        taktOpenFriday({ button: btn, mode: mode });
+      }, true);
+    }
+  } catch (_e2) { /* ignore */ }
 })(typeof window !== 'undefined' ? window : globalThis);

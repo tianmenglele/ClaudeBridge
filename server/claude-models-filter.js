@@ -10,37 +10,38 @@
 
 const PRIMARY_ALIAS_ORDER = ['opus', 'sonnet', 'fable', 'haiku', 'default'];
 const DEFAULT_CACHE_TTL_MS = 15 * 60 * 1000;
+const FAILED_PROBE_COOLDOWN_MS = 60 * 1000;
 const CREDITS_ONLY_MODEL_RE = /(^|[-_\s])(fable|mythos)($|[-_\s0-9.])/i;
 const DEFAULT_CREDITS_ONLY_TIERS = ['pro', 'max', 'enterprise'];
 const EFFORT_CANONICAL_ORDER = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-let _modelsCache = { at: 0, list: null, meta: null, error: null };
+let _modelsCache = { at: 0, list: null, meta: null, error: null, lastFailedAt: 0 };
 let _modelsInFlight = null;
 
+function resetModelsCacheForTest() {
+  _modelsCache = { at: 0, list: null, meta: null, error: null, lastFailedAt: 0 };
+  _modelsInFlight = null;
+}
+
 function buildSupportedModelsProbeScript() {
-  return [
-    'set +e',
-    'export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/opt/safe-code/node/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"',
-    'NODE_BIN="$(command -v node || true)"',
-    'if [ -z "$NODE_BIN" ] && [ -x /opt/safe-code/node/bin/node ]; then NODE_BIN=/opt/safe-code/node/bin/node; fi',
-    'SDK_MJS=""',
-    'for cand in "$HOME/.takt/cloudcli/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs" "/opt/safe-code/cloudcli/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs"; do',
-    '  if [ -r "$cand" ]; then SDK_MJS="$cand"; break; fi',
-    'done',
-    'CLAUDE_BIN="$(readlink -f "$HOME/.local/bin/claude" 2>/dev/null || command -v claude || true)"',
-    'if [ -z "$NODE_BIN" ] || [ -z "$SDK_MJS" ] || [ -z "$CLAUDE_BIN" ]; then echo "TAKT_CLAUDE_MODELS_ERR:missing_runtime"; exit 0; fi',
-    'TAKT_SDK_MJS="$SDK_MJS" TAKT_CLAUDE_BIN="$CLAUDE_BIN" "$NODE_BIN" --input-type=module <<\'EOF\'',
+  const nodeProbeBody = [
     'import { pathToFileURL } from "node:url";',
     'const sdkUrl = pathToFileURL(process.env.TAKT_SDK_MJS).href;',
     'const { query } = await import(sdkUrl);',
+    'let stopPrompt;',
+    'const promptDone = new Promise((r) => { stopPrompt = r; });',
     'const q = query({',
-    '  prompt: (async function* () {})(),',
+    '  prompt: (async function* () { await promptDone; })(),',
     '  options: {',
     '    cwd: "/tmp",',
     '    persistSession: false,',
     '    pathToClaudeCodeExecutable: process.env.TAKT_CLAUDE_BIN,',
+    '    settingSources: [],',
+    '    extraArgs: { \'strict-mcp-config\': null, \'mcp-config\': JSON.stringify({ mcpServers: {} }) },',
     '  },',
     '});',
+    'const hardTimer = setTimeout(() => { stopPrompt(); try { q.close(); } catch {} setTimeout(() => process.exit(124), 200); }, 12000);',
+    'try { hardTimer.unref?.(); } catch {}',
     'try {',
     '  const models = await q.supportedModels();',
     '  const compact = (Array.isArray(models) ? models : []).map((m) => ({',
@@ -54,9 +55,46 @@ function buildSupportedModelsProbeScript() {
     '  }));',
     '  console.log("TAKT_CLAUDE_MODELS_JSON:" + JSON.stringify(compact));',
     '} finally {',
+    '  clearTimeout(hardTimer);',
+    '  stopPrompt();',
     '  try { q.close(); } catch {}',
     '}',
+    'process.stdout.write("", () => setTimeout(() => process.exit(0), 100));',
+  ].join('\n');
+
+  return [
+    'set +e',
+    'export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/opt/safe-code/node/bin:/usr/local/bin:/usr/bin:/bin:${PATH:-}"',
+    'NODE_BIN="$(command -v node || true)"',
+    'if [ -z "$NODE_BIN" ] && [ -x /opt/safe-code/node/bin/node ]; then NODE_BIN=/opt/safe-code/node/bin/node; fi',
+    'SDK_MJS=""',
+    'for cand in "$HOME/.takt/cloudcli/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs" "/opt/safe-code/cloudcli/node_modules/@anthropic-ai/claude-agent-sdk/sdk.mjs"; do',
+    '  if [ -r "$cand" ]; then SDK_MJS="$cand"; break; fi',
+    'done',
+    'CLAUDE_BIN="$(readlink -f "$HOME/.local/bin/claude" 2>/dev/null || command -v claude || true)"',
+    'if [ -z "$NODE_BIN" ] || [ -z "$SDK_MJS" ] || [ -z "$CLAUDE_BIN" ]; then echo "TAKT_CLAUDE_MODELS_ERR:missing_runtime"; exit 0; fi',
+    'LOCKF=/tmp/.takt-claude-models-probe.lock',
+    '_takt_run_models_probe() {',
+    '  export TAKT_SDK_MJS="$SDK_MJS"',
+    '  export TAKT_CLAUDE_BIN="$CLAUDE_BIN"',
+    '  if command -v timeout >/dev/null 2>&1; then',
+    '    timeout -k 3 15 "$NODE_BIN" --input-type=module <<\'EOF\'',
+    nodeProbeBody,
     'EOF',
+    '  else',
+    '    "$NODE_BIN" --input-type=module <<\'EOF\'',
+    nodeProbeBody,
+    'EOF',
+    '  fi',
+    '}',
+    'if command -v flock >/dev/null 2>&1; then',
+    '  (',
+    '    flock -n 9 || { echo "TAKT_CLAUDE_MODELS_ERR:busy"; exit 0; }',
+    '    _takt_run_models_probe',
+    '  ) 9>"$LOCKF"',
+    'else',
+    '  _takt_run_models_probe',
+    'fi',
     'if command -v python3 >/dev/null 2>&1; then',
     '  python3 - <<\'PY\' 2>/dev/null || true',
     'import json, os',
@@ -173,6 +211,8 @@ function isCreditsOnlyModel(itemOrId, meta) {
 }
 
 function shouldHideCreditsOnlyModels(usage, meta) {
+  // 用户要求：除旧版外，当前账号可用模型全部显示，不再按 Extra Usage 隐藏 Fable 等
+  if (process.env.TAKT_HIDE_CREDITS_ONLY !== '1') return false;
   const account = usage && usage.account;
   const extra = usage && usage.windows && usage.windows.extraUsage;
   if (account && account.authType === 'api_key') return false;
@@ -199,6 +239,10 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
   if (!force && Array.isArray(_modelsCache.list) && _modelsCache.list.length && (now - _modelsCache.at) < DEFAULT_CACHE_TTL_MS) {
     return _modelsCache.list;
   }
+  // After a failed probe, cool down to avoid remote process leak / retry storms.
+  if (!force && _modelsCache.lastFailedAt > 0 && (now - _modelsCache.lastFailedAt) < FAILED_PROBE_COOLDOWN_MS) {
+    return peekSupportedModelsCached();
+  }
   if (_modelsInFlight) return _modelsInFlight;
 
   const wiz = vpsWizard || require('./vps-wizard');
@@ -212,7 +256,13 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
       const parsed = parseSupportedModelsOutput(res && res.output);
       const parsedMeta = parseSupportedModelsMeta(res && res.output);
       if (parsed && parsed.length) {
-        _modelsCache = { at: Date.now(), list: parsed, meta: parsedMeta || _modelsCache.meta, error: null };
+        _modelsCache = {
+          at: Date.now(),
+          list: parsed,
+          meta: parsedMeta || _modelsCache.meta,
+          error: null,
+          lastFailedAt: 0,
+        };
         return parsed;
       }
       _modelsCache = {
@@ -220,6 +270,7 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
         list: _modelsCache.list,
         meta: parsedMeta || _modelsCache.meta,
         error: String((res && (res.error || res.output)) || 'probe empty').slice(-200),
+        lastFailedAt: Date.now(),
       };
       return peekSupportedModelsCached();
     } catch (e) {
@@ -228,6 +279,7 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
         list: _modelsCache.list,
         meta: _modelsCache.meta,
         error: e && e.message ? e.message : String(e),
+        lastFailedAt: Date.now(),
       };
       return peekSupportedModelsCached();
     } finally {
@@ -293,22 +345,16 @@ function reconcileOptionEffort(opt, cliEntry, hasCliEffortMetadata) {
   const allowed = new Set(cliLevels);
   const existingValues = (opt.effort && Array.isArray(opt.effort.values)) ? opt.effort.values : [];
   const existingByVal = new Map();
-  let existingHasUltracode = false;
-  let ultracodeObj = null;
 
   for (const v of existingValues) {
     if (!v || typeof v !== 'object') continue;
     const norm = String(v.value || '').toLowerCase().trim();
     if (!norm) continue;
-    if (norm === 'ultracode') {
-      existingHasUltracode = true;
-      ultracodeObj = { ...v, value: 'ultracode' };
-    } else if (!existingByVal.has(norm)) {
+    if (!existingByVal.has(norm)) {
       existingByVal.set(norm, { ...v, value: norm });
     }
   }
 
-  const isHaiku = /haiku/i.test(String(opt.value || '') + ' ' + String(opt.label || ''));
   const nextValues = [];
   const pushed = new Set();
 
@@ -321,10 +367,6 @@ function reconcileOptionEffort(opt, cliEntry, hasCliEffortMetadata) {
     if (pushed.has(lvl)) continue;
     pushed.add(lvl);
     nextValues.push(existingByVal.get(lvl) || { value: lvl });
-  }
-
-  if (existingHasUltracode && allowed.has('xhigh') && !isHaiku) {
-    nextValues.push(ultracodeObj || { value: 'ultracode' });
   }
 
   const allowedOut = new Set(nextValues.map((v) => v.value));
@@ -533,6 +575,7 @@ function filterClaudeModelsPayload(payload, supportedList, { showLegacy = false,
 
 module.exports = {
   DEFAULT_CACHE_TTL_MS,
+  FAILED_PROBE_COOLDOWN_MS,
   buildSupportedModelsProbeScript,
   parseSupportedModelsOutput,
   parseSupportedModelsMeta,
@@ -543,6 +586,7 @@ module.exports = {
   buildSupportedEffortMap,
   reconcileOptionEffort,
   getSupportedModelsCached,
+  resetModelsCacheForTest,
   summarizeSupportedModels,
   filterClaudeModelsPayload,
 };

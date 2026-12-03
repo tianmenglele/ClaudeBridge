@@ -1,4 +1,4 @@
-using System.Linq;
+﻿using System.Linq;
 using System.Collections.Generic;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -308,7 +308,7 @@ partial class MainForm
             {
                 if (!_svc.IsReady()) throw new InvalidOperationException("服务未就绪");
                 var st = _svc.ReadStatus();
-                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/?stay=1");
+                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/home.html");
                 await Task.Delay(900);
                 // Banner may be injected by script after fetch
                 string? ban = null;
@@ -1181,7 +1181,7 @@ partial class MainForm
                 var st = _svc.ReadStatus();
                 report["uiUrl"] = st.UiUrl;
                 report["taktHome"] = st.TaktHome ?? _svc.TaktHome;
-                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/?stay=1");
+                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/home.html");
                 await WaitDomAsync("#btnDockRemoteDesktop", 20000);
 
                 var urlGuard = await EvalAsync("(function(){ try { rdCurrentUrl = 'about:blank'; rdCurrentVncUrl = ''; } catch (e) {} return (typeof rdCurrentUrl === 'string') ? rdCurrentUrl : 'na'; })()");
@@ -1277,7 +1277,7 @@ partial class MainForm
                 var st = _svc.ReadStatus();
                 report["uiUrl"] = st.UiUrl;
                 report["taktHome"] = st.TaktHome ?? _svc.TaktHome;
-                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/?stay=1");
+                await NavigateAsync(st.UiUrl.TrimEnd('/') + "/home.html");
                 await WaitDomAsync("#btnDockRemoteDesktop", 20000);
 
                 var urlGuard = await EvalAsync("(function(){ try { rdCurrentUrl = 'about:blank'; rdCurrentVncUrl = ''; } catch (e) {} return (typeof rdCurrentUrl === 'string') ? rdCurrentUrl : 'na'; })()");

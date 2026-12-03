@@ -21,6 +21,7 @@ $safeTag = $Tag -replace '[^A-Za-z0-9._-]', '_'
 $Csproj = Join-Path $RepoRoot 'winapp\ClaudeBridge\ClaudeBridge.csproj'
 $PubExe = Join-Path $RepoRoot 'winapp\ClaudeBridge\bin\x64\Release\net8.0-windows\win-x64\publish\ClaudeBridge.exe'
 $FallbackExe = Join-Path $RepoRoot 'winapp\publish\ClaudeBridge.exe'
+$RootExe = Join-Path $RepoRoot 'ClaudeBridge.exe'
 
 if (-not $SkipBuild) {
   Write-Host "[1/5] Publishing single-file ClaudeBridge.exe (Release / win-x64)..."
@@ -28,7 +29,7 @@ if (-not $SkipBuild) {
   if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 }
 
-$ExeSrc = if (Test-Path -LiteralPath $PubExe) { $PubExe } elseif (Test-Path -LiteralPath $FallbackExe) { $FallbackExe } else { $null }
+$ExeSrc = if (Test-Path -LiteralPath $PubExe) { $PubExe } elseif (Test-Path -LiteralPath $FallbackExe) { $FallbackExe } elseif (Test-Path -LiteralPath $RootExe) { $RootExe } else { $null }
 if (-not $ExeSrc) { throw "ClaudeBridge.exe publish output not found. Run dotnet publish first." }
 
 $NodeExe = Find-NodeExe

@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
@@ -24,110 +24,149 @@ body{
 .appnav a.on{background:var(--acc-soft);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
 .appnav .spacer{flex:1}
 
-main{flex:1;min-height:0;overflow:auto;padding:15px 22px 12px}
+main{flex:1;min-height:0;overflow:auto;padding:16px 22px 12px}
 .shell{
-  max-width:1320px;width:100%;min-height:100%;margin:0 auto;
-  display:flex;flex-direction:column;gap:13px;
+  max-width:1340px;width:100%;height:100%;min-height:100%;margin:0 auto;
+  display:flex;flex-direction:column;gap:15px;
 }
+@media (max-width:860px){.shell{height:auto}}
 
 .setup-banner{
   display:none;border:1px solid rgba(240,193,77,.42);
   background:linear-gradient(90deg,rgba(240,193,77,.11),rgba(16,20,30,.95));
-  border-radius:10px;padding:10px 14px;
+  border-radius:10px;padding:7px 12px;
 }
-.setup-banner.on{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.setup-banner.on{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .setup-banner b{color:#ffd78a}
 
 .update-banner{
   display:none;border:1px solid rgba(240,193,77,.35);
   background:linear-gradient(90deg,rgba(240,193,77,.10),rgba(20,25,38,.94));
-  border-radius:10px;padding:6px 12px;
-  align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  border-radius:10px;padding:5px 12px;
+  align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
 }
 .update-banner.on{display:flex}
-.update-banner .up-left{display:flex;align-items:center;gap:9px;font-size:12.5px;color:#f5df9c}
+.update-banner .up-left{display:flex;align-items:center;gap:8px;font-size:12px;color:#f5df9c}
 .update-banner .up-dot{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:0 0 auto}
 
-/* 顶部主控横幅 */
+/* 顶部工作台 Hero 主焦点舞台 */
 .cmd-hero{
   background:
-    radial-gradient(ellipse 65% 120% at 0% 0%, rgba(68,130,240,.14), transparent 60%),
-    linear-gradient(165deg, #141c2c 0%, #10141f 68%, #0e121b 100%);
-  border:1px solid var(--line-hi);
-  border-radius:13px;
-  padding:16px 20px;
+    radial-gradient(ellipse 58% 120% at 0% 0%, rgba(72,132,245,.15), transparent 62%),
+    linear-gradient(170deg, #141d30 0%, #101624 72%, #0d121d 100%);
+  border:1px solid rgba(91,157,255,.24);
+  border-radius:14px;
+  padding:18px 22px 14px;
   display:flex;
-  align-items:center;
-  justify-content:space-between;
-  gap:16px;
-  flex-wrap:wrap;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  flex:0 0 auto;
+  gap:14px;
+  box-shadow:inset 0 1px 0 rgba(165,205,255,.08);
 }
-.hero-left{display:grid;gap:8px;min-width:0;flex:1 1 360px}
-.hero-title-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-h1{margin:0;font-size:20px;font-weight:750;letter-spacing:-.2px;color:#f4f7fc}
-.hero-links{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-.tag{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);font-size:11px;color:var(--muted);background:rgba(255,255,255,.025)}
+.hero-left{display:grid;gap:6px;min-width:0;flex:1 1 auto}
+.hero-title-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.wb-title-wrap{display:inline-flex;align-items:center;gap:7px;min-width:0}
+.wb-card-ico{
+  width:22px;height:22px;border-radius:6px;flex:0 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(91,157,255,.13);border:1px solid rgba(91,157,255,.26);color:#98c8ff;
+}
+.wb-card-ico svg{display:block;width:13px;height:13px}
+h1{margin:0;font-size:15.5px;font-weight:750;letter-spacing:-.2px;color:#f4f7fc}
+.hero-links{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.tag{display:inline-flex;align-items:center;gap:4px;padding:1.5px 8px;border-radius:999px;border:1px solid var(--line);font-size:10.5px;color:var(--muted);background:rgba(255,255,255,.03)}
 .tag.ok{border-color:rgba(107,207,142,.38);color:var(--ok);background:rgba(107,207,142,.08)}
 .tag.warn{border-color:rgba(240,193,77,.38);color:var(--warn);background:rgba(240,193,77,.08)}
 .tag.bad{border-color:rgba(255,142,142,.38);color:var(--bad);background:rgba(255,142,142,.08)}
 
-.hero-right{display:flex;align-items:center;gap:9px;flex-wrap:wrap;flex:0 0 auto}
-.cta-main-row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.hero-right{display:flex;align-items:center;gap:7px;flex-wrap:wrap;flex:0 0 auto}
+.cta-main-row{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
 
 button,a.btn{
   appearance:none;border:1px solid rgba(255,255,255,.09);background:#171f2e;color:var(--fg);
-  border-radius:8px;padding:8px 14px;font:600 12.5px "Microsoft YaHei UI",system-ui;cursor:pointer;
-  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border-radius:7px;padding:5px 11px;font:600 12px "Microsoft YaHei UI",system-ui;cursor:pointer;
+  text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;
   transition:background .13s,border-color .13s,transform .08s;
 }
 button:hover,a.btn:hover{background:#1f2a3e;border-color:rgba(140,190,255,.32)}
 button:active{transform:translateY(1px)}
 button:disabled{opacity:.6;cursor:wait}
 button.primary,a.primary{
-  background:linear-gradient(180deg,#3b7cf5 0%,#2659c8 100%);
-  border-color:#6ba3ff;color:#fff;font-weight:700;font-size:14px;
-  padding:10px 22px;box-shadow:0 4px 14px rgba(45,108,223,.28);
+  background:linear-gradient(180deg,#3d7df6 0%,#2658c4 100%);
+  border-color:#6ba3ff;color:#fff;font-weight:700;font-size:12.5px;
+  padding:6px 14px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 12px rgba(45,108,223,.26);
 }
-button.primary:hover,a.primary:hover{background:linear-gradient(180deg,#4a88ff 0%,#2e64da 100%)}
-button.subtle,a.subtle{padding:5px 11px;font-size:11.5px;background:rgba(255,255,255,.035);color:var(--muted)}
+button.primary:hover,a.primary:hover{background:linear-gradient(180deg,#4b8bff 0%,#2d63d6 100%)}
+button.subtle,a.subtle{padding:3.5px 9px;font-size:11px;background:rgba(255,255,255,.035);color:var(--muted)}
 button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.075)}
 
-.banner-feedback{display:grid;gap:4px}
-.banner-feedback .hint{line-height:1.4}
+.banner-feedback{display:grid;gap:2px}
+.banner-feedback .hint{line-height:1.35}
 .banner-feedback button,.banner-feedback a.btn{
-  padding:2px 8px;font-size:11px;border-radius:6px;margin-left:4px;vertical-align:baseline;white-space:nowrap;
+  padding:2px 8px;font-size:10.5px;border-radius:6px;margin-left:4px;vertical-align:baseline;white-space:nowrap;
 }
-.hint{font-size:11.5px;color:var(--hint);line-height:1.4;margin:0}
+.hint{font-size:11px;color:var(--hint);line-height:1.35;margin:0}
 .hint.ok{color:#8fd99f}.hint.err{color:var(--bad)}.hint.info{color:#a8cbff}.hint.warn{color:var(--warn)}
 
-/* 三宫格核心状态卡 */
+/* 中区双核心大卡：Claude 远端引擎 | VPS 服务器（合并节点与磁盘） */
 .dual-cards{
   display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:13px;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:14px;
   align-items:stretch;
+  flex:1.15 1 0;min-height:208px;max-height:278px;
 }
-@media (max-width:920px){.dual-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:600px){.dual-cards{grid-template-columns:1fr}}
+@media (max-width:860px){.dual-cards{grid-template-columns:1fr;flex:0 0 auto;min-height:0;max-height:none}}
 
 .stat-card{
+  position:relative;overflow:hidden;
   background:linear-gradient(180deg,var(--card-hi) 0%,var(--card) 100%);
-  border:1px solid var(--line);border-radius:12px;padding:16px 18px;
-  display:flex;flex-direction:column;gap:10px;min-height:192px;min-width:0;
+  border:1px solid var(--line);border-radius:14px;padding:18px 20px 14px;
+  display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;min-width:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  transition:border-color .15s,background .15s;
 }
-.stat-card.tight{
+.stat-card:hover{border-color:rgba(140,190,255,.22)}
+.stat-card.tight,.vps-disk-inline.tight{
   border-color:rgba(240,193,77,.42);
-  background:linear-gradient(180deg,rgba(240,193,77,.06) 0%,var(--card) 62%);
+  background:linear-gradient(180deg,rgba(240,193,77,.07) 0%,rgba(12,17,27,.8) 100%);
 }
-.stat-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.stat-title{font-size:12.5px;font-weight:650;color:var(--muted);margin:0}
-.stat-head-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
-.stat-big{font-size:21px;font-weight:750;color:#f3f6fb;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stat-big-row{display:flex;align-items:center;gap:6px;min-width:0;max-width:100%}
-.stat-big-row .stat-big{flex:1 1 auto;min-width:0}
+.stat-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:0 0 auto}
+.stat-title{font-size:13px;font-weight:700;color:#c2cee0;margin:0;display:inline-flex;align-items:center;gap:7px}
+.stat-title svg{width:15px;height:15px;color:#7cb0ff;flex:0 0 auto}
+.stat-head-actions{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
+.stat-big{font-size:24px;font-weight:750;line-height:1.15;color:#f4f7fc;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.25px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat-big-row{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.stat-big-row .stat-big{flex:0 1 auto;min-width:0}
+.hero-metric-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;flex:0 0 auto}
+.metric-sub{font-size:12px;color:var(--muted);font-family:ui-monospace,Consolas,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0;text-align:right}
+.vps-top-block{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:0 0 auto}
+.vps-inline-meta{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
+.vps-disk-inline{
+  display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:10px;
+  background:rgba(9,13,22,.58);border:1px solid rgba(255,255,255,.06);
+  margin-top:auto;flex:0 0 auto;transition:border-color .15s;
+}
+.vps-disk-top{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.vps-disk-left{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:0 0 auto}
+.vps-disk-lbl{font-size:11.5px;color:#a8b8cf;font-weight:650;white-space:nowrap}
+.vps-disk-pct{font-size:16.5px;font-weight:750;color:#f4f7fc;font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vps-disk-top .disk-snap{text-align:right;flex:0 1 auto;min-width:0;font-size:12px;font-weight:600}
+.vps-disk-bar-row{display:flex;align-items:center;gap:10px;min-width:0}
+.vps-disk-bar-row .disk-meter-bar{flex:1 1 auto;height:7.5px}
+.vps-disk-inline .disk-clean-btn{padding:3px 10px;font-size:11px;border-radius:6px}
+.card-subfoot{
+  margin-top:auto;padding-top:8px;border-top:1px solid rgba(255,255,255,.055);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;flex:0 0 auto;
+}
+.subfoot-left{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;overflow:hidden}
+.subfoot-txt{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mono-inline{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:#d5deec;white-space:nowrap}
 .ip-toggle-btn{
   flex:0 0 auto;display:inline-flex;align-items:center;gap:3px;
-  padding:3px 8px;border-radius:6px;border:1px solid var(--line);
+  padding:2.5px 7px;border-radius:6px;border:1px solid var(--line);
   background:#0b0f17;color:var(--muted);font-size:10.5px;line-height:1.1;
   cursor:pointer;white-space:nowrap;user-select:none;
 }
@@ -136,30 +175,29 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .ip-toggle-btn .ip-eye{display:block;flex:0 0 auto}
 .ip-toggle-btn .ip-toggle-label{font-size:10.5px;letter-spacing:.2px}
 
-.pill{display:inline-flex;align-items:center;gap:4px;padding:2px 9px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
+.pill{display:inline-flex;align-items:center;gap:4px;padding:1.5px 8px;border-radius:999px;font-size:10.5px;border:1px solid var(--line);color:var(--muted);background:#0b0f17;white-space:nowrap}
 .pill.ok{border-color:rgba(107,207,142,.42);color:var(--ok);background:rgba(107,207,142,.08)}
 .pill.warn{border-color:rgba(240,193,77,.42);color:var(--warn);background:rgba(240,193,77,.08)}
 .pill.bad{border-color:rgba(255,142,142,.42);color:var(--bad);background:rgba(255,142,142,.08)}
 
-.kv{display:grid;gap:7px;font-size:12px;color:var(--muted);margin-top:auto;padding-top:10px;border-top:1px solid rgba(255,255,255,.055)}
+.kv{display:grid;gap:6px;font-size:11.5px;color:var(--muted);margin-top:auto;padding-top:9px;border-top:1px solid rgba(255,255,255,.055)}
 .kv-row{display:flex;justify-content:space-between;gap:8px;align-items:center}
 .kv-k{color:var(--hint);flex:0 0 auto}
-.kv-v{color:#d5deec;font-family:ui-monospace,Consolas,monospace;font-size:11.5px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv-v{color:#d5deec;font-family:ui-monospace,Consolas,monospace;font-size:11px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .kv-inline{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;justify-content:flex-end}
 .kv-inline>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-copy{
-  padding:2px 7px;font-size:10.5px;border-radius:5px;border:1px solid var(--line);
-  background:#0b0f17;color:#9ec7ff;cursor:pointer;flex:0 0 auto;line-height:1.35;
+  padding:1.5px 6px;font-size:10px;border-radius:5px;border:1px solid var(--line);
+  background:#0b0f17;color:#9ec7ff;cursor:pointer;flex:0 0 auto;line-height:1.3;
 }
 .mini-copy:hover{background:#152035;border-color:rgba(91,157,255,.4);color:#fff}
 
-/* 极简 VPS 磁盘卡片 */
-.disk-hero-row{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
-.disk-snap{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* 磁盘进度条与状态提示 */
+.disk-snap{font-family:ui-monospace,Consolas,monospace;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .disk-snap.disk-ok{color:#8fd99f}
 .disk-snap.disk-warn{color:var(--warn)}
 .disk-meter-bar{
-  height:8px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;
+  height:6.5px;border-radius:999px;background:rgba(255,255,255,.08);overflow:hidden;
   border:1px solid rgba(255,255,255,.05);
 }
 .disk-meter-bar>i{
@@ -169,28 +207,29 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 }
 .disk-meter-bar.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
 .disk-meter-bar.bad>i{background:linear-gradient(90deg,#ef4444,#f87171)}
-.disk-foot{
-  margin-top:auto;padding-top:10px;border-top:1px solid rgba(255,255,255,.055);
-  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
-}
 .disk-clean-btn{
-  padding:5px 13px;font-size:12px;border-radius:7px;flex:0 0 auto;
+  padding:4px 11px;font-size:11.5px;border-radius:6px;flex:0 0 auto;
   background:rgba(59,124,245,.16);border-color:rgba(91,157,255,.4);color:#dceaff;font-weight:650;
 }
 .disk-clean-btn:hover:not(:disabled){background:rgba(59,124,245,.28);color:#fff}
 .disk-feedback{margin:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;flex:1 1 auto}
 .disk-feedback[hidden]{display:none}
 
-/* 下半区全宽当前工作区面板 */
+/* 底区通透一体化当前工作区（去掉 3 个套娃方盒，改为柔和细分隔线） */
 .board-card{
-  background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;
-  display:flex;flex-direction:column;gap:12px;flex:1 1 auto;
+  background:linear-gradient(180deg,#121826 0%,var(--card) 100%);
+  border:1px solid var(--line);border-radius:14px;padding:16px 20px 14px;
+  display:flex;flex-direction:column;gap:12px;
+  flex:0.9 1 0;min-height:156px;max-height:212px;overflow:hidden;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
 }
-.board-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.06)}
+@media (max-width:860px){.board-card{flex:0 0 auto;min-height:0;max-height:none}}
+.board-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.06);flex:0 0 auto}
 .board-head-left{display:flex;align-items:center;gap:8px;min-width:0}
-.board-head h2{margin:0;font-size:13.5px;font-weight:700;color:#e5edf9}
+.board-head h2{margin:0;font-size:13px;font-weight:700;color:#e5edf9;display:inline-flex;align-items:center;gap:6px}
+.board-head h2 svg{width:14px;height:14px;color:#7cb0ff}
 a.jump-btn{
-  padding:5px 11px;font-size:11.5px;border-radius:7px;
+  padding:3.5px 10px;font-size:11px;border-radius:7px;
   background:rgba(91,157,255,.12);border:1px solid rgba(91,157,255,.32);
   color:#94c4ff;font-weight:650;text-decoration:none;white-space:nowrap;
 }
@@ -198,47 +237,61 @@ a.jump-btn:hover{background:rgba(91,157,255,.22);color:#fff}
 
 .ws-grid{
   display:grid;
-  grid-template-columns:minmax(0,1.45fr) minmax(0,1fr) minmax(0,1fr);
-  gap:12px;
+  grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr);
+  gap:0;
   align-items:stretch;
-  flex:1 1 auto;
+  flex:1 1 auto;min-height:0;
 }
-@media (max-width:860px){.ws-grid{grid-template-columns:1fr}}
+@media (max-width:820px){.ws-grid{grid-template-columns:1fr;gap:10px}}
 .ws-cell{
-  background:#0d111a;border:1px solid rgba(255,255,255,.065);border-radius:10px;padding:14px 16px;
-  display:flex;flex-direction:column;gap:8px;min-width:0;min-height:150px;
+  background:transparent;border:0;border-radius:0;padding:4px 18px 2px;
+  display:flex;flex-direction:column;gap:6px;height:100%;min-width:0;min-height:0;overflow:hidden;
 }
-.ws-cell-head{display:flex;align-items:center;justify-content:space-between;gap:6px}
-.ws-mini-link{font-size:11.5px;color:#8cbeff;text-decoration:none;white-space:nowrap}
+.ws-cell:first-child{padding-left:2px}
+.ws-cell:last-child{padding-right:2px}
+.ws-cell+.ws-cell{border-left:1px solid rgba(255,255,255,.065)}
+@media (max-width:820px){.ws-cell{padding:4px 0}.ws-cell+.ws-cell{border-left:0;border-top:1px solid rgba(255,255,255,.065);padding-top:10px}}
+.ws-cell-head{display:flex;align-items:center;justify-content:space-between;gap:6px;flex:0 0 auto}
+.ws-mini-link{font-size:11px;color:#8cbeff;text-decoration:none;white-space:nowrap}
 .ws-mini-link:hover{text-decoration:underline;color:#bcd8ff}
-.ws-label{font-size:11.5px;color:var(--hint);display:inline-flex;align-items:center;gap:6px}
-.ws-val{font-size:12.5px;color:#e1e9f5;font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ws-val-wrap{white-space:normal;word-break:break-all;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.ws-sub-chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:2px}
+.ws-label{font-size:11.5px;color:var(--hint);display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.ws-val{font-size:12.5px;color:#e6edf8;font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 0 auto}
+.ws-val-wrap{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.35}
+.ws-sub-chips{display:flex;gap:5px;flex-wrap:nowrap;overflow:hidden;height:24px;align-items:center;margin-top:auto;flex:0 0 auto}
 .ws-sub-chips[hidden]{display:none}
-.ws-chip{font-size:11px;color:#a9c7f2;background:rgba(91,157,255,.09);border:1px solid rgba(91,157,255,.22);border-radius:5px;padding:2px 7px;font-family:ui-monospace,Consolas,monospace;display:inline-flex;align-items:center;gap:4px}
-.ws-btn{padding:3px 9px;font-size:11px;flex:0 0 auto;border-radius:6px}
+.ws-chip{font-size:10.5px;color:#a9c7f2;background:rgba(91,157,255,.09);border:1px solid rgba(91,157,255,.22);border-radius:5px;padding:1.5px 6px;font-family:ui-monospace,Consolas,monospace;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:0 0 auto}
+.ws-btn{padding:2.5px 9px;font-size:10.5px;flex:0 0 auto;border-radius:6px}
 .ws-cell-foot{
-  margin-top:auto;padding-top:8px;border-top:1px solid rgba(255,255,255,.045);
-  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;
+  margin-top:auto;padding-top:6px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex:0 0 auto;
 }
 .ws-note{font-size:11px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .foot-bar{
-  margin-top:auto;
+  margin-top:auto;flex:0 0 auto;
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
-  padding-top:2px;font-size:11px;color:var(--hint);
+  padding:0 2px;font-size:11px;color:var(--hint);
 }
-.one-job{font-size:11px;color:var(--hint);margin:0;max-width:78%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* EN @ 1100×720: keep footer on first screen, no vertical overflow */
-body.takt-locale-en.takt-dashboard .cmd-hero{padding:13px 16px}
-body.takt-locale-en.takt-dashboard .cmd-hero h1{font-size:18px}
-body.takt-locale-en.takt-dashboard .stat-card{min-height:172px;padding:13px 15px}
-body.takt-locale-en.takt-dashboard .ws-cell{min-height:132px;padding:12px 14px}
+.foot-clock{display:inline-flex;align-items:center;gap:6px;font-variant-numeric:tabular-nums}
+.foot-clock::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px rgba(107,207,142,.15)}
+.one-job{font-size:11px;color:var(--hint);margin:0;max-width:74%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* EN / 矮屏自适应兜底：确保任何 1100×720 或 700px 以下高视口都一屏无溢出 */
+body.takt-locale-en.takt-dashboard main{padding:11px 18px 8px}
+body.takt-locale-en.takt-dashboard .shell{gap:11px}
+body.takt-locale-en.takt-dashboard .cmd-hero{padding:14px 18px 11px;gap:10px}
+body.takt-locale-en.takt-dashboard .stat-card{padding:14px 16px 12px;gap:8px}
+body.takt-locale-en.takt-dashboard .board-card{padding:13px 16px 11px;gap:9px}
 body.takt-locale-en.takt-dashboard .one-job{font-size:10.5px;max-width:72%}
-body.takt-locale-en.takt-dashboard .foot-bar{padding-top:2px;gap:6px}
-body.takt-locale-en.takt-dashboard main{padding:11px 16px 9px}
-body.takt-locale-en.takt-dashboard .shell{gap:10px}
+@media (max-height:730px){
+  main{padding:11px 18px 8px}
+  .shell{gap:11px}
+  .cmd-hero{padding:14px 18px 11px;gap:10px}
+  .hero-cta,.hero-sec{height:35px}
+  .dual-cards{min-height:186px;max-height:232px}
+  .stat-card{padding:13px 16px 11px;gap:7px}
+  .stat-big{font-size:21px}
+  .board-card{padding:12px 16px 10px;gap:8px;min-height:142px;max-height:184px}
+}
 #taktLocaleBtn{flex:0 0 auto}
 
 dialog.takt-dialog{
@@ -300,23 +353,35 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
 .tier-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#0d121c;border:1px solid var(--line);font-size:11px;color:var(--muted)}
 .tier-legend .tl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .tier-legend .tl.ok{color:#34d399}.tier-legend .tl.warn{color:#fbbf24}.tier-legend .tl.bad{color:#f87171}
-#cardClaude{gap:5px}
-#cardClaude .stat-head{gap:5px;flex-wrap:nowrap}
-#cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+#cardClaude{gap:9px}
+#cardClaude .stat-head{gap:6px;flex-wrap:nowrap}
+#cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
 #btnOpenClaudeQuota{
   appearance:none;border:1px solid rgba(91,157,255,.32);background:rgba(91,157,255,.1);
-  color:#94c4ff;border-radius:999px;padding:2px 8px;font:650 10.5px "Microsoft YaHei UI",system-ui;
+  color:#94c4ff;border-radius:999px;padding:2px 9px;font:650 10.5px "Microsoft YaHei UI",system-ui;
   cursor:pointer;white-space:nowrap;line-height:1.2;
 }
 #btnOpenClaudeQuota:hover{background:rgba(91,157,255,.2);color:#fff}
-.quota-mini{display:grid;gap:4px;margin-top:0;font-size:11px;color:var(--muted)}
-.quota-mini .kv-row{align-items:center}
+.quota-mini{display:grid;gap:8px;margin:2px 0;font-size:12px;color:var(--muted)}
+.quota-mini .qm-item{display:flex;flex-direction:column;gap:3px;min-width:0}
+.quota-mini .kv-row{align-items:center;gap:12px}
 .quota-mini .qm-track{
-  display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;justify-content:flex-end;
+  display:inline-flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto;justify-content:flex-end;
 }
-.quota-mini .quota-bar{width:72px;flex:0 0 72px;margin:0;height:4px}
-.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:#d5deec;font-size:10.5px;min-width:10ch;white-space:nowrap;flex:0 0 auto;text-align:right}
+.quota-mini .quota-bar{flex:1 1 auto;width:auto;min-width:90px;margin:0;height:6.5px}
+.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:#d5deec;font-size:11.5px;min-width:10ch;white-space:nowrap;flex:0 0 auto;text-align:right}
 html[lang="en"] .quota-mini .qm-pct,body.takt-locale-en .quota-mini .qm-pct{min-width:13ch}
+.quota-mini .qm-reset{
+  font-size:13px;font-weight:600;line-height:1.35;color:#dce6f5;
+  font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;font-variant-numeric:tabular-nums;
+  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.quota-mini .qm-reset[hidden]{display:none}
+@media (max-height:730px){
+  #cardClaude{gap:7px}
+  .quota-mini{gap:5px}
+  .quota-mini .qm-reset{font-size:12.5px;line-height:1.3}
+}
 #dlgClaudeQuota{max-width:560px;max-height:min(720px,calc(100vh - 32px));overflow:auto}
 .quota-extra-line{font-size:11.5px;color:var(--muted);margin:2px 0 6px;padding:5px 8px;border-radius:6px;background:#0d121c;border:1px dashed var(--line)}
 .quota-extra-line.on{color:#d5deec;border-style:solid;border-color:rgba(91,157,255,.3)}
@@ -358,6 +423,263 @@ html[lang="en"] .foot-bar{padding:4px 10px!important}
 html[lang="en"] .foot-bar .one-job{font-size:11px!important;line-height:1.2!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:72%}
 html[lang="en"] .cmd-hero .lead{font-size:12px;line-height:1.35}
 html[lang="en"].takt-en-compact .shell{gap:8px}
+/* 顶部 Hero 主焦点舞台：主操作大按钮 + 底层精简扩展栏 */
+.hero-main{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;min-width:0;
+}
+.hero-info{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1 1 auto}
+.hero-top-line{display:flex;align-items:center;gap:9px;min-width:0;flex-wrap:wrap}
+.hero-title-ico{
+  width:26px;height:26px;border-radius:8px;flex:0 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;
+  background:rgba(91,157,255,.15);border:1px solid rgba(91,157,255,.32);color:#9ccbff;
+}
+.hero-title-ico svg{width:14px;height:14px;display:block}
+.hero-title{margin:0;font-size:19px;font-weight:750;letter-spacing:-.25px;color:#f4f7fd;white-space:nowrap}
+.hero-info .tag.micro{
+  padding:2px 8px;font-size:10.5px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.08);color:var(--muted);
+}
+.hero-info .tag.micro.ok{background:rgba(107,207,142,.08);border-color:rgba(107,207,142,.26);color:#8fd99f}
+.hero-info .tag.micro.warn{background:rgba(240,193,77,.08);border-color:rgba(240,193,77,.28);color:#f0c14d}
+.hero-meta-line{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);min-width:0}
+.hero-status-chip{display:inline-flex;align-items:center;gap:6px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.st-dot{width:7px;height:7px;border-radius:50%;background:#6b778c;flex:0 0 auto}
+.st-dot.ok{background:var(--ok);box-shadow:0 0 0 3px rgba(107,207,142,.15)}
+.st-dot.warn{background:var(--warn);box-shadow:0 0 0 3px rgba(240,193,77,.15)}
+.st-dot.off{background:#555f73}
+.hero-meta-sep{color:var(--hint);user-select:none}
+.hero-inline-link{
+  appearance:none;border:0;background:transparent;padding:1.5px 6px;border-radius:6px;
+  font:550 12px "Microsoft YaHei UI",system-ui;color:var(--muted);cursor:pointer;display:inline-flex;align-items:center;gap:3px;
+}
+.hero-inline-link:hover{background:rgba(255,255,255,.06);color:#e6eefb}
+.hero-inline-link b{color:#dce7f7;font-weight:650}
+
+.hero-cta-group{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto;flex-wrap:nowrap}
+.hero-cta{
+  height:38px;padding:0 20px;border-radius:9px;font-size:13px;font-weight:750;white-space:nowrap;
+  background:linear-gradient(180deg,#3d7df6 0%,#2658c4 100%);
+  border:1px solid #6ca4ff;color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 16px rgba(45,108,223,.30);
+}
+.hero-cta:hover:not(:disabled){background:linear-gradient(180deg,#4c8bff 0%,#2e64d8 100%)}
+.hero-sec{
+  height:38px;padding:0 15px;border-radius:9px;font-size:12.5px;font-weight:650;white-space:nowrap;
+  background:rgba(255,255,255,.045);border:1px solid rgba(140,185,255,.26);color:#dce8fa;
+}
+.hero-sec:hover:not(:disabled){background:rgba(91,157,255,.14);border-color:rgba(140,190,255,.48);color:#fff}
+.hero-off-btn{
+  height:36px;padding:0 13px;border-radius:9px;font-size:11.5px;font-weight:600;white-space:nowrap;
+  background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.14);color:var(--muted);
+}
+.hero-off-btn:hover{color:#e8f0fc;border-color:rgba(91,157,255,.38);background:rgba(91,157,255,.08)}
+.hero-cta[hidden],.hero-sec[hidden],.hero-off-btn[hidden]{display:none!important}
+
+#fridayPrefBar.hero-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding-top:10px;border-top:1px solid rgba(255,255,255,.06);min-width:0;
+}
+.hero-ext-group,.hero-util-group{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hero-bar-lbl{font-size:11.5px;color:var(--hint);font-weight:650;white-space:nowrap}
+.hero-manage-btn{
+  padding:3.5px 11px;font-size:11.5px;border-radius:7px;font-weight:650;white-space:nowrap;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.13);color:#e2ebf8;
+}
+.hero-manage-btn:hover{background:rgba(91,157,255,.16);border-color:rgba(91,157,255,.45);color:#fff}
+.acc-link-btn{
+  appearance:none;border:0;background:transparent;padding:2px 5px;border-radius:5px;
+  font:550 11px "Microsoft YaHei UI",system-ui;color:var(--muted);cursor:pointer;text-decoration:none;white-space:nowrap;
+}
+.acc-link-btn:hover{color:#e6eefb;background:rgba(255,255,255,.05);border-color:transparent}
+.acc-head-sep{width:1px;height:12px;background:rgba(255,255,255,.1);margin:0 1px;flex:0 0 auto}
+a.acc-modules-link{
+  font-size:11px;color:#8cbeff;text-decoration:none;white-space:nowrap;padding:2px 5px;border-radius:5px;
+}
+a.acc-modules-link:hover{color:#dceaff;text-decoration:underline}
+
+/* 扩展客户端纯状态微胶囊 */
+.ext-status-list{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto;flex-wrap:nowrap;overflow:hidden}
+.ext-pill{
+  appearance:none;display:inline-flex;align-items:center;gap:5px;
+  padding:3px 9px;border-radius:999px;cursor:pointer;min-width:0;flex:0 1 auto;
+  background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.08);
+  color:#cfd9ea;font:600 11px "Microsoft YaHei UI",system-ui;line-height:1.2;white-space:nowrap;
+  transition:border-color .14s,background .14s;
+}
+.ext-pill:hover{border-color:rgba(91,157,255,.38);background:rgba(91,157,255,.1)}
+.ext-pill .ext-dot{width:6px;height:6px;border-radius:50%;background:#6b778c;flex:0 0 auto}
+.ext-pill .ext-name{color:#e8eef9;font-weight:650}
+.ext-pill .ext-st{color:var(--muted);font-size:10.5px;overflow:hidden;text-overflow:ellipsis}
+.ext-pill.ok .ext-dot{background:var(--ok);box-shadow:0 0 0 2px rgba(107,207,142,.15)}
+.ext-pill.ok .ext-st{color:#8fd99f}
+.ext-pill.warn .ext-dot{background:var(--warn);box-shadow:0 0 0 2px rgba(240,193,77,.15)}
+.ext-pill.warn .ext-st{color:var(--warn)}
+.ext-pill.off{opacity:.62}
+.ext-pill.off .ext-dot{background:#555f73}
+.ext-pill.off .ext-st{color:var(--hint)}
+html[lang="en"] .ext-status-list,body.takt-locale-en .ext-status-list{gap:5px}
+html[lang="en"] .ext-pill,body.takt-locale-en .ext-pill{padding:2.5px 7px;gap:4px;font-size:10.5px}
+html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-size:10px}
+
+#wbEmptyBar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:7px 12px;border-radius:9px;
+  border:1px dashed rgba(91,157,255,.28);background:rgba(91,157,255,.05);
+  color:#a8cbff;font-size:11.5px;font-weight:600;
+}
+#wbEmptyBar[hidden]{display:none!important}
+/* 动态提示条脱离文档流，绝不撑开或跳动主界面 4 排布局 */
+#homeLaunchFeedback{
+  position:fixed;right:18px;bottom:42px;z-index:48;
+  max-width:min(480px,calc(100vw - 36px));
+  padding:8px 12px;border-radius:10px;
+  background:rgba(15,21,34,.95);border:1px solid rgba(91,157,255,.34);
+  box-shadow:0 12px 32px rgba(0,0,0,.45);backdrop-filter:blur(8px);
+}
+.banner-feedback:not(:has(> :not([hidden]))){display:none}
+.banner-feedback:empty{display:none}
+
+/* 二级弹窗：扩展客户端详情、开关与内置直连设置 */
+#dlgAccessManage{
+  max-width:868px;width:calc(100vw - 32px);max-height:min(88vh,740px);overflow:auto;
+  padding:15px 18px;border-radius:14px;border-color:rgba(91,157,255,.34);
+  background:linear-gradient(180deg,#131926 0%,#0e131e 100%);
+}
+.dlg-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:12px;
+  padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.07);margin-bottom:9px;
+}
+.dlg-head h2{margin:0 0 3px;font-size:15.5px;font-weight:750;color:#f3f7fe}
+.dlg-head p{margin:0;font-size:11.5px;color:var(--muted)}
+.dlg-head-actions{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
+.dlg-close-x{
+  width:28px;height:28px;padding:0;border-radius:8px;font-size:13px;line-height:1;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);color:var(--muted);
+}
+.dlg-close-x:hover{color:#fff;background:rgba(255,255,255,.1)}
+.dlg-preset-bar{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  padding:5px 10px;border-radius:9px;background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,255,255,.06);margin-bottom:9px;
+}
+.dlg-preset-label{font-size:11px;color:var(--hint);margin-right:2px;font-weight:650}
+.dlg-preset-btn{
+  padding:3px 10px;font-size:11px;border-radius:999px;font-weight:650;
+  background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.08);color:var(--muted);
+}
+.dlg-preset-btn:hover{color:#e6eefb;border-color:rgba(91,157,255,.35)}
+.dlg-preset-btn.active{background:rgba(91,157,255,.18);border-color:rgba(91,157,255,.52);color:#fff}
+.dlg-sec-label{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:11px;font-weight:700;color:#8fa2c0;letter-spacing:.2px;
+  margin:0 0 6px;padding-left:2px;
+}
+.dlg-sec-sep{margin-top:11px;padding-top:9px;border-top:1px solid rgba(255,255,255,.065)}
+
+#dlgAccessManage .dlg-wb-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;
+}
+@media (max-width:700px){#dlgAccessManage .dlg-wb-grid{grid-template-columns:1fr}}
+#dlgAccessManage .wb-card{
+  height:100%;padding:10px 12px;gap:7px;border-radius:11px;
+  background:linear-gradient(180deg,rgba(20,27,42,.82) 0%,rgba(11,15,24,.88) 100%);
+  border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+  display:flex;flex-direction:column;min-width:0;transition:border-color .16s,opacity .16s,box-shadow .2s;
+}
+#dlgAccessManage .wb-card.is-on{border-color:rgba(91,157,255,.26)}
+#dlgAccessManage .wb-card.is-off{
+  opacity:.78;border-style:dashed;border-color:rgba(255,255,255,.09);
+  background:rgba(12,16,25,.65);
+}
+#dlgAccessManage .wb-card.focus-pulse{
+  border-color:rgba(91,157,255,.78);
+  box-shadow:0 0 0 2px rgba(91,157,255,.28),inset 0 1px 0 rgba(255,255,255,.06);
+}
+#dlgAccessManage .wb-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+#dlgAccessManage .wb-card-head-right{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
+#dlgAccessManage .wb-card-title{font-size:13px;font-weight:750;margin:0;color:#eef3fb;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dlgAccessManage .wb-lead{font-size:11px;line-height:1.3;color:var(--hint);margin:0}
+#dlgAccessManage .wb-actions{margin-top:auto;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#dlgAccessManage .wb-actions button,#dlgAccessManage .wb-actions a.btn{padding:4px 9px;font-size:11px;border-radius:7px}
+#dlgAccessManage .wb-actions button.primary{padding:4.5px 11px;font-size:11.5px}
+
+.dlg-switch{
+  appearance:none;width:38px;height:21px;border-radius:999px;padding:0;cursor:pointer;flex:0 0 auto;
+  border:1px solid rgba(255,255,255,.14);background:#1b2333;position:relative;
+  transition:background .15s,border-color .15s;
+}
+.dlg-switch::after{
+  content:"";position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;
+  background:#9aa8bf;transition:left .15s,background .15s;
+}
+.dlg-switch[aria-checked="true"]{background:rgba(91,157,255,.32);border-color:rgba(91,157,255,.6)}
+.dlg-switch[aria-checked="true"]::after{left:19px;background:#9dc2ff}
+.dlg-switch:disabled{opacity:.5;cursor:wait}
+
+.cloud-badges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.cloud-badges .wb-badge-row,.wb-badges .wb-badge-row{
+  display:flex;align-items:center;justify-content:space-between;gap:5px;min-width:0;
+}
+.cloud-badges .wb-badge-row{
+  flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;
+  padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,255,255,.055);min-width:0;
+}
+.cloud-badges .wb-k{font-size:10.5px;color:#8c98ad;white-space:nowrap}
+.cloud-badges .tag,.cloud-badges .subtle{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fridayBadges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 7px}
+#fridayBadges .wb-badge-row{
+  padding:4px 7px;border-radius:7px;background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,255,255,.055);
+}
+#fridayBadges .wb-k{font-size:10.5px;color:#8c98ad;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wb-foot-row{
+  margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;padding-top:2px;
+}
+.wb-foot-row .wb-actions{margin-top:0}
+.wb-open-mode{
+  display:inline-flex;align-items:center;gap:2px;padding:2px;border-radius:999px;
+  background:#0a0e16;border:1px solid rgba(255,255,255,.07);
+}
+.wb-open-mode .wb-k{display:none}
+.wb-open-mode .wb-mode-btn{
+  padding:2px 8px !important;font-size:10.5px !important;border-radius:999px !important;
+  border-color:transparent !important;background:transparent !important;color:var(--muted);line-height:1.25;
+}
+.wb-open-mode .wb-mode-btn[aria-pressed="true"]{
+  background:rgba(91,157,255,.18) !important;border-color:rgba(91,157,255,.45) !important;color:#fff !important;
+}
+#acpBadges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#acpBadges .wb-badge-row{
+  flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;
+  padding:6px 8px;border-radius:7px;background:rgba(255,255,255,.025);
+  border:1px solid rgba(255,255,255,.055);
+}
+#acpBadges .wb-k{font-size:10px;color:#8c98ad;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+#fridaySummary{font-size:10.5px;line-height:1.25;color:var(--warn);margin:0}
+
+.home-toast-host{
+  position:fixed;right:16px;bottom:16px;z-index:50;
+  display:flex;flex-direction:column;gap:8px;pointer-events:none;
+  max-width:min(360px,calc(100vw - 24px));
+}
+.home-toast{
+  pointer-events:auto;opacity:0;transform:translateY(8px);
+  padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.1);
+  background:rgba(16,20,30,.94);backdrop-filter:blur(8px);
+  color:#e8eef8;font-size:12px;line-height:1.4;box-shadow:0 12px 30px rgba(0,0,0,.35);
+  transition:opacity .22s ease,transform .22s ease;
+  display:flex;align-items:center;gap:8px;flex-wrap:wrap;
+}
+.home-toast.on{opacity:1;transform:translateY(0)}
+.home-toast.ok{border-color:rgba(107,207,142,.35);color:#b6ebc7}
+.home-toast.err{border-color:rgba(255,142,142,.35);color:#ffc0c0}
+.home-toast.info{border-color:rgba(91,157,255,.35);color:#c3dbff}
+.home-toast button{
+  padding:3px 8px;font-size:11px;border-radius:7px;pointer-events:auto;
+  background:rgba(91,157,255,.16);border-color:rgba(91,157,255,.4);color:#dceaff;
+}
 </style>
 <link rel="stylesheet" href="/claudebridge-shell.css">
 <script src="/claudebridge-i18n.js"></script>
@@ -367,6 +689,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   <a class="on" href="/home.html">概览主页</a>
   <a href="/settings.html">目录与设置</a>
   <a href="/bridge.html">本机桥接</a>
+  <a href="/modules" data-i18n="nav.modules">模块</a>
   <a href="/updates.html">组件更新</a>
   <a href="/monitor.html">环境监测</a>
   <a href="/rescue.html">网络急救</a>
@@ -405,117 +728,159 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       <a class="btn subtle" href="/updates.html">查看并更新 →</a>
     </section>
 
-    <!-- 顶部主控横幅 -->
-    <section class="cmd-hero">
-      <div class="hero-left">
-        <div class="hero-title-row">
-          <h1>CloudCLI 远端工作台</h1>
-          <span class="tag" id="tagNode">节点：检测中…</span>
-          <span class="tag" id="privacyShieldBadge" title="隐私防风控盾">隐私盾：检测中</span>
+    <!-- 排 1：Hero 主焦点舞台（突出核心入口 + 合并扩展客户端状态栏） -->
+    <section class="cmd-hero hero-stage" id="workbenchDual" aria-label="工作台入口">
+      <div class="hero-main">
+        <div class="hero-info">
+          <div class="hero-top-line">
+            <span class="hero-title-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M4.2 10.6a2.7 2.7 0 0 1 .4-5.4 3.6 3.6 0 0 1 7 .9A2.4 2.4 0 1 1 11.7 11H4.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg></span>
+            <h1 class="hero-title" data-i18n="home.hero.title">云桥台工作空间</h1>
+            <span class="tag micro" id="privacyShieldBadge" title="隐私防风控盾">隐私盾：检测中</span>
+          </div>
+          <div class="hero-meta-line">
+            <span class="hero-status-chip"><i class="st-dot" id="heroCloudDot" aria-hidden="true"></i><span id="tileCloudcliSub">CloudCLI :3001 · 检测中</span></span>
+            <span class="hero-meta-sep" aria-hidden="true">·</span>
+            <button type="button" class="hero-inline-link" id="btnHomeRemoteOpen"><span data-i18n="home.hero.remotePrefix">跨设备：</span><b id="guardRemotePill">仅本机</b></button>
+          </div>
         </div>
-        <div class="hero-links">
-          <button type="button" class="subtle" id="btnRemoteAccessInfo">📱 跨设备访问 <span class="ra-badge" id="remoteAccessBadge">仅本机</span></button>
-          <button type="button" class="subtle" id="btnUserGuide">使用指南</button>
-          <button type="button" class="subtle" id="btnAntiBan">🛡 防封指南</button>
-        </div>
-        <div class="banner-feedback">
-          <p class="hint" id="persistErr" hidden></p>
-          <p class="hint" id="launchNote" hidden></p>
+        <div class="hero-cta-group">
+          <button type="button" class="hero-cta" id="btnLaunchWorkbench" data-open-workbench>▶ 启动工作台</button>
+          <button type="button" class="hero-off-btn" data-open-manage="cloudcli" hidden data-i18n="home.hero.cloudOffBtn">CloudCLI 已停用 · 开启</button>
+          <button type="button" class="hero-sec" id="btnOpenSsh" data-i18n="home.access.openSshBtn">⌨ 打开终端</button>
+          <button type="button" class="hero-off-btn" data-open-manage="terminal" hidden data-i18n="home.hero.sshOffBtn">SSH 已停用 · 开启</button>
         </div>
       </div>
 
-      <div class="hero-right">
-        <div class="cta-main-row">
-          <button type="button" class="primary" id="btnLaunchWorkbench" data-open-workbench>▶ 启动工作台</button>
-          <button type="button" id="btnOpenSsh">⌨ SSH 终端</button>
+      <div class="hero-bar" id="fridayPrefBar" role="group" aria-label="接入方式">
+        <div class="hero-ext-group">
+          <span class="hero-bar-lbl" data-i18n="home.clients.title">扩展客户端</span>
+          <div class="ext-status-list" role="group" aria-label="扩展客户端状态">
+            <button type="button" class="ext-pill" id="extPillAcp" data-open-manage="acp-bridge" title="点击查看或管理 AionUi">
+              <i class="ext-dot" aria-hidden="true"></i>
+              <span class="ext-name">AionUi</span>
+              <span class="ext-st" id="extStAcp">检测中</span>
+            </button>
+            <button type="button" class="ext-pill" id="extPillFriday" data-open-manage="friday" title="点击查看或管理 Friday">
+              <i class="ext-dot" aria-hidden="true"></i>
+              <span class="ext-name">Friday</span>
+              <span class="ext-st" id="extStFriday">检测中</span>
+            </button>
+          </div>
+          <button type="button" class="hero-manage-btn" id="btnOpenAccessManage" data-i18n="home.clients.manage">管理客户端</button>
         </div>
+        <div class="hero-util-group">
+          <button type="button" class="acc-link-btn" id="btnUserGuide" data-i18n="home.access.guide">使用指南</button>
+          <button type="button" class="acc-link-btn" id="btnAntiBan" data-i18n="home.access.antiBanPlain">防封指南</button>
+          <span class="acc-head-sep" aria-hidden="true"></span>
+          <a class="acc-modules-link" href="/modules" data-i18n="home.modules.gotoPlain">模块中心 →</a>
+        </div>
+      </div>
+
+      <div id="wbEmptyBar" hidden>
+        <span data-i18n="home.wb.emptyAll">当前未启用任何远端接入方式 · 点击「管理客户端」随时开启</span>
+        <button type="button" class="acc-act primary" data-open-manage="all" data-i18n="home.access.openManageNow">选择开启方式</button>
+      </div>
+      <div class="banner-feedback" id="homeLaunchFeedback">
+        <p class="hint" id="persistErr" hidden></p>
+        <p class="hint" id="launchNote" hidden></p>
       </div>
     </section>
 
-    <!-- 三宫格核心状态卡 -->
-    <section class="dual-cards" aria-label="运行状态总览">
-      <div class="stat-card" id="cardVps">
-        <div class="stat-head">
-          <h2 class="stat-title">VPS 节点</h2>
-          <span class="pill" id="pillVps">检测中</span>
-        </div>
-        <div class="stat-big-row">
-          <div class="stat-big" id="vpsEgressBig">—</div>
-          <button type="button" class="ip-toggle-btn" id="btnToggleVpsIp" aria-pressed="false" title="">
-            <svg class="ip-eye" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 3C4.2 3 1.3 5.2.5 8c.8 2.8 3.7 5 7.5 5s6.7-2.2 7.5-5C14.7 5.2 11.8 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zm0-1.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z"/></svg>
-            <span class="ip-toggle-label"></span>
-          </button>
-        </div>
-        <div class="kv">
-          <div class="kv-row">
-            <span class="kv-k">SSH</span>
-            <span class="kv-v kv-inline"><span id="vpsEndpoint">—</span><button type="button" class="mini-copy" id="btnCopySsh">复制</button></span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-k">隧道</span>
-            <span class="kv-v kv-inline"><span id="cloudRouteBig">:3001 → :3101</span><span class="pill" id="pillCloud">检测中</span></span>
-          </div>
-        </div>
-      </div>
-
+    <!-- 排 2：双核心合并大卡（Claude 远端引擎 | VPS 服务器与磁盘） -->
+    <section class="dual-cards core-dual" aria-label="运行状态总览">
       <div class="stat-card" id="cardClaude">
         <div class="stat-head">
-          <h2 class="stat-title">Claude 远端引擎</h2>
+          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2v11.6M2.8 5.2l10.4 5.6M13.2 5.2 2.8 10.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Claude 远端引擎</h2>
           <div class="stat-head-actions">
             <span class="pill" id="pillClaude">检测中</span>
             <button type="button" id="btnOpenClaudeQuota">额度详情</button>
           </div>
         </div>
-        <div class="stat-big" id="claudeVerBig">Claude Code</div>
-        <div class="kv">
-          <div class="kv-row"><span class="kv-k">套餐账号</span><span class="kv-v" id="vpsClaude">读取中…</span></div>
+        <div class="hero-metric-row">
+          <div class="stat-big" id="claudeVerBig">Claude Code</div>
+          <span class="metric-sub" id="vpsClaude">读取中…</span>
         </div>
         <div class="quota-mini" id="claudeQuotaMini" hidden>
-          <div class="kv-row">
-            <span class="kv-k">5h 额度</span>
-            <span class="qm-track">
-              <span class="quota-bar" id="qMini5hBar"><i id="qMini5hFill"></i></span>
-              <span class="qm-pct" id="qMini5hPct">—</span>
-            </span>
+          <div class="qm-item">
+            <div class="kv-row">
+              <span class="kv-k">5h 额度</span>
+              <span class="qm-track">
+                <span class="quota-bar" id="qMini5hBar"><i id="qMini5hFill"></i></span>
+                <span class="qm-pct" id="qMini5hPct">—</span>
+              </span>
+            </div>
+            <div class="qm-reset" id="qMini5hReset" hidden></div>
           </div>
-          <div class="kv-row">
-            <span class="kv-k">7d 额度</span>
-            <span class="qm-track">
-              <span class="quota-bar" id="qMini7dBar"><i id="qMini7dFill"></i></span>
-              <span class="qm-pct" id="qMini7dPct">—</span>
-            </span>
+          <div class="qm-item">
+            <div class="kv-row">
+              <span class="kv-k">7d 额度</span>
+              <span class="qm-track">
+                <span class="quota-bar" id="qMini7dBar"><i id="qMini7dFill"></i></span>
+                <span class="qm-pct" id="qMini7dPct">—</span>
+              </span>
+            </div>
+            <div class="qm-reset" id="qMini7dReset" hidden></div>
           </div>
+        </div>
+        <div class="card-subfoot">
+          <span class="subfoot-txt" id="guardAppVer">读取中…</span>
+          <a class="ws-mini-link" href="/updates.html" id="guardUpdatesLink"><span id="guardUpdatesPill">检测中</span> →</a>
         </div>
       </div>
 
-      <div class="stat-card" id="vpsDiskPanel" aria-label="VPS 磁盘">
+      <div class="stat-card" id="cardVps">
         <div class="stat-head">
-          <h2 class="stat-title">VPS 磁盘</h2>
+          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="8.8" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="5.1" r=".8" fill="currentColor"/><circle cx="5" cy="10.9" r=".8" fill="currentColor"/></svg><span data-i18n="home.vps.serverTitle">VPS 服务器与硬盘</span></h2>
           <div class="stat-head-actions">
-            <span class="pill" id="pillVpsDisk">检测中</span>
+            <span class="pill" id="pillVps">检测中</span>
             <a class="ws-mini-link" id="linkDiskGuard" href="/maintain.html#diskGuard">高级 →</a>
           </div>
         </div>
-        <div class="disk-hero-row">
-          <div class="stat-big" id="vpsDiskPctBig">—</div>
-          <span class="disk-snap" id="vpsDiskSnap">探测中…</span>
+        <div class="vps-top-block">
+          <div class="stat-big-row">
+            <div class="stat-big" id="vpsEgressBig">—</div>
+            <button type="button" class="ip-toggle-btn" id="btnToggleVpsIp" aria-pressed="false" title="">
+              <svg class="ip-eye" viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M8 3C4.2 3 1.3 5.2.5 8c.8 2.8 3.7 5 7.5 5s6.7-2.2 7.5-5C14.7 5.2 11.8 3 8 3zm0 8.2A3.2 3.2 0 1 1 8 4.8a3.2 3.2 0 0 1 0 6.4zm0-1.8a1.4 1.4 0 1 0 0-2.8 1.4 1.4 0 0 0 0 2.8z"/></svg>
+              <span class="ip-toggle-label"></span>
+            </button>
+          </div>
+          <div class="vps-inline-meta">
+            <span class="kv-v kv-inline"><span id="vpsEndpoint">—</span><button type="button" class="mini-copy" id="btnCopySsh">复制</button></span>
+          </div>
         </div>
-        <div class="disk-meter-bar" id="vpsDiskBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <i id="vpsDiskBarFill"></i>
+        <div class="vps-disk-inline" id="vpsDiskPanel" aria-label="VPS 磁盘">
+          <div class="vps-disk-top">
+            <div class="vps-disk-left">
+              <span class="vps-disk-lbl" data-i18n="home.vps.diskLabel">硬盘空间</span>
+              <span class="vps-disk-pct" id="vpsDiskPctBig">—</span>
+              <span class="pill" id="pillVpsDisk">检测中</span>
+            </div>
+            <span class="disk-snap" id="vpsDiskSnap">探测中…</span>
+          </div>
+          <div class="vps-disk-bar-row">
+            <div class="disk-meter-bar" id="vpsDiskBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <i id="vpsDiskBarFill"></i>
+            </div>
+            <button type="button" class="disk-clean-btn" id="btnVpsDiskCleanup">一键清理</button>
+          </div>
         </div>
-        <div class="disk-foot">
-          <button type="button" class="disk-clean-btn" id="btnVpsDiskCleanup">一键清理</button>
+        <div class="card-subfoot">
+          <span class="subfoot-left">
+            <span class="kv-k" data-i18n="home.vps.tunnelLbl">隧道</span>
+            <span class="mono-inline" id="cloudRouteBig">:3001 → :3101</span>
+            <span class="pill" id="pillCloud">检测中</span>
+          </span>
           <span class="hint disk-feedback" id="vpsDiskHint">旧版 Claude · npm · 日志</span>
           <span class="hint disk-feedback" id="vpsDiskMsg" hidden></span>
         </div>
       </div>
     </section>
 
-    <!-- 下半区单块紧凑面板：当前工作区 -->
+    <!-- 排 3：底区通透一体化面板：当前工作区 -->
     <section class="board-card" aria-label="当前工作区">
       <div class="board-head">
         <div class="board-head-left">
-          <h2>当前工作区</h2>
+          <h2><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.2 4.5a1.3 1.3 0 0 1 1.3-1.3h3l1.3 1.4h4.7a1.3 1.3 0 0 1 1.3 1.3v5.8a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3V4.5z" stroke="currentColor" stroke-width="1.3"/></svg>当前工作区</h2>
           <span class="pill ok" id="badgeProjectCount">1 个项目</span>
         </div>
         <a class="jump-btn" id="btnGoPathSettings" href="/settings.html#paths">配置项目目录 →</a>
@@ -558,7 +923,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 
     <footer class="foot-bar">
       <p class="one-job">云桥台桌面管家 · 本机轻壳守护远端 Claude Code 与 CloudCLI 工作空间</p>
-      <span id="lastSyncClock">自动守护同步中</span>
+      <span class="foot-clock" id="lastSyncClock">自动守护同步中</span>
     </footer>
   </div>
 </main>
@@ -747,6 +1112,205 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   </div>
 </dialog>
 
+<dialog id="dlgAccessManage" class="takt-dialog" aria-labelledby="dlgAccessManageTitle">
+  <div class="dlg-head">
+    <div>
+      <h2 id="dlgAccessManageTitle" data-i18n="home.clients.dlgTitle">扩展客户端与接入管理</h2>
+      <p data-i18n="home.clients.dlgLead">统一查看与控制 AionUi、Friday 等扩展客户端的详情、启动与开关，并可按需开关内置直连入口。</p>
+    </div>
+    <div class="dlg-head-actions">
+      <a class="btn subtle" href="/modules" data-i18n="home.access.fullModules">完整模块中心 →</a>
+      <button type="button" class="dlg-close-x" id="btnCloseAccessManageTop" aria-label="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="dlg-preset-bar" role="group" aria-label="快捷组合">
+    <span class="dlg-preset-label" data-i18n="home.access.presetLabel">快捷组合</span>
+    <button type="button" class="dlg-preset-btn" data-home-preset="aionui" data-i18n="home.access.presetAionui">AionUi 团队</button>
+    <button type="button" class="dlg-preset-btn" data-home-preset="cloudcli" data-i18n="home.access.presetCloudcli">CloudCLI 网页</button>
+    <button type="button" class="dlg-preset-btn" data-home-preset="all" data-i18n="home.access.presetAll">全部开启</button>
+  </div>
+
+  <div class="dlg-sec-label"><span data-i18n="home.clients.secExt">扩展客户端（第三方软件）</span></div>
+  <div class="wb-grid dlg-wb-grid" id="wbGrid" data-cols="2">
+    <article class="wb-card" id="cardAcpWorkbench" data-card-mod="acp-bridge" aria-label="ACP / AionUi 协同入口">
+      <div class="wb-card-head">
+        <div class="wb-title-wrap">
+          <span class="wb-card-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M3.5 11.8V5.2L8 2.8l4.5 2.4v6.6L8 14.2 3.5 11.8z" stroke="currentColor" stroke-width="1.35"/><path d="M5.8 8.4h4.4M8 6.2v4.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/></svg></span>
+          <h3 class="wb-card-title" data-i18n="acp.card.title">ACP / AionUi 协同入口</h3>
+        </div>
+        <div class="wb-card-head-right">
+          <span class="pill" id="acpReadyPill" data-i18n="modules.status.loading">加载中</span>
+          <button type="button" class="dlg-switch" data-mod-toggle="acp-bridge" role="switch" aria-checked="false" aria-pressed="false" aria-label="ACP / AionUi"></button>
+        </div>
+      </div>
+      <p class="hint wb-lead" data-i18n="acp.card.lead">标准 ACP 隐身桥：隐私白名单挂载 + 一键接入 AionUi / Zed。</p>
+      <div class="wb-badges" id="acpBadges">
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="acp.badge.ccShort">cc-remote 隐身桥</span>
+          <span class="pill" id="acpCcPill" data-i18n="modules.status.loading">加载中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="acp.badge.aion">AionUi 客户端</span>
+          <span class="pill" id="acpAionPill" data-i18n="modules.status.loading">加载中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="acp.badge.mounts">隐私白名单目录</span>
+          <span class="pill" id="acpMountsPill">—</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k">AionUi 增强补丁</span>
+          <span class="pill" id="acpPatchPill">检测中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k">手机 5G 远程 (mTLS)</span>
+          <span class="pill" id="acpRemotePill">未配置</span>
+        </div>
+      </div>
+      <div class="wb-actions">
+        <button type="button" class="primary" id="btnAcpOpenAion" data-i18n="home.access.launchAion">▶ 启动 AionUi</button>
+        <button type="button" id="btnAcpSyncAion" data-i18n="modules.acp.syncAion">一键接入 AionUi</button>
+        <button type="button" id="btnAcpSyncMounts" data-i18n="modules.acp.syncMountsShort">同步白名单</button>
+        <button type="button" id="btnAcpPatchConfig">自定义增强补丁…</button>
+        <a class="btn" href="/modules#aion-remote" id="btnAcpRemoteConfig">手机远程</a>
+        <a class="btn" href="/modules" data-i18n="home.access.exportConfig">导出配置 →</a>
+      </div>
+      <p class="hint wb-note" id="acpHomeNote" data-i18n-skip hidden></p>
+    </article>
+
+    <article class="wb-card" id="cardFridayWorkbench" data-card-mod="friday" aria-label="Friday 多智能体工作台">
+      <div class="wb-card-head">
+        <div class="wb-title-wrap">
+          <span class="wb-card-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2.8" width="11" height="10.4" rx="2" stroke="currentColor" stroke-width="1.35"/><path d="M5.4 7.2h5.2M5.4 9.8h3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
+          <h3 class="wb-card-title" data-i18n="friday.card.title">Friday 多智能体工作台</h3>
+        </div>
+        <div class="wb-card-head-right">
+          <span class="pill" id="fridayReadyPill" data-i18n="friday.status.checking">检测中</span>
+          <button type="button" class="dlg-switch" data-mod-toggle="friday" role="switch" aria-checked="false" aria-pressed="false" aria-label="Friday"></button>
+        </div>
+      </div>
+      <p class="hint wb-lead" data-i18n="friday.card.lead">本机 :4321 · 托管反向隧道 :4390 · 可单选或与 CloudCLI 同时运行。</p>
+      <div class="wb-badges" id="fridayBadges">
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="friday.badge.local">本机 Friday</span>
+          <span class="pill" id="fridayLocalPill" data-i18n="friday.status.checking">检测中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="friday.badge.tunnel">托管反向隧道</span>
+          <span class="pill" id="fridayTunnelPill" data-i18n="friday.status.checking">检测中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="friday.badge.remote">VPS 节点配对</span>
+          <span class="pill" id="fridayRemotePill" data-i18n="friday.status.checking">检测中</span>
+        </div>
+        <div class="wb-badge-row">
+          <span class="wb-k" data-i18n="friday.badge.patch">队长 VPS 路由补丁</span>
+          <span class="pill" id="fridayPatchPill" data-i18n="friday.status.checking">检测中</span>
+        </div>
+      </div>
+      <p class="hint" id="fridaySummary" data-i18n-skip hidden></p>
+      <div class="wb-foot-row">
+        <div class="wb-actions">
+          <button type="button" class="primary" id="btnFridayPrimary" data-friday-action="open" data-i18n="friday.btn.open">打开 Friday</button>
+          <button type="button" id="btnFridayTunnel" data-i18n="friday.btn.tunnelStart">启动隧道</button>
+          <button type="button" id="btnFridayHeal" data-i18n="friday.btn.heal">一键自愈</button>
+        </div>
+        <div class="wb-open-mode" id="fridayOpenMode" role="radiogroup" aria-label="打开方式">
+          <span class="wb-k" data-i18n="friday.openMode.label">打开方式</span>
+          <button type="button" class="wb-mode-btn" id="btnFridayOpenDesktop" data-friday-open="desktop" aria-pressed="true" data-i18n="friday.openMode.desktop">桌面窗口</button>
+          <button type="button" class="wb-mode-btn" id="btnFridayOpenBrowser" data-friday-open="browser" aria-pressed="false" data-i18n="friday.openMode.browser">浏览器</button>
+        </div>
+      </div>
+      <div class="hint wb-note" id="fridayLegacyNote" hidden>
+        <span data-i18n="friday.legacy.hint">检测到旧计划任务仍在占用隧道，可一键迁移到云桥台托管。</span>
+        <button type="button" id="btnFridayMigrate" data-i18n="friday.btn.migrate">一键迁移至云桥台托管</button>
+      </div>
+      <p class="hint wb-note soft" id="fridayInstallNote" hidden data-i18n="friday.install.missing">未检测到本机 Friday 桌面端</p>
+      <p class="hint wb-note" id="fridayActionNote" data-i18n-skip hidden></p>
+    </article>
+  </div>
+
+  <div class="dlg-sec-sep">
+    <div class="dlg-sec-label"><span data-i18n="home.clients.secBuiltin">内置直连入口（主界面常驻）</span></div>
+    <div class="dlg-wb-grid builtin-grid">
+      <article class="wb-card" id="cardCloudcliWorkbench" data-card-mod="cloudcli" aria-label="CloudCLI 网页工作台">
+        <div class="wb-card-head">
+          <div class="wb-title-wrap">
+            <span class="wb-card-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M4.2 10.6a2.7 2.7 0 0 1 .4-5.4 3.6 3.6 0 0 1 7 .9A2.4 2.4 0 1 1 11.7 11H4.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg></span>
+            <h3 class="wb-card-title" data-i18n="friday.cloud.title">CloudCLI 网页工作台</h3>
+          </div>
+          <div class="wb-card-head-right">
+            <span class="tag">:3001</span>
+            <button type="button" class="dlg-switch" data-mod-toggle="cloudcli" role="switch" aria-checked="false" aria-pressed="false" aria-label="CloudCLI"></button>
+          </div>
+        </div>
+        <div class="wb-badges cloud-badges">
+          <div class="wb-badge-row">
+            <span class="wb-k" data-i18n="home.cloud.nodeLbl">连接节点</span>
+            <span class="tag" id="tagNode">节点：检测中…</span>
+          </div>
+          <div class="wb-badge-row">
+            <span class="wb-k" data-i18n="home.cloud.remoteLbl">跨设备</span>
+            <button type="button" class="subtle" id="btnRemoteAccessInfo" style="padding:2px 7px;font-size:10.5px">📱 跨设备访问 <span class="ra-badge" id="remoteAccessBadge">仅本机</span></button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="home.cloud.dlgTip">关闭开关时可一键顺手停 VPS 端进程，节省远端内存。</p>
+      </article>
+
+      <article class="wb-card" id="cardTerminalWorkbench" data-card-mod="terminal" aria-label="SSH 终端">
+        <div class="wb-card-head">
+          <div class="wb-title-wrap">
+            <span class="wb-card-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.3" y="3" width="11.4" height="10" rx="2" stroke="currentColor" stroke-width="1.35"/><path d="M4.8 6.5 6.8 8.2 4.8 9.9M8.3 10.4h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <h3 class="wb-card-title" data-i18n="home.access.terminal">SSH 终端</h3>
+          </div>
+          <div class="wb-card-head-right">
+            <span class="pill ok" id="termReadyPill" data-i18n="modules.status.ready">已就绪</span>
+            <button type="button" class="dlg-switch" data-mod-toggle="terminal" role="switch" aria-checked="false" aria-pressed="false" aria-label="SSH 终端"></button>
+          </div>
+        </div>
+        <p class="hint wb-lead" data-i18n="home.term.lead">直接拉起系统终端 SSH 登录远端 VPS，轻量稳定、不占用代理端口。</p>
+        <div class="wb-actions">
+          <button type="button" class="primary" id="btnOpenSshDlg" data-i18n="home.access.openSshNow">⌨ 立即打开终端</button>
+          <button type="button" id="btnCopySshDlg" data-i18n="home.access.copySsh">复制 SSH 命令</button>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <div class="dlg-foot">
+    <button type="button" class="primary" id="btnCloseAccessManage" data-i18n="home.access.close">完成</button>
+  </div>
+</dialog>
+
+<dialog id="dlgAionPatchConfig" class="takt-dialog" aria-labelledby="dlgAionPatchTitle">
+  <div class="dlg-head">
+    <div>
+      <h2 id="dlgAionPatchTitle">AionUi 增强补丁 · 功能自由勾选</h2>
+      <p>按需勾选要注入 AionUi 桌面/网页端的功能项，未勾选的能力完全不生效；保存后开机自愈与更新重打将自动沿用此配置。</p>
+    </div>
+    <div class="dlg-head-actions">
+      <button type="button" class="dlg-close-x" id="btnCloseAionPatchTop" aria-label="关闭">✕</button>
+    </div>
+  </div>
+
+  <div class="dlg-preset-bar" role="group" aria-label="补丁快捷组合">
+    <span class="dlg-preset-label">快捷勾选</span>
+    <button type="button" class="dlg-preset-btn" data-patch-preset="all">全选（推荐）</button>
+    <button type="button" class="dlg-preset-btn" data-patch-preset="media">仅核心媒体与路径</button>
+    <button type="button" class="dlg-preset-btn" data-patch-preset="none">全不选（还原原版）</button>
+  </div>
+
+  <div id="aionPatchFeatureList" style="display:grid;gap:8px;max-height:52vh;overflow:auto;padding:4px 2px"></div>
+  <p class="hint" id="aionPatchDlgStatus" style="margin:8px 0 4px"></p>
+
+  <div class="dlg-foot" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
+    <button type="button" id="btnAionPatchRegGuard">注册开机自愈</button>
+    <button type="button" id="btnAionPatchUninstall">还原原版</button>
+    <button type="button" id="btnAionPatchSaveOnly">仅保存勾选</button>
+    <button type="button" class="primary" id="btnAionPatchApply">保存并应用补丁</button>
+  </div>
+</dialog>
+
 <script>
 (function(){
   var currentLocalWork = '';
@@ -755,6 +1319,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   var lastClaudeUsage = null;
   var quotaRefreshTimer = null;
   var lastHub = null;
+  var lastBridgeStatus = null;
   var rawVpsEgress = '—';
   var rawVpsEndpoint = '—';
   var VPS_IP_VIS_KEY = 'claudebridge.home.vpsIpVisible';
@@ -980,6 +1545,47 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     }catch(_e){}
   }
 
+  function renderBridgeHome(br){
+    lastBridgeStatus = br;
+    var bBadge = document.getElementById('badgeHomeBridge');
+    var bText = document.getElementById('valHomeBridge');
+    if (!br || !br.ok) {
+      setPill(bBadge, tt('按需配置','Configure as needed'), '');
+      return;
+    }
+    var mcpUp = !!(br.mcpServer && br.mcpServer.up);
+    var mcpTun = !!(br.mcpTunnel && br.mcpTunnel.active);
+    var sshTun = !!((br.sshBridge && br.sshBridge.managedTunnel && br.sshBridge.managedTunnel.active)
+      || (br.sshBridge && br.sshBridge.externalTunnel && br.sshBridge.externalTunnel.active));
+    var lt = br.localTools || {};
+    var readyTools = [];
+    if (lt.godotExists) readyTools.push('Godot');
+    if (lt.blenderExists) readyTools.push('Blender');
+    if (Array.isArray(lt.customTools) && lt.customTools.length) readyTools.push(lt.customTools.length + tt(' 项自定义', ' custom'));
+    if (mcpTun && sshTun) setPill(bBadge, tt('A+B 双链路已通', 'A+B links up'), 'ok');
+    else if (mcpTun) setPill(bBadge, tt('MCP 隧道已通', 'MCP tunnel up'), 'ok');
+    else if (sshTun) setPill(bBadge, tt('SSH 反向已通', 'SSH reverse up'), 'ok');
+    else if (mcpUp) setPill(bBadge, 'MCP :' + (br.mcpPort || 18765) + tt(' 就绪', ' ready'), 'ok');
+    else setPill(bBadge, tt('未启动', 'Not started'), 'warn');
+    var desc = readyTools.length ? (tt('已配置：', 'Configured: ') + readyTools.join(' · ')) : tt('尚未配置本机引擎', 'Local engines not configured');
+    var tunNote = (mcpTun || sshTun) ? tt('隧道活跃', 'Tunnel active') : tt('点击右上配置', 'Configure above');
+    var fullBrText = desc + ' · ' + tunNote;
+    if (bText) { bText.textContent = fullBrText; bText.title = fullBrText; }
+  }
+
+  function renderHubAppVer(hub){
+    if (!hub) return;
+    var upd = hub.updatesSummary || null;
+    var totalUp = (upd && Number(upd.totalUpdates)) || 0;
+    var updPill = document.getElementById('guardUpdatesPill');
+    if (updPill) {
+      updPill.textContent = totalUp > 0 ? (totalUp + tt(' 项可更新', ' update(s)')) : tt('已是最新', 'Up to date');
+      updPill.style.color = totalUp > 0 ? 'var(--warn)' : '';
+    }
+    var curAppVer = (upd && upd.app && upd.app.currentVersion) || hub.appVersion || '';
+    setText('guardAppVer', (curAppVer ? ('v' + curAppVer + ' · ') : '') + tt('后台守护运行中', 'Background daemon on'));
+  }
+
   async function loadHub(){
     var hub = null;
     var bridgePromise = fetch('/api/bridge/status', { headers: { Origin: location.origin } })
@@ -998,31 +1604,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       return;
     }
 
-    bridgePromise.then(function(br){
-      var bBadge = document.getElementById('badgeHomeBridge');
-      var bText = document.getElementById('valHomeBridge');
-      if (!br || !br.ok) {
-        setPill(bBadge, tt('按需配置','Configure as needed'), '');
-        return;
-      }
-      var mcpUp = !!(br.mcpServer && br.mcpServer.up);
-      var mcpTun = !!(br.mcpTunnel && br.mcpTunnel.active);
-      var sshTun = !!((br.sshBridge && br.sshBridge.managedTunnel && br.sshBridge.managedTunnel.active)
-        || (br.sshBridge && br.sshBridge.externalTunnel && br.sshBridge.externalTunnel.active));
-      var lt = br.localTools || {};
-      var readyTools = [];
-      if (lt.godotExists) readyTools.push('Godot');
-      if (lt.blenderExists) readyTools.push('Blender');
-      if (Array.isArray(lt.customTools) && lt.customTools.length) readyTools.push(lt.customTools.length + tt(' 项自定义', ' custom'));
-      if (mcpTun && sshTun) setPill(bBadge, tt('A+B 双链路已通', 'A+B links up'), 'ok');
-      else if (mcpTun) setPill(bBadge, tt('MCP 隧道已通', 'MCP tunnel up'), 'ok');
-      else if (sshTun) setPill(bBadge, tt('SSH 反向已通', 'SSH reverse up'), 'ok');
-      else if (mcpUp) setPill(bBadge, 'MCP :' + (br.mcpPort || 18765) + tt(' 就绪', ' ready'), 'ok');
-      else setPill(bBadge, tt('未启动', 'Not started'), 'warn');
-      var desc = readyTools.length ? (tt('已配置：', 'Configured: ') + readyTools.join(' · ')) : tt('尚未配置本机引擎', 'Local engines not configured');
-      var tunNote = (mcpTun || sshTun) ? tt('隧道活跃', 'Tunnel active') : tt('点击右上配置', 'Configure above');
-      if (bText) bText.textContent = desc + ' · ' + tunNote;
-    });
+    bridgePromise.then(renderBridgeHome);
 
     var stage = hub.stage || 'idle';
     var accessOk = !!hub.accessOk;
@@ -1033,11 +1615,12 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     var guideBar = document.getElementById('newbieGuideBar');
     if (guideBar) guideBar.classList.toggle('on', configured && (!pathsOk || !privacyOk || !accessOk));
     if (configured && pathsOk && accessOk && guideBar) guideBar.classList.remove('on');
-    var pBadge = document.getElementById('privacyShieldBadge');
-    if (pBadge) {
-      pBadge.textContent = privacyOk ? tt('隐私盾：已启用','Privacy shield: on') : tt('隐私盾：待启用','Privacy shield: pending');
-      pBadge.className = 'tag' + (privacyOk ? ' ok' : ' warn');
-    }
+      var pBadge = document.getElementById('privacyShieldBadge');
+      if (pBadge) {
+        pBadge.textContent = privacyOk ? tt('隐私盾：已启用','Privacy shield: on') : tt('隐私盾：待启用','Privacy shield: pending');
+        pBadge.className = 'tag micro' + (privacyOk ? ' ok' : ' warn');
+      }
+      setPill(document.getElementById('guardPrivacyPill'), privacyOk ? tt('已启用','On') : tt('待启用','Pending'), privacyOk ? 'ok' : 'warn');
     document.body.classList.toggle('takt-daily', configured);
     document.body.classList.toggle('takt-setup', !configured);
 
@@ -1057,6 +1640,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
           : (tt('发现 ', 'Found ') + totalUp + tt(' 项可用更新（', ' update(s) (') + (bits.join(' + ') || tt('可前往升级', 'ready to upgrade')) + ')'));
       }
     }
+    renderHubAppVer(hub);
     postUpdatesBadge(totalUp);
 
     setTag(
@@ -1107,21 +1691,33 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     currentSshCmd = (vs.host ? ('ssh' + pArg + ' ' + targetUser + '@' + vs.host) : ('ssh ' + endpoint));
 
     var projPrefix = activeProj && activeProj.name ? ('[' + activeProj.name + '] ') : '';
-    setText('valLocalWork', projPrefix + (currentLocalWork || '(默认本机工作区)'));
+    var fullLocalWork = projPrefix + (currentLocalWork || '(默认本机工作区)');
+    setText('valLocalWork', fullLocalWork);
+    var lwEl = document.getElementById('valLocalWork');
+    if (lwEl) lwEl.title = fullLocalWork;
     var chipsBox = document.getElementById('subDirChips');
     if (chipsBox) {
       if (subDirs.length) {
         chipsBox.hidden = false;
-        chipsBox.innerHTML = subDirs.slice(0, 4).map(function(d){
+        chipsBox.innerHTML = subDirs.slice(0, 3).map(function(d){
           var seg = String(d).replace(/[\\/]+$/,'').split(/[\\/]/).pop() || d;
           return '<span class="ws-chip" title="' + String(d).replace(/"/g, '&quot;') + '">📁 ' + seg.replace(/</g,'&lt;') + '</span>';
-        }).join('') + (subDirs.length > 4 ? ('<span class="ws-chip">+' + (subDirs.length - 4) + ' 更多</span>') : '');
+        }).join('') + (subDirs.length > 3 ? ('<span class="ws-chip">+' + (subDirs.length - 3) + ' 更多</span>') : '');
       } else {
         chipsBox.hidden = true;
         chipsBox.innerHTML = '';
       }
     }
-    setText('valChatsDir', (hub.paths && hub.paths.chatsDir) || '(未配置对话归档路径)');
+    setText(
+      'guardPrivacyPath',
+      subDirs.length > 0
+        ? ('/workspace + ' + subDirs.length + tt(' 扩展目录', ' mapped dirs'))
+        : tt('/workspace · 隐藏真实盘符', '/workspace · real drives hidden')
+    );
+    var fullChatsDir = (hub.paths && hub.paths.chatsDir) || '(未配置对话归档路径)';
+    setText('valChatsDir', fullChatsDir);
+    var cdEl = document.getElementById('valChatsDir');
+    if (cdEl) cdEl.title = fullChatsDir;
     var chatsN = (hub.chatsSync && hub.chatsSync.sessionCount != null)
       ? Number(hub.chatsSync.sessionCount)
       : null;
@@ -1150,13 +1746,12 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 
     if (cc.error && !cc.up) {
       showPersist('隧道提示：' + cc.error + '（点击「启动工作台」将尝试自动恢复）', 'warn');
-    } else if (cc.up && (cc.authNeeded || cc.needsSetup)) {
-      showPersist('远端 CloudCLI 已就绪，点击「启动工作台」在浏览器登录即可开始编程。', 'info');
     } else {
       showPersist('');
     }
     var now = new Date();
     setText('lastSyncClock', '已同步 ' + [now.getHours(), now.getMinutes(), now.getSeconds()].map(function(n){ return String(n).padStart(2,'0'); }).join(':'));
+    try { if (typeof syncCloudcliTileStatus === 'function') syncCloudcliTileStatus(); } catch (_eCloudTile) {}
     // Non-blocking: never await disk probe inside dashboard render
     try {
       if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {});
@@ -1225,6 +1820,66 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
       pctEl.className = 'qm-pct' + (tier ? (' ' + tier) : '');
     }
   }
+  function parseResetMs(isoOrMs){
+    if (isoOrMs == null || isoOrMs === '') return NaN;
+    if (typeof isoOrMs === 'number') return isoOrMs > 1e12 ? isoOrMs : isoOrMs * 1000;
+    return Date.parse(String(isoOrMs));
+  }
+  function formatResetClock(ms){
+    var d = new Date(ms);
+    if (!isFinite(d.getTime())) return '';
+    var now = new Date();
+    var hh = String(d.getHours()).padStart(2, '0');
+    var mm = String(d.getMinutes()).padStart(2, '0');
+    var sameDay = d.getFullYear() === now.getFullYear()
+      && d.getMonth() === now.getMonth()
+      && d.getDate() === now.getDate();
+    if (sameDay) return tt('今日 ', 'Today ') + hh + ':' + mm;
+    return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hh + ':' + mm;
+  }
+  function formatResetCountdown(ms){
+    var sec = Math.max(0, Math.floor((ms - Date.now()) / 1000));
+    if (sec <= 0) return tt('即将重置', 'soon');
+    var totalMin = Math.floor(sec / 60);
+    var h = Math.floor(totalMin / 60);
+    var m = totalMin % 60;
+    if (h >= 24) {
+      var days = Math.floor(h / 24);
+      var remH = h % 24;
+      return tt(days + ' 天 ' + remH + ' 小时后', 'in ' + days + 'd ' + remH + 'h');
+    }
+    if (h > 0) return tt(h + ' 小时 ' + m + ' 分钟后', 'in ' + h + 'h ' + m + 'm');
+    if (m > 0) return tt(m + ' 分钟后', 'in ' + m + 'm');
+    return tt(sec + ' 秒后', 'in ' + sec + 's');
+  }
+  function setQuotaReset(resetId, win){
+    var el = document.getElementById(resetId);
+    if (!el) return;
+    var raw = win && (win.resets_at || win.resetsAt);
+    var ms = parseResetMs(raw);
+    if (isFinite(ms)) {
+      var clock = formatResetClock(ms);
+      var countdown = formatResetCountdown(ms);
+      el.textContent = countdown;
+      try {
+        el.title = tt('重置时间：', 'Resets at: ') + (clock ? (clock + ' · ') : '') + new Date(ms).toLocaleString();
+      } catch (_e) {
+        el.title = clock ? (tt('重置 ', 'Resets ') + clock + ' · ' + countdown) : countdown;
+      }
+      el.hidden = false;
+      return;
+    }
+    if (win && win.resetInText) {
+      var txt = String(win.resetInText);
+      el.textContent = txt;
+      el.title = tt('重置：', 'Resets: ') + txt;
+      el.hidden = false;
+      return;
+    }
+    el.textContent = '';
+    el.title = '';
+    el.hidden = true;
+  }
   function applyClaudeUsageMini(u){
     if (!u) return;
     lastClaudeUsage = u;
@@ -1236,7 +1891,9 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (mini) mini.hidden = false;
     var w = u.windows || {};
     setQuotaBar('qMini5hBar', 'qMini5hFill', 'qMini5hPct', w.fiveHour && w.fiveHour.utilization);
+    setQuotaReset('qMini5hReset', w.fiveHour);
     setQuotaBar('qMini7dBar', 'qMini7dFill', 'qMini7dPct', w.sevenDay && w.sevenDay.utilization);
+    setQuotaReset('qMini7dReset', w.sevenDay);
     if (acc.tokenValid || acc.loggedIn) {
       setPill(document.getElementById('pillClaude'), acc.subscription || '已登录', 'ok');
     }
@@ -1549,16 +2206,27 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   function setRemoteBadge(enabled) {
     var badge = document.getElementById('remoteAccessBadge');
     var btn = document.getElementById('btnRemoteAccessInfo');
-    if (!badge) return;
-    if (enabled || vpsDirectState.enabled) {
-      badge.textContent = tt('已开放','Open');
-      badge.className = 'ra-badge on';
-      if (btn) btn.title = tt('跨设备访问 · 已开放','Cross-device · open');
-    } else {
-      badge.textContent = tt('仅本机','Local only');
-      badge.className = 'ra-badge';
-      if (btn) btn.title = tt('跨设备访问 · 仅本机','Cross-device · local only');
+    var anyOpen = !!(enabled || vpsDirectState.enabled);
+    if (badge) {
+      if (anyOpen) {
+        badge.textContent = tt('已开放','Open');
+        badge.className = 'ra-badge on';
+        if (btn) btn.title = tt('跨设备访问 · 已开放','Cross-device · open');
+      } else {
+        badge.textContent = tt('仅本机','Local only');
+        badge.className = 'ra-badge';
+        if (btn) btn.title = tt('跨设备访问 · 仅本机','Cross-device · local only');
+      }
     }
+    setPill(document.getElementById('guardRemotePill'), anyOpen ? tt('已开放','Open') : tt('仅本机','Local only'), anyOpen ? 'ok' : '');
+    setText(
+      'guardRemoteScope',
+      anyOpen
+        ? (vpsDirectState.enabled
+          ? tt('公网直连 / 局域网已开放', 'Public direct / LAN open')
+          : tt('已开放 · 局域网 / Tailscale', 'Open · LAN / Tailscale'))
+        : tt('仅本机回环 127.0.0.1', 'Loopback 127.0.0.1 only')
+    );
   }
   function switchRaTab(name) {
     var tabs = document.querySelectorAll('#dlgRemoteInfo .ra-tab');
@@ -1938,8 +2606,1065 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
     if (dlgAntiBan && dlgAntiBan.open) dlgAntiBan.close();
   };
 
+  var lastFriday = null;
+  var fridayBusy = false;
+  function fridayText(key){
+    try{ if(window.TaktI18n && typeof TaktI18n.tk === 'function') return TaktI18n.tk(key); }catch(_e){}
+    return key;
+  }
+  function setFridayKey(el, key){
+    if(!el || !key) return;
+    el.setAttribute('data-i18n', key);
+    el.textContent = fridayText(key);
+  }
+  function setFridayPill(el, key, kind){
+    if(!el) return;
+    setFridayKey(el, key);
+    el.className = 'pill' + (kind ? (' ' + kind) : '');
+  }
+  function homeToast(msg, cls, ttlMs){
+    var host = document.getElementById('homeToastHost');
+    if(!host || !msg) return null;
+    var el = document.createElement('div');
+    el.className = 'home-toast' + (cls ? (' ' + cls) : '');
+    var text = document.createElement('span');
+    text.textContent = msg;
+    el.appendChild(text);
+    host.appendChild(el);
+    requestAnimationFrame(function(){ el.classList.add('on'); });
+    var ttl = ttlMs == null ? 2800 : ttlMs;
+    var timer = setTimeout(function(){
+      el.classList.remove('on');
+      setTimeout(function(){ if(el.parentNode) el.parentNode.removeChild(el); }, 240);
+    }, ttl);
+    el._homeToastTimer = timer;
+    return el;
+  }
+  function homeToastInteractive(msg, opt){
+    var el = homeToast(msg, (opt && opt.cls) || 'info', (opt && opt.ttlMs) || 6000);
+    if(!el || !opt || !opt.act) return el;
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-act', opt.act);
+    btn.textContent = opt.label || '';
+    btn.onclick = function(){
+      if(typeof opt.onClick === 'function') opt.onClick(btn, el);
+    };
+    el.appendChild(btn);
+    return el;
+  }
+  function paintFridayNote(kind, key, detail){
+    var el = document.getElementById('fridayActionNote');
+    if(!el) return;
+    if(kind === 'ok' && key){
+      var okText = fridayText(key);
+      homeToast(detail ? (okText + detail) : okText, 'ok');
+      el.dataset.fridayNoteKey = '';
+      el.dataset.fridayNoteDetail = '';
+      el.hidden = true;
+      el.textContent = '';
+      return;
+    }
+    el.dataset.fridayNoteKey = key || '';
+    el.dataset.fridayNoteDetail = detail || '';
+    el.className = 'hint wb-note ' + (kind || 'info');
+    if(!key){ el.hidden = true; el.textContent = ''; return; }
+    el.hidden = false;
+    var text = fridayText(key);
+    el.textContent = detail ? (text + detail) : text;
+  }
+  function replayFridayNote(){
+    var el = document.getElementById('fridayActionNote');
+    if(!el || !el.dataset.fridayNoteKey) return;
+    paintFridayNote(
+      (el.className.indexOf('err') >= 0 ? 'err' : el.className.indexOf('ok') >= 0 ? 'ok' : 'info'),
+      el.dataset.fridayNoteKey,
+      el.dataset.fridayNoteDetail || ''
+    );
+  }
+  function fridayLines(items){
+    if(!Array.isArray(items) || !items.length) return '';
+    return items.map(function(s, i){
+      if(typeof s === 'string') return '\n' + (i + 1) + '. ' + s;
+      var name = (s && (s.title || s.name || s.step || s.id)) || ('#' + (i + 1));
+      var ok = !s || s.ok !== false;
+      var detail = (s && (s.detail || s.message || s.error || s.reason)) || '';
+      return '\n' + (i + 1) + '. ' + name + (ok ? ' ✓' : ' ✗') + (detail ? ' — ' + detail : '');
+    }).join('');
+  }
+  function asFridayStatus(j){
+    if(!j || j.missing || j.offline) return null;
+    if(j.snapshot && typeof j.snapshot === 'object' && (j.snapshot.local || j.snapshot.tunnel || j.snapshot.patch)) return j.snapshot;
+    if(j.status && typeof j.status === 'object' && (j.status.local || j.status.tunnel || j.status.patch || j.status.ready != null)) return j.status;
+    if(j.local || j.tunnel || j.patch) return j;
+    return null;
+  }
+  async function fridayFetch(path, body){
+    var opt = {
+      method: body == null ? 'GET' : 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: location.origin },
+      cache: 'no-store',
+    };
+    if(body != null) opt.body = JSON.stringify(body);
+    try{
+      var res = await fetch(path, opt);
+      var j = {};
+      try{ j = await res.json(); }catch(_e){ j = {}; }
+      if(!j || typeof j !== 'object') j = {};
+      if(res.status === 404) j.missing = true;
+      if(!res.ok && j.ok !== true) j.ok = false;
+      j.httpStatus = res.status;
+      return j;
+    }catch(e){
+      return { ok: false, offline: true, error: (e && e.message) || 'network' };
+    }
+  }
+  function homePatchKey(status){
+    var s = String(status || '').toLowerCase().replace(/[\s_]+/g, '-');
+    if(s === 'ok' || s === 'applied' || s === 'effective' || s === 'current' || s === 'active') return 'friday.patch.ok';
+    if(!s || s === 'missing' || s === 'not-installed' || s === 'absent' || s === 'none' || s === 'uninstalled' || s === 'unknown') return 'friday.patch.missing';
+    return 'friday.patch.reapply';
+  }
+  function highlightOpenMode(mode){
+    var desktop = document.getElementById('btnFridayOpenDesktop');
+    var browser = document.getElementById('btnFridayOpenBrowser');
+    var useBrowser = mode === 'browser';
+    if(desktop) desktop.setAttribute('aria-pressed', useBrowser ? 'false' : 'true');
+    if(browser) browser.setAttribute('aria-pressed', useBrowser ? 'true' : 'false');
+  }
+  function currentFridayOpenMode(){
+    var b = document.getElementById('btnFridayOpenBrowser');
+    return b && b.getAttribute('aria-pressed') === 'true' ? 'browser' : 'desktop';
+  }
+  function renderFriday(st){
+    if(!st) return;
+    lastFriday = st;
+    var local = st.local || {};
+    var tunnel = st.tunnel || {};
+    var remote = st.remote || {};
+    var patch = st.patch || {};
+    var prefs = st.prefs || {};
+    var computers = Array.isArray(local.computers) ? local.computers : [];
+    var anyConnected = computers.some(function(c){ return c && c.connected === true; }) || remote.connected === true;
+    var claudeIn = remote.claudeLoggedIn === true || local.claudeLoggedIn === true || computers.some(function(c){ return c && c.claudeLoggedIn === true; });
+    var installed = local.installed === true;
+    var running = local.running === true || local.apiUp === true || local.hasRunningFile === true;
+    var pairedFlag = remote.paired === true || local.paired === true;
+    var paired = pairedFlag || anyConnected;
+    if(local.installed === false){
+      setFridayPill(document.getElementById('fridayLocalPill'), 'friday.local.missing', 'warn');
+    }else if(running){
+      setFridayPill(document.getElementById('fridayLocalPill'), 'friday.local.running', 'ok');
+    }else if(local.installed === true){
+      setFridayPill(document.getElementById('fridayLocalPill'), 'friday.local.stopped', 'warn');
+    }else{
+      setFridayPill(document.getElementById('fridayLocalPill'), 'friday.status.checking', '');
+    }
+    var legacyOn = tunnel.legacyTaskDetected === true || tunnel.legacyTaskState === 'running' || tunnel.legacyTaskState === 'conflict';
+    if(tunnel.running){
+      setFridayPill(document.getElementById('fridayTunnelPill'), 'friday.tunnel.running', 'ok');
+    }else if(legacyOn){
+      setFridayPill(document.getElementById('fridayTunnelPill'), 'friday.tunnel.legacy', 'warn');
+    }else{
+      setFridayPill(document.getElementById('fridayTunnelPill'), 'friday.tunnel.stopped', '');
+    }
+    if((paired || anyConnected) && claudeIn){
+      setFridayPill(document.getElementById('fridayRemotePill'), 'friday.remote.online', 'ok');
+    }else if(!paired && !anyConnected){
+      setFridayPill(document.getElementById('fridayRemotePill'), 'friday.remote.unpaired', 'warn');
+    }else{
+      setFridayPill(document.getElementById('fridayRemotePill'), 'friday.remote.offline', 'bad');
+    }
+    var patchKey = homePatchKey(patch.status);
+    setFridayPill(document.getElementById('fridayPatchPill'), patchKey, patchKey === 'friday.patch.ok' ? 'ok' : (patchKey === 'friday.patch.missing' ? 'warn' : 'warn'));
+    setFridayPill(document.getElementById('fridayReadyPill'), st.ready ? 'friday.ready.yes' : 'friday.ready.no', st.ready ? 'ok' : 'warn');
+    var legacy = document.getElementById('fridayLegacyNote');
+    if(legacy) legacy.hidden = !legacyOn;
+    var installNote = document.getElementById('fridayInstallNote');
+    if(installNote) installNote.hidden = local.installed !== false;
+    var sum = document.getElementById('fridaySummary');
+    if(sum){
+      var summaryMap = {
+        legacy_conflict: 'friday.tunnel.legacy',
+        patch_needed: 'friday.patch.reapply',
+        remote_down: 'friday.remote.offline'
+      };
+      var summaryCode = String(st.summary || '');
+      if(summaryCode === 'ready' || summaryCode === 'not_paired' || summaryCode === 'tunnel_down' || summaryCode === 'not_installed'){
+        sum.hidden = true;
+        sum.textContent = '';
+      }else if(summaryMap[summaryCode]){
+        sum.hidden = false;
+        setFridayKey(sum, summaryMap[summaryCode]);
+      }else{
+        var summaryText = summaryCode || (remote.error ? String(remote.error) : (tunnel.error ? String(tunnel.error) : ''));
+        sum.hidden = !summaryText;
+        sum.setAttribute('data-i18n-skip', '');
+        sum.removeAttribute('data-i18n');
+        sum.textContent = summaryText;
+      }
+    }
+    if(prefs.fridayOpenMode === 'browser' || prefs.fridayOpenMode === 'desktop') highlightOpenMode(prefs.fridayOpenMode);
+    var primary = document.getElementById('btnFridayPrimary');
+    if(primary && !fridayBusy){
+      if(!installed){
+        primary.setAttribute('data-friday-action', 'open');
+        setFridayKey(primary, 'friday.btn.open');
+        primary.disabled = true;
+      }else if(!pairedFlag){
+        primary.setAttribute('data-friday-action', 'pair');
+        setFridayKey(primary, 'friday.btn.pair');
+        primary.disabled = false;
+      }else{
+        primary.setAttribute('data-friday-action', 'open');
+        setFridayKey(primary, 'friday.btn.open');
+        primary.disabled = false;
+      }
+    }
+    var tunBtn = document.getElementById('btnFridayTunnel');
+    if(tunBtn && !fridayBusy) setFridayKey(tunBtn, tunnel.running ? 'friday.btn.tunnelStop' : 'friday.btn.tunnelStart');
+    try { if(typeof syncFridayTileStatus === 'function') syncFridayTileStatus(); } catch(_eFriTile) {}
+  }
+  async function refreshFridayStatus(force){
+    if(fridayBusy && !force) return;
+    var j = await fridayFetch('/api/friday/status?deep=1');
+    var st = asFridayStatus(j);
+    if(!st){
+      var note = document.getElementById('fridayActionNote');
+      var keep = note && note.dataset.fridayNoteKey && note.dataset.fridayNoteKey !== 'friday.err.unavailable';
+      if(!keep) paintFridayNote('info', 'friday.err.unavailable', '');
+      return;
+    }
+    renderFriday(st);
+    var noteEl = document.getElementById('fridayActionNote');
+    if(noteEl && noteEl.dataset.fridayNoteKey === 'friday.err.unavailable') paintFridayNote('', '', '');
+  }
+  async function runFridayAction(btn, busyKey, job){
+    if(fridayBusy) return;
+    fridayBusy = true;
+    if(btn) btn.disabled = true;
+    try{
+      var j = await job();
+      if(!j || j.missing || j.offline){
+        paintFridayNote('info', 'friday.err.unavailable', '');
+        return j;
+      }
+      if(j.ok === false){
+        if(!j.handled) paintFridayNote('err', 'friday.err.action', (j.error || j.reason || j.message || j.detail || ('HTTP ' + (j.httpStatus || ''))));
+        return j;
+      }
+      var st = asFridayStatus(j);
+      if(st) renderFriday(st);
+      else await refreshFridayStatus(true);
+      return j;
+    }catch(e){
+      paintFridayNote('err', 'friday.err.action', (e && e.message) || String(e));
+      return null;
+    }finally{
+      fridayBusy = false;
+      if(btn) btn.disabled = false;
+      if(lastFriday) renderFriday(lastFriday);
+    }
+  }
+  function bindFridayWorkbench(){
+    var openMode = document.getElementById('fridayOpenMode');
+    if(openMode) openMode.addEventListener('click', function(ev){
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-friday-open]') : null;
+      if(!btn) return;
+      var mode = btn.getAttribute('data-friday-open') === 'browser' ? 'browser' : 'desktop';
+      var prev = currentFridayOpenMode();
+      highlightOpenMode(mode);
+      runFridayAction(btn, 'friday.busy.open', function(){
+        return fridayFetch('/api/friday/prefs', { fridayOpenMode: mode });
+      }).then(function(j){
+        if(!j || j.ok === false || j.missing || j.offline){
+          highlightOpenMode(prev);
+          return;
+        }
+        if(!lastFriday) lastFriday = {};
+        if(!lastFriday.prefs) lastFriday.prefs = {};
+        lastFriday.prefs.fridayOpenMode = mode;
+        highlightOpenMode(mode);
+        paintFridayNote('ok', 'friday.note.prefs', '');
+      });
+    });
+    var primary = document.getElementById('btnFridayPrimary');
+    if(primary) primary.onclick = function(){
+      var btn = this;
+      var action = btn.getAttribute('data-friday-action') || 'open';
+      if(action === 'pair'){
+        runFridayAction(btn, 'friday.busy.open', function(){
+          return fridayFetch('/api/friday/pair', { applyPatch: true, restartFriday: false });
+        }).then(function(j){
+          if(!j || j.ok === false || j.missing || j.offline) return;
+          var lines = fridayLines(j.steps);
+          paintFridayNote('ok', lines ? 'friday.note.steps' : 'friday.note.paired', lines);
+        });
+        return;
+      }
+      runFridayAction(btn, 'friday.busy.open', async function(){
+        if(typeof window.taktOpenFriday === 'function'){
+          var ok = await window.taktOpenFriday({ button: btn, mode: currentFridayOpenMode(), quiet: true });
+          return ok ? { ok: true } : { ok: false, handled: true };
+        }
+        var opened = await fridayFetch('/api/friday/open', { mode: currentFridayOpenMode() });
+        var installed = opened && ((opened.local && opened.local.installed === false) || (opened.status && opened.status.local && opened.status.local.installed === false));
+        if(installed){
+          paintFridayNote('err', 'friday.note.notInstalled', '');
+          return { ok: false, handled: true };
+        }
+        return opened;
+      }).then(function(j){
+        if(!j || j.missing || j.offline || j.ok === false) return;
+        paintFridayNote('ok', 'friday.note.opened', '');
+      });
+    };
+    var tun = document.getElementById('btnFridayTunnel');
+    if(tun) tun.onclick = function(){
+      var running = !!(lastFriday && lastFriday.tunnel && lastFriday.tunnel.running);
+      runFridayAction(tun, 'friday.busy.open', function(){
+        return fridayFetch(running ? '/api/friday/tunnel/stop' : '/api/friday/tunnel/start', {});
+      }).then(function(j){
+        if(!j || j.ok === false || j.missing || j.offline) return;
+        paintFridayNote('ok', running ? 'friday.note.tunnelOff' : 'friday.note.tunnelOn', '');
+      });
+    };
+    var heal = document.getElementById('btnFridayHeal');
+    if(heal) heal.onclick = function(){
+      runFridayAction(heal, 'friday.busy.open', function(){
+        return fridayFetch('/api/friday/heal', {});
+      }).then(function(j){
+        if(!j || j.ok === false || j.missing || j.offline) return;
+        var lines = fridayLines(j.actions);
+        paintFridayNote('ok', lines ? 'friday.note.steps' : 'friday.note.healed', lines);
+      });
+    };
+    var mig = document.getElementById('btnFridayMigrate');
+    if(mig) mig.onclick = function(){
+      runFridayAction(mig, 'friday.busy.open', function(){
+        return fridayFetch('/api/friday/migrate-legacy-task', {});
+      }).then(function(j){
+        if(!j || j.ok === false || j.missing || j.offline) return;
+        paintFridayNote('ok', 'friday.note.migrated', '');
+      });
+    };
+  }
+  bindFridayWorkbench();
+  refreshFridayStatus();
+  setInterval(refreshFridayStatus, 15000);
+
+  var modToggleBusy = false;
+  var lastModulesById = {};
+  var lastAcpData = null;
+  var HOME_PRESETS = {
+    aionui: { enable: ['acp-bridge', 'terminal'], disable: ['cloudcli', 'friday'], stopRemote: true },
+    cloudcli: { enable: ['cloudcli', 'acp-bridge', 'terminal'], disable: ['friday'], stopRemote: false },
+    all: { enable: ['acp-bridge', 'cloudcli', 'friday', 'terminal'], disable: [], stopRemote: false }
+  };
+  function modTk(key, fallback){
+    try{
+      if(window.TaktI18n && typeof TaktI18n.tk === 'function'){
+        var v = TaktI18n.tk(key);
+        if(v && v !== key) return v;
+      }
+    }catch(_e){ /* ignore */ }
+    return fallback;
+  }
+  function setAcpPill(el, text, cls){
+    if(!el) return;
+    el.textContent = text || '—';
+    el.className = 'pill' + (cls ? (' ' + cls) : '');
+  }
+  function indexModules(raw){
+    var byId = {};
+    if(Array.isArray(raw)){
+      raw.forEach(function(m){ if(m && m.id) byId[m.id] = m; });
+    }else if(raw && typeof raw === 'object'){
+      Object.keys(raw).forEach(function(k){
+        var m = raw[k] || {};
+        byId[k] = Object.assign({ id: k }, m);
+      });
+    }
+    return byId;
+  }
+  function modIsOn(byId, id, defaultOn){
+    var m = byId && byId[id];
+    if(!m) return !!defaultOn;
+    return !!m.enabled;
+  }
+  function setModToggleUi(id, on){
+    var dlg = document.getElementById('dlgAccessManage');
+    var btns = (dlg || document).querySelectorAll('[data-mod-toggle="' + id + '"]');
+    btns.forEach(function(btn){
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+  function syncTileState(tileId, on, actBtnId){
+    var tile = document.getElementById(tileId);
+    if(!tile) return;
+    tile.classList.toggle('is-on', !!on);
+    tile.classList.toggle('is-off', !on);
+    var actBtn = actBtnId ? document.getElementById(actBtnId) : null;
+    if(actBtn) actBtn.hidden = !on;
+    var goBtn = tile.querySelector('[data-open-manage]');
+    if(goBtn) goBtn.hidden = !!on;
+  }
+  function syncCloudcliTileStatus(){
+    var on = modIsOn(lastModulesById, 'cloudcli', true);
+    var dot = document.getElementById('heroCloudDot');
+    var sub = document.getElementById('tileCloudcliSub');
+    var mainBtn = document.getElementById('btnLaunchWorkbench');
+    var offBtn = document.querySelector('#workbenchDual [data-open-manage="cloudcli"]');
+    if(mainBtn) mainBtn.hidden = !on;
+    if(offBtn) offBtn.hidden = !!on;
+    if(!on){
+      if(dot) dot.className = 'st-dot off';
+      if(sub) sub.textContent = modTk('home.hero.cloudOff', 'CloudCLI 已停用');
+      return;
+    }
+    var accessOk = !!(lastHub && lastHub.accessOk);
+    var cc = (lastHub && lastHub.cloudcli) || {};
+    var nodeName = (lastHub && lastHub.primaryNode && (lastHub.primaryNode.name || lastHub.primaryNode.sshHost)) || '';
+    if(!lastHub){
+      if(dot) dot.className = 'st-dot';
+      if(sub) sub.textContent = modTk('home.hero.cloudChecking', 'CloudCLI :3001 · 检测中');
+      return;
+    }
+    if(cc.up && (cc.authNeeded || cc.needsSetup)){
+      if(dot) dot.className = 'st-dot warn';
+      if(sub) sub.textContent = modTk('home.hero.cloudSignIn', 'CloudCLI :3001 · 待浏览器登录');
+    }else if(cc.up){
+      if(dot) dot.className = 'st-dot ok';
+      if(sub) sub.textContent = modTk('home.hero.cloudRunning', 'CloudCLI :3001 · 运行中');
+    }else if(accessOk){
+      if(dot) dot.className = 'st-dot ok';
+      if(sub) sub.textContent = nodeName
+        ? ('CloudCLI :3001 · ' + nodeName)
+        : modTk('home.hero.cloudStandby', 'CloudCLI :3001 · 按需直连');
+    }else{
+      if(dot) dot.className = 'st-dot warn';
+      if(sub) sub.textContent = 'CloudCLI :3001 · ' + modTk('home.access.statusUnlinked', '未就绪');
+    }
+  }
+  function setExtPillState(pillId, stId, cls, i18nKey, fallback){
+    var pill = document.getElementById(pillId);
+    var stEl = document.getElementById(stId);
+    if(pill) pill.className = 'ext-pill ' + (cls || 'off');
+    if(stEl){
+      if(i18nKey) stEl.setAttribute('data-i18n', i18nKey);
+      stEl.textContent = i18nKey ? modTk(i18nKey, fallback) : (fallback || '—');
+    }
+  }
+  function syncClientsSummaryTile(){
+    var acpOn = modIsOn(lastModulesById, 'acp-bridge', true);
+    var fridayOn = modIsOn(lastModulesById, 'friday', false);
+    var extCount = (acpOn ? 1 : 0) + (fridayOn ? 1 : 0);
+    var tile = document.getElementById('tileClients');
+    if(tile){
+      tile.classList.toggle('is-on', extCount > 0);
+      tile.classList.toggle('is-off', extCount === 0);
+    }
+    var sumPill = document.getElementById('tileClientsPill');
+    if(extCount === 0){
+      setAcpPill(sumPill, modTk('home.access.allOff', '全部已停用'), '');
+    }else{
+      setAcpPill(sumPill, extCount + ' ' + modTk('home.clients.enabledUnit', '项已启用'), 'ok');
+    }
+
+    if(!acpOn){
+      setExtPillState('extPillAcp', 'extStAcp', 'off', 'home.clients.stOff', '停用');
+    }else if(!lastAcpData){
+      setExtPillState('extPillAcp', 'extStAcp', '', 'friday.status.checking', '检测中');
+    }else{
+      var ccOk = !!(lastAcpData.ccRemote && lastAcpData.ccRemote.found);
+      setExtPillState(
+        'extPillAcp',
+        'extStAcp',
+        ccOk ? 'ok' : 'warn',
+        ccOk ? 'home.clients.stReady' : 'home.clients.stPending',
+        ccOk ? '就绪' : '待配置'
+      );
+    }
+
+    if(!fridayOn){
+      setExtPillState('extPillFriday', 'extStFriday', 'off', 'home.clients.stOff', '停用');
+    }else if(!lastFriday){
+      setExtPillState('extPillFriday', 'extStFriday', '', 'friday.status.checking', '检测中');
+    }else{
+      var fl = lastFriday.local || {};
+      var fr = lastFriday.remote || {};
+      var pairedFlag = fr.paired === true || fl.paired === true;
+      if(lastFriday.ready){
+        setExtPillState('extPillFriday', 'extStFriday', 'ok', 'home.clients.stReady', '就绪');
+      }else if(fl.installed === false){
+        setExtPillState('extPillFriday', 'extStFriday', 'warn', 'home.clients.stMissing', '未安装');
+      }else if(!pairedFlag){
+        setExtPillState('extPillFriday', 'extStFriday', 'warn', 'home.clients.stUnpaired', '未配对');
+      }else{
+        setExtPillState('extPillFriday', 'extStFriday', 'warn', 'home.clients.stWait', '待就绪');
+      }
+    }
+  }
+  function syncFridayTileStatus(){
+    syncClientsSummaryTile();
+  }
+  function syncTerminalTileStatus(){
+    var on = modIsOn(lastModulesById, 'terminal', true);
+    var sshBtn = document.getElementById('btnOpenSsh');
+    var offBtn = document.querySelector('#workbenchDual [data-open-manage="terminal"]');
+    if(sshBtn) sshBtn.hidden = !on;
+    if(offBtn) offBtn.hidden = !!on;
+    var dlgPill = document.getElementById('termReadyPill');
+    if(!on){
+      setAcpPill(dlgPill, modTk('modules.disabled', '已停用'), '');
+      return;
+    }
+    setAcpPill(dlgPill, modTk('modules.status.ready', '已就绪'), 'ok');
+  }
+  function syncAcpTileStatus(){
+    syncClientsSummaryTile();
+  }
+  function syncHomePresetHighlight(){
+    var cloudOn = modIsOn(lastModulesById, 'cloudcli', true);
+    var fridayOn = modIsOn(lastModulesById, 'friday', false);
+    var acpOn = modIsOn(lastModulesById, 'acp-bridge', true);
+    var termOn = modIsOn(lastModulesById, 'terminal', true);
+    var map = { cloudcli: cloudOn, friday: fridayOn, 'acp-bridge': acpOn, terminal: termOn };
+    document.querySelectorAll('.dlg-preset-btn[data-home-preset]').forEach(function(btn){
+      var key = btn.getAttribute('data-home-preset');
+      var p = HOME_PRESETS[key];
+      var match = !!p
+        && p.enable.every(function(id){ return !!map[id]; })
+        && p.disable.every(function(id){ return !map[id]; });
+      btn.classList.toggle('active', match);
+    });
+  }
+  function paintModulesHome(data){
+    var byId = indexModules((data && data.modules) || []);
+    lastModulesById = byId;
+    if(data && data.acp) lastAcpData = data.acp;
+    var cloudOn = modIsOn(byId, 'cloudcli', true);
+    var fridayOn = modIsOn(byId, 'friday', false);
+    var acpOn = modIsOn(byId, 'acp-bridge', true);
+    var termOn = modIsOn(byId, 'terminal', true);
+    setModToggleUi('cloudcli', cloudOn);
+    setModToggleUi('friday', fridayOn);
+    setModToggleUi('acp-bridge', acpOn);
+    setModToggleUi('terminal', termOn);
+
+    var stateMap = { 'acp-bridge': acpOn, cloudcli: cloudOn, friday: fridayOn, terminal: termOn };
+    document.querySelectorAll('#dlgAccessManage [data-card-mod]').forEach(function(card){
+      var mid = card.getAttribute('data-card-mod');
+      var on = !!stateMap[mid];
+      card.classList.toggle('is-on', on);
+      card.classList.toggle('is-off', !on);
+    });
+
+    syncHomePresetHighlight();
+    syncCloudcliTileStatus();
+    syncTerminalTileStatus();
+    syncClientsSummaryTile();
+    saveModulesCache(byId);
+
+    var acp = lastAcpData;
+    if(acp){
+      var ccOk = !!(acp.ccRemote && acp.ccRemote.found);
+      var aionOk = !!(acp.aionUi && acp.aionUi.found);
+      var mounts = (acp.sandbox && Array.isArray(acp.sandbox.mounts)) ? acp.sandbox.mounts.length : 0;
+      setAcpPill(
+        document.getElementById('acpReadyPill'),
+        ccOk ? modTk('modules.status.ready', '已就绪') : modTk('modules.acp.ccMissingShort', '未找到'),
+        ccOk ? 'ok' : 'warn'
+      );
+      setAcpPill(
+        document.getElementById('acpCcPill'),
+        ccOk ? modTk('modules.status.ready', '已就绪') : modTk('modules.acp.ccMissingShort', '未找到'),
+        ccOk ? 'ok' : 'warn'
+      );
+      setAcpPill(
+        document.getElementById('acpAionPill'),
+        aionOk ? modTk('modules.status.ready', '已就绪') : modTk('modules.acp.aionMissingShort', '未找到'),
+        aionOk ? 'ok' : 'warn'
+      );
+      setAcpPill(
+        document.getElementById('acpMountsPill'),
+        mounts + ' ' + modTk('modules.acp.mountsUnit', '目录'),
+        mounts > 0 ? 'ok' : ''
+      );
+      var ap = acp.aionuiPatch;
+      var patchPill = document.getElementById('acpPatchPill');
+      if(patchPill){
+        if(!ap || !ap.exists){
+          setAcpPill(patchPill, '未找到 AionUi', '');
+        }else{
+          var fMap = ap.features || {};
+          var cat = Array.isArray(ap.featureCatalog) ? ap.featureCatalog : [];
+          var totalCnt = cat.length || Object.keys(fMap).length || 7;
+          var onCnt = Object.keys(fMap).filter(function(k){ return fMap[k] !== false; }).length;
+          if(ap.upToDate && onCnt === 0){
+            setAcpPill(patchPill, '原版未打补丁', '');
+          }else if(ap.upToDate){
+            setAcpPill(patchPill, '已生效 (' + onCnt + '/' + totalCnt + ')', 'ok');
+          }else if(ap.patched){
+            setAcpPill(patchPill, ap.locked ? '待重启应用 (' + onCnt + '/' + totalCnt + ')' : '待更新 (' + onCnt + '/' + totalCnt + ')', 'warn');
+          }else{
+            setAcpPill(patchPill, '未安装 (' + onCnt + '/' + totalCnt + ')', 'warn');
+          }
+        }
+      }
+      var ar = acp.aionuiRemote;
+      var remPill = document.getElementById('acpRemotePill');
+      if(remPill){
+        if(!ar || !ar.configured){
+          setAcpPill(remPill, '未配置', '');
+        }else if(ar.tunnelAlive){
+          setAcpPill(remPill, '运行中 :' + (ar.port || 24443), 'ok');
+        }else{
+          setAcpPill(remPill, '已部署 · 未连隧道', 'warn');
+        }
+      }
+    }
+    syncClientsSummaryTile();
+  }
+  var MOD_CACHE_KEY = 'claudebridge.home.modules.v1';
+  function saveModulesCache(byId){
+    try{
+      var mini = {};
+      ['acp-bridge','cloudcli','friday','terminal'].forEach(function(k){
+        if(byId && byId[k]) mini[k] = { enabled: !!byId[k].enabled };
+      });
+      localStorage.setItem(MOD_CACHE_KEY, JSON.stringify(mini));
+    }catch(_e){}
+  }
+  function loadModulesCache(){
+    try{
+      var raw = localStorage.getItem(MOD_CACHE_KEY);
+      if(!raw) return null;
+      var parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    }catch(_e){ return null; }
+  }
+  (function paintCachedModulesFirst(){
+    var cached = loadModulesCache();
+    if(cached) paintModulesHome({ modules: cached, acp: null });
+  })();
+  async function loadFastPrefsModules(){
+    try{
+      var r = await fetch('/api/ui-prefs', { cache: 'no-store', headers: { Origin: location.origin } });
+      var j = await r.json().catch(function(){ return null; });
+      var mods = j && (j.modules || (j.prefs && j.prefs.modules));
+      if(mods && typeof mods === 'object') paintModulesHome({ modules: mods, acp: null });
+    }catch(_e){}
+  }
+  async function refreshAcpHome(){
+    try{
+      var r = await fetch('/api/modules', { cache: 'no-store' });
+      var j = await r.json();
+      if(j && j.ok) paintModulesHome(j);
+    }catch(_e){ /* ignore */ }
+  }
+  async function toggleHomeModule(id, want, extraBody){
+    var body = Object.assign({ enabled: !!want }, extraBody || {});
+    if(id === 'cloudcli' && !want && body.stopRemote == null) body.stopRemote = false;
+    var r = await fetch('/api/modules/' + encodeURIComponent(id) + '/toggle', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Origin: location.origin },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
+    var j = {};
+    try{ j = await r.json(); }catch(_e){ j = {}; }
+    if(!r.ok || (j && j.ok === false)){
+      throw new Error((j && j.error) || ('HTTP ' + r.status));
+    }
+    return j;
+  }
+  function openAccessManageDialog(focusMod){
+    var dlg = document.getElementById('dlgAccessManage');
+    if(!dlg || typeof dlg.showModal !== 'function') return;
+    if(!dlg.open) dlg.showModal();
+    if(focusMod && focusMod !== 'all'){
+      var card = dlg.querySelector('[data-card-mod="' + focusMod + '"]');
+      if(card){
+        card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        card.classList.remove('focus-pulse');
+        void card.offsetWidth;
+        card.classList.add('focus-pulse');
+        setTimeout(function(){ card.classList.remove('focus-pulse'); }, 1300);
+      }
+    }
+  }
+  function bindHomeModuleToggles(){
+    var dlg = document.getElementById('dlgAccessManage');
+    if(!dlg) return;
+    dlg.addEventListener('click', function(ev){
+      if(ev.target === dlg){ dlg.close(); return; }
+      var btn = ev.target && ev.target.closest ? ev.target.closest('[data-mod-toggle]') : null;
+      if(!btn || modToggleBusy) return;
+      var id = btn.getAttribute('data-mod-toggle');
+      if(!id) return;
+      var cur = btn.getAttribute('aria-checked') === 'true';
+      var want = !cur;
+      modToggleBusy = true;
+      dlg.querySelectorAll('[data-mod-toggle]').forEach(function(b){ b.disabled = true; });
+      setModToggleUi(id, want);
+      var nextMap = Object.assign({}, lastModulesById);
+      nextMap[id] = Object.assign({}, nextMap[id] || { id: id }, { enabled: want });
+      paintModulesHome({ modules: nextMap, acp: null });
+      toggleHomeModule(id, want).then(function(j){
+        paintModulesHome({ modules: (j && j.modules) || nextMap, acp: null });
+        refreshAcpHome();
+        if(id === 'friday' && want){
+          try{ refreshFridayStatus(true); }catch(_e){ /* ignore */ }
+        }
+        if(id === 'cloudcli' && !want){
+          homeToastInteractive(
+            modTk('home.toast.cloudcliOff', '已关闭 CloudCLI 本机隧道'),
+            {
+              act: 'stop-remote-cloudcli',
+              label: modTk('home.toast.stopRemote', '顺手停 VPS 进程'),
+              cls: 'info',
+              ttlMs: 6000,
+              onClick: async function(actBtn, toastEl){
+                actBtn.disabled = true;
+                try{
+                  await toggleHomeModule('cloudcli', false, { stopRemote: true });
+                  if(toastEl && toastEl._homeToastTimer) clearTimeout(toastEl._homeToastTimer);
+                  if(toastEl && toastEl.parentNode) toastEl.parentNode.removeChild(toastEl);
+                  homeToast(modTk('home.toast.remoteStopped', '已停止 VPS 端 CloudCLI 进程释放内存'), 'ok');
+                }catch(e){
+                  homeToast((e && e.message) || String(e), 'err');
+                  actBtn.disabled = false;
+                }
+              }
+            }
+          );
+        }else{
+          var card = btn.closest('.wb-card');
+          var titleEl = card && card.querySelector('.wb-card-title');
+          var label = ((titleEl && titleEl.textContent) || id || '').trim();
+          homeToast(
+            want
+              ? (modTk('home.toast.enabled', '已启用') + ' · ' + label)
+              : (modTk('home.toast.disabled', '已停用') + ' · ' + label),
+            'ok'
+          );
+        }
+      }).catch(function(e){
+        setModToggleUi(id, cur);
+        paintModulesHome({ modules: lastModulesById, acp: null });
+        homeToast((e && e.message) || String(e), 'err');
+      }).finally(function(){
+        modToggleBusy = false;
+        dlg.querySelectorAll('[data-mod-toggle]').forEach(function(b){ b.disabled = false; });
+      });
+    });
+
+    dlg.querySelectorAll('.dlg-preset-btn[data-home-preset]').forEach(function(pbtn){
+      pbtn.onclick = async function(){
+        var key = pbtn.getAttribute('data-home-preset');
+        var preset = HOME_PRESETS[key];
+        if(!preset || modToggleBusy) return;
+        modToggleBusy = true;
+        dlg.querySelectorAll('.dlg-preset-btn,[data-mod-toggle]').forEach(function(b){ b.disabled = true; });
+        try{
+          var nextMap = Object.assign({}, lastModulesById);
+          var i;
+          for(i = 0; i < preset.enable.length; i++){
+            var enId = preset.enable[i];
+            if(!modIsOn(nextMap, enId, false)){
+              var jr1 = await toggleHomeModule(enId, true);
+              if(jr1 && jr1.modules) nextMap = indexModules(jr1.modules);
+              else nextMap[enId] = Object.assign({}, nextMap[enId] || { id: enId }, { enabled: true });
+            }
+          }
+          for(i = 0; i < preset.disable.length; i++){
+            var offId = preset.disable[i];
+            if(modIsOn(nextMap, offId, true)){
+              var jr2 = await toggleHomeModule(offId, false, { stopRemote: !!(preset.stopRemote && offId === 'cloudcli') });
+              if(jr2 && jr2.modules) nextMap = indexModules(jr2.modules);
+              else nextMap[offId] = Object.assign({}, nextMap[offId] || { id: offId }, { enabled: false });
+            }
+          }
+          paintModulesHome({ modules: nextMap, acp: null });
+          await refreshAcpHome();
+          if(preset.enable.indexOf('friday') >= 0){
+            try{ refreshFridayStatus(true); }catch(_e){}
+          }
+          homeToast(modTk('modules.preset.done', '场景预设已应用'), 'ok');
+        }catch(e){
+          homeToast((e && e.message) || String(e), 'err');
+          await refreshAcpHome();
+        }finally{
+          modToggleBusy = false;
+          dlg.querySelectorAll('.dlg-preset-btn,[data-mod-toggle]').forEach(function(b){ b.disabled = false; });
+        }
+      };
+    });
+
+    var openBtn = document.getElementById('btnOpenAccessManage');
+    if(openBtn) openBtn.onclick = function(){ openAccessManageDialog(); };
+    var homeRemoteBtn = document.getElementById('btnHomeRemoteOpen');
+    if(homeRemoteBtn) homeRemoteBtn.onclick = function(){
+      var raBtn = document.getElementById('btnRemoteAccessInfo');
+      if(raBtn) raBtn.click();
+    };
+    var closeBtn = document.getElementById('btnCloseAccessManage');
+    if(closeBtn) closeBtn.onclick = function(){ dlg.close(); };
+    var closeTop = document.getElementById('btnCloseAccessManageTop');
+    if(closeTop) closeTop.onclick = function(){ dlg.close(); };
+    var hero = document.getElementById('workbenchDual');
+    if(hero) hero.addEventListener('click', function(ev){
+      var m = ev.target && ev.target.closest ? ev.target.closest('[data-open-manage]') : null;
+      if(m) openAccessManageDialog(m.getAttribute('data-open-manage'));
+    });
+
+    var sshDlg = document.getElementById('btnOpenSshDlg');
+    if(sshDlg) sshDlg.onclick = function(){
+      var mainSsh = document.getElementById('btnOpenSsh');
+      if(mainSsh && typeof mainSsh.onclick === 'function') mainSsh.onclick.call(sshDlg);
+    };
+    var copySshDlg = document.getElementById('btnCopySshDlg');
+    if(copySshDlg) copySshDlg.onclick = async function(){
+      if(!currentSshCmd) return;
+      var btn = this;
+      try{
+        await navigator.clipboard.writeText(currentSshCmd);
+        btn.textContent = modTk('modules.acp.copiedShort', '✓ 已复制');
+        setTimeout(function(){ btn.textContent = modTk('home.access.copySsh', '复制 SSH 命令'); }, 1400);
+      }catch(_e){
+        homeToast('SSH: ' + currentSshCmd, 'info');
+      }
+    };
+
+    var hashMap = {
+      '#access-manage': 'all',
+      '#access-acp': 'acp-bridge',
+      '#access-cloudcli': 'cloudcli',
+      '#access-friday': 'friday',
+      '#access-terminal': 'terminal'
+    };
+    if(location.hash && hashMap[location.hash]){
+      var targetMod = hashMap[location.hash];
+      setTimeout(function(){ openAccessManageDialog(targetMod); }, 40);
+      try{ history.replaceState(null, '', location.pathname + location.search); }catch(_e){}
+    }
+  }
+  function bindAcpHome(){
+    var note = document.getElementById('acpHomeNote');
+    function showNote(ok, text){
+      if(ok){
+        homeToast(text || '', 'ok');
+        if(note){ note.hidden = true; note.textContent = ''; }
+        return;
+      }
+      if(!note){
+        homeToast(text || '', 'err');
+        return;
+      }
+      note.hidden = !text;
+      note.textContent = text || '';
+      note.className = 'hint wb-note err';
+    }
+    var openBtn = document.getElementById('btnAcpOpenAion');
+    if(openBtn) openBtn.onclick = async function(){
+      try{
+        var r = await fetch('/api/acp/open-aionui', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        var j = await r.json();
+        showNote(!!(j && j.ok), (j && j.ok) ? ((window.TaktI18n ? TaktI18n.tk('modules.acp.opened') : null) || '已请求启动 AionUi') : ((j && j.error) || '启动失败'));
+      }catch(e){ showNote(false, String(e && e.message || e)); }
+    };
+    var syncAionBtn = document.getElementById('btnAcpSyncAion');
+    if(syncAionBtn) syncAionBtn.onclick = async function(){
+      try{
+        var r = await fetch('/api/acp/sync-aionui', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowRestart: false }) });
+        var j = await r.json();
+        if(j && j.ok){
+          var extra = [];
+          if(j.mediaPatch && j.mediaPatch.ok && !j.mediaPatch.skipped) extra.push('已自动应用增强补丁');
+          else if(j.mediaPatch && j.mediaPatch.needsRestart) extra.push('增强补丁待重启 AionUi 生效');
+          if(j.vpsGuideSync && j.vpsGuideSync.mdSynced) extra.push('已同步 VPS 媒体规范');
+          var baseMsg = (window.TaktI18n ? TaktI18n.tk('modules.acp.aionSynced') : null) || '已同步到 AionUi';
+          showNote(true, baseMsg + (extra.length ? ' · ' + extra.join('，') : ''));
+        }else{
+          showNote(false, (j && j.error) || '同步失败');
+        }
+        await refreshAcpHome();
+      }catch(e){ showNote(false, String(e && e.message || e)); }
+    };
+    var syncBtn = document.getElementById('btnAcpSyncMounts');
+    if(syncBtn) syncBtn.onclick = async function(){
+      try{
+        var r = await fetch('/api/acp/sync-mounts', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        var j = await r.json();
+        showNote(!!(j && j.ok), (j && j.ok)
+          ? (((window.TaktI18n ? TaktI18n.tk('modules.acp.syncOk') : null) || '白名单已同步') + ' · ' + (j.mountCount || 0))
+          : ((j && j.error) || '同步失败'));
+        await refreshAcpHome();
+      }catch(e){ showNote(false, String(e && e.message || e)); }
+    };
+
+    var patchDlg = document.getElementById('dlgAionPatchConfig');
+    var patchBtn = document.getElementById('btnAcpPatchConfig');
+    var closePatchTop = document.getElementById('btnCloseAionPatchTop');
+    if(closePatchTop && patchDlg) closePatchTop.onclick = function(){ patchDlg.close(); };
+
+    function renderPatchDlg(ap){
+      var listEl = document.getElementById('aionPatchFeatureList');
+      var stEl = document.getElementById('aionPatchDlgStatus');
+      if(!listEl) return;
+      var catalog = (ap && Array.isArray(ap.featureCatalog) && ap.featureCatalog.length) ? ap.featureCatalog : [];
+      var feat = (ap && ap.features) || {};
+      listEl.innerHTML = '';
+      catalog.forEach(function(item){
+        var checked = feat[item.id] !== false;
+        var row = document.createElement('label');
+        row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);cursor:pointer';
+        var cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = item.id;
+        cb.checked = checked;
+        cb.style.cssText = 'margin-top:3px;accent-color:#5b9dff';
+        var textWrap = document.createElement('div');
+        var title = document.createElement('div');
+        title.style.cssText = 'font-weight:650;font-size:12.5px;color:#e8eef8';
+        title.textContent = item.labelZh || item.id;
+        var desc = document.createElement('div');
+        desc.style.cssText = 'font-size:11.5px;color:var(--muted,#9aa8bf);margin-top:2px;line-height:1.4';
+        desc.textContent = item.descZh || '';
+        textWrap.appendChild(title);
+        textWrap.appendChild(desc);
+        row.appendChild(cb);
+        row.appendChild(textWrap);
+        listEl.appendChild(row);
+      });
+      if(stEl){
+        var task = (ap && ap.logonTask) || {};
+        var guardTxt = task.exists ? ('开机自愈计划任务已就绪（' + (task.state || 'ready') + '）') : '开机自愈计划任务未注册';
+        var lockTxt = (ap && ap.locked) ? ' · AionUi 正在运行（应用改动时可能需要自动重启 AionUi）' : '';
+        stEl.textContent = guardTxt + lockTxt;
+      }
+    }
+
+    function collectPatchDlgFeatures(){
+      var out = {};
+      var listEl = document.getElementById('aionPatchFeatureList');
+      if(!listEl) return out;
+      listEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb){
+        out[cb.value] = !!cb.checked;
+      });
+      return out;
+    }
+
+    if(patchBtn && patchDlg){
+      patchBtn.onclick = async function(){
+        try{
+          var r = await fetch('/api/acp/aionui-media-patch/status');
+          var ap = await r.json();
+          renderPatchDlg(ap);
+          if(typeof patchDlg.showModal === 'function') patchDlg.showModal();
+          else patchDlg.setAttribute('open', '');
+        }catch(e){
+          homeToast('读取补丁状态失败：' + String(e && e.message || e), 'err');
+        }
+      };
+      patchDlg.querySelectorAll('[data-patch-preset]').forEach(function(pb){
+        pb.onclick = function(){
+          var kind = pb.getAttribute('data-patch-preset');
+          var mediaKeys = { mediaInlinePlayer: 1, galleryLightbox: 1, imageCopyDownload: 1, pathCompat: 1 };
+          var listEl = document.getElementById('aionPatchFeatureList');
+          if(!listEl) return;
+          listEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb){
+            if(kind === 'all') cb.checked = true;
+            else if(kind === 'none') cb.checked = false;
+            else if(kind === 'media') cb.checked = !!mediaKeys[cb.value];
+          });
+        };
+      });
+      var saveOnlyBtn = document.getElementById('btnAionPatchSaveOnly');
+      if(saveOnlyBtn) saveOnlyBtn.onclick = async function(){
+        try{
+          var r = await fetch('/api/acp/aionui-media-patch/features', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ features: collectPatchDlgFeatures() }),
+          });
+          var j = await r.json();
+          homeToast(j && j.ok ? '已保存补丁功能勾选偏好' : ((j && j.error) || '保存失败'), (j && j.ok) ? 'ok' : 'err');
+          await refreshAcpHome();
+          if(j && j.ok) renderPatchDlg(j);
+        }catch(e){ homeToast(String(e && e.message || e), 'err'); }
+      };
+      var applyBtn = document.getElementById('btnAionPatchApply');
+      if(applyBtn) applyBtn.onclick = async function(){
+        var feats = collectPatchDlgFeatures();
+        applyBtn.disabled = true;
+        try{
+          var r = await fetch('/api/acp/aionui-media-patch/install', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ features: feats, allowRestart: false }),
+          });
+          var j = await r.json();
+          if(j && !j.ok && j.needsRestart){
+            if(window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并立即应用你勾选的补丁？')){
+              var r2 = await fetch('/api/acp/aionui-media-patch/install', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ features: feats, allowRestart: true }),
+              });
+              j = await r2.json();
+            }
+          }
+          homeToast(j && j.ok ? (j.uninstalledAll ? '已按勾选还原为原版 AionUi' : '已按你的勾选应用 AionUi 增强补丁') : ((j && j.error) || '应用失败'), (j && j.ok) ? 'ok' : 'err');
+          await refreshAcpHome();
+          if(j && j.status) renderPatchDlg(j.status);
+        }catch(e){ homeToast(String(e && e.message || e), 'err'); }
+        finally{ applyBtn.disabled = false; }
+      };
+      var regBtn = document.getElementById('btnAionPatchRegGuard');
+      if(regBtn) regBtn.onclick = async function(){
+        try{
+          var r = await fetch('/api/acp/aionui-media-patch/register-guard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+          var j = await r.json();
+          homeToast(j && j.ok ? '已注册开机自愈计划任务（更新后自动按勾选恢复）' : ((j && j.error) || '注册失败'), (j && j.ok) ? 'ok' : 'err');
+          var r2 = await fetch('/api/acp/aionui-media-patch/status');
+          renderPatchDlg(await r2.json());
+          await refreshAcpHome();
+        }catch(e){ homeToast(String(e && e.message || e), 'err'); }
+      };
+      var unBtn = document.getElementById('btnAionPatchUninstall');
+      if(unBtn) unBtn.onclick = async function(){
+        try{
+          var r = await fetch('/api/acp/aionui-media-patch/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowRestart: false }) });
+          var j = await r.json();
+          if(j && !j.ok && j.needsRestart){
+            if(window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并还原原版？')){
+              var r2 = await fetch('/api/acp/aionui-media-patch/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowRestart: true }) });
+              j = await r2.json();
+            }
+          }
+          homeToast(j && j.ok ? '已还原 AionUi 原版' : ((j && j.error) || '还原失败'), (j && j.ok) ? 'ok' : 'err');
+          await refreshAcpHome();
+        }catch(e){ homeToast(String(e && e.message || e), 'err'); }
+      };
+    }
+  }
+  bindHomeModuleToggles();
+  bindAcpHome();
+  loadFastPrefsModules();
+  refreshAcpHome();
+  setInterval(refreshAcpHome, 20000);
+
   function reRenderLocaleUi(){
     try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
+    try{ if(lastClaudeUsage){ applyClaudeUsageMini(lastClaudeUsage); renderQuotaDialog(lastClaudeUsage); } }catch(_eUsage){}
+    try{ if(lastBridgeStatus) renderBridgeHome(lastBridgeStatus); }catch(_eBr){}
+    try{ if(lastHub) renderHubAppVer(lastHub); }catch(_eHubVer){}
+    try{ if(lastFriday) renderFriday(lastFriday); }catch(_eFri){}
+    try{ replayFridayNote(); }catch(_eFri2){}
+    try{ paintModulesHome({ modules: lastModulesById, acp: lastAcpData }); }catch(_eMod){}
     try{ renderVpsIpMasked(); }catch(_eVis){}
     try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk){}
     var p = loadHub();
@@ -1948,6 +3673,8 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
         applyClaudeUsageMini(lastClaudeUsage);
         renderQuotaDialog(lastClaudeUsage);
       }
+      try{ paintModulesHome({ modules: lastModulesById, acp: lastAcpData }); }catch(_eMod2){}
+      try{ setRemoteBadge(remoteAccessState.enabled); }catch(_eRem2){}
       try{ renderVpsIpMasked(); }catch(_eVis2){}
       try{ if (lastVpsDisk) renderVpsDiskUi(lastVpsDisk, {}); }catch(_eDisk2){}
       try{
@@ -1962,4 +3689,5 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   window.addEventListener('takt:locale-change', reRenderLocaleUi);
 })();
 </script>
+<div class="home-toast-host" id="homeToastHost" aria-live="polite"></div>
 </body></html>

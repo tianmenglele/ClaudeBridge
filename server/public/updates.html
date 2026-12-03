@@ -43,6 +43,11 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 
 .tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media (max-width:780px){.tools-grid{grid-template-columns:1fr}}
+.tools-wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}
+#toolsPanel .tools-wrap > .tools-grid{display:contents}
+@media (max-width:980px){.tools-wrap{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:680px){.tools-wrap{grid-template-columns:1fr}}
+.friday-up-actions{display:flex;flex-wrap:wrap;gap:8px}
 
 .tool-card{
   background:#0d111a;border:1px solid var(--line);border-radius:10px;padding:16px 18px;
@@ -140,6 +145,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <a href="/home.html">概览主页</a>
   <a href="/settings.html">目录与设置</a>
   <a href="/bridge.html">本机桥接</a>
+  <a href="/modules" data-i18n="nav.modules">模块</a>
   <a class="on" href="/updates.html">组件更新</a>
   <a href="/monitor.html">环境监测</a>
   <a href="/rescue.html">网络急救</a>
@@ -206,7 +212,33 @@ button:disabled{opacity:.55;cursor:not-allowed}
         <h2>VPS 远端组件</h2>
         <span id="toolsCheckedHint">当前 / 最新版</span>
       </div>
-      <div class="tools-grid" id="toolsGrid"></div>
+      <div class="tools-wrap" id="fridayToolsWrap">
+        <div class="tools-grid" id="toolsGrid"></div>
+        <article class="tool-card" id="cardFridayUpdates" aria-label="Friday 远端节点与队长补丁">
+          <div class="tool-main">
+            <div class="tool-info">
+              <div class="tool-title">
+                <b data-i18n="friday.up.title">Friday 远端节点与队长补丁</b>
+                <span class="tag" id="fridayUpBadge" data-i18n="friday.up.checking">检测中…</span>
+              </div>
+              <div class="ver-row">
+                <span><span data-i18n="friday.up.localVer">本机 Friday 版本</span> <strong id="fridayLocalVer">—</strong></span>
+                <span><span data-i18n="friday.up.remoteVer">VPS friday-code 版本</span> <strong id="fridayRemoteVer">—</strong></span>
+              </div>
+              <div class="ver-row">
+                <span><span data-i18n="friday.up.patchLabel">队长补丁</span> <strong id="fridayPatchState" data-i18n="friday.status.checking">检测中</strong></span>
+              </div>
+              <p class="up-desc" id="fridayZhPatchHint" hidden data-i18n="friday.up.zhHint">检测到 zh-hans-patch 汉化补丁</p>
+            </div>
+          </div>
+          <div class="friday-up-actions">
+            <button type="button" id="btnFridayRemoteUpdate" data-i18n="friday.up.btnUpdate">升级远端节点</button>
+            <button type="button" class="warn-btn" id="btnFridayPatchApply" data-i18n="friday.up.btnApply">应用/重打队长补丁</button>
+            <button type="button" id="btnFridayPatchRestore" data-i18n="friday.up.btnRestore">还原原版</button>
+          </div>
+          <p class="up-desc" id="fridayUpNote" data-i18n-skip hidden></p>
+        </article>
+      </div>
       <pre class="mono" id="upgradeLog" hidden></pre>
     </section>
 
@@ -688,6 +720,7 @@ function renderOverview(data){
   $('upMeta').textContent = bits.join(' · ');
 
   Object.keys(itemStates).forEach(function(k){ applyItemUi(k); });
+  refreshFridayUpdates();
 }
 
 async function loadOverview(probeRemote, probeNpm){
@@ -936,6 +969,159 @@ $('btnSyncAllRules').onclick = function(){
   if (fold) fold.open = true;
   runJobs(collectAllRuleJobs());
 };
+
+var lastFridayUp = null;
+var fridayUpBusy = false;
+function fridayText(key){
+  try { if (window.TaktI18n && typeof TaktI18n.tk === 'function') return TaktI18n.tk(key); } catch (_e) {}
+  return key;
+}
+function setFridayKey(el, key){
+  if (!el || !key) return;
+  el.setAttribute('data-i18n', key);
+  el.textContent = fridayText(key);
+}
+function paintFridayUpNote(kind, key, detail){
+  var el = $('fridayUpNote');
+  if (!el) return;
+  el.dataset.fridayNoteKey = key || '';
+  el.dataset.fridayNoteDetail = detail || '';
+  el.className = 'up-desc';
+  el.style.color = kind === 'err' ? 'var(--bad)' : kind === 'ok' ? 'var(--ok)' : 'var(--muted)';
+  if (!key) { el.hidden = true; el.textContent = ''; return; }
+  el.hidden = false;
+  var text = fridayText(key);
+  el.textContent = detail ? (text + detail) : text;
+}
+function replayFridayUpNote(){
+  var el = $('fridayUpNote');
+  if (!el || !el.dataset.fridayNoteKey) return;
+  var kind = el.style.color.indexOf('bad') >= 0 ? 'err' : (el.style.color.indexOf('ok') >= 0 ? 'ok' : 'info');
+  paintFridayUpNote(kind, el.dataset.fridayNoteKey, el.dataset.fridayNoteDetail || '');
+}
+function asFridayUpStatus(j){
+  if (!j || j.missing || j.offline) return null;
+  if (j.snapshot && typeof j.snapshot === 'object' && (j.snapshot.local || j.snapshot.patch || j.snapshot.remote)) return j.snapshot;
+  if (j.status && typeof j.status === 'object' && (j.status.local || j.status.patch || j.status.remote || j.status.ready != null)) return j.status;
+  if (j.local || j.patch || j.remote) return j;
+  return null;
+}
+async function fridayApi(url, opt){
+  try {
+    var r = await fetch(url, Object.assign({ headers: { Origin: location.origin, 'Content-Type': 'application/json' } }, opt || {}));
+    var j = {};
+    try { j = await r.json(); } catch (_e) { j = {}; }
+    if (!j || typeof j !== 'object') j = {};
+    j.httpStatus = r.status;
+    if (r.status === 404) j.missing = true;
+    if (!r.ok && j.ok !== true) j.ok = false;
+    return j;
+  } catch (e) {
+    return { ok: false, offline: true, error: (e && e.message) || String(e) };
+  }
+}
+function updatesPatchKey(patch, remote){
+  var s = String((patch && patch.status) || '').toLowerCase().replace(/[\s_]+/g, '-');
+  if (s === 'anchor-changed' || s === 'anchor' || s === 'anchorchanged' || s === 'incompatible') return 'friday.patch.anchor';
+  if (s === 'needs-reapply-after-update' || s === 'reapply-after-update' || s === 'stale-after-update') return 'friday.patch.reapplyAfter';
+  if (s === 'not-applied' || s === 'needs-reapply' || s === 'reapply' || s === 'stale' || s === 'dirty' || s === 'mismatch') return 'friday.patch.reapply';
+  if (s === 'ok' || s === 'applied' || s === 'effective' || s === 'current' || s === 'active') {
+    if (remote && remote.versionOutdated) return 'friday.patch.reapplyAfter';
+    return 'friday.patch.ok';
+  }
+  if (!s || s === 'missing' || s === 'not-installed' || s === 'absent' || s === 'none' || s === 'uninstalled' || s === 'unknown') return 'friday.patch.missing';
+  return 'friday.patch.reapply';
+}
+function renderFridayUpdates(st){
+  if (!st) return;
+  lastFridayUp = st;
+  var local = st.local || {};
+  var remote = st.remote || {};
+  var patch = st.patch || {};
+  var localVer = local.version ? String(local.version) : '';
+  var remoteVer = remote.remoteVersion ? String(remote.remoteVersion) : '';
+  if ($('fridayLocalVer')) $('fridayLocalVer').textContent = localVer || '—';
+  if ($('fridayRemoteVer')) $('fridayRemoteVer').textContent = remoteVer || '—';
+  var outdated = remote.versionOutdated === true || (!!localVer && !!remoteVer && localVer !== remoteVer);
+  var badgeKey = remote.versionOutdated !== true && !remoteVer ? 'friday.up.unknown' : (outdated ? 'friday.up.outdated' : (localVer || remoteVer ? 'friday.up.current' : 'friday.up.unknown'));
+  var badge = $('fridayUpBadge');
+  if (badge && !fridayUpBusy) {
+    setFridayKey(badge, badgeKey);
+    badge.className = 'tag' + (badgeKey === 'friday.up.outdated' ? ' upd' : (badgeKey === 'friday.up.current' ? ' ok' : ''));
+  }
+  var patchKey = updatesPatchKey(patch, remote);
+  var patchEl = $('fridayPatchState');
+  if (patchEl) setFridayKey(patchEl, patchKey);
+  var zh = $('fridayZhPatchHint');
+  if (zh) zh.hidden = !(patch && patch.zhPatchDetected);
+  var card = $('cardFridayUpdates');
+  if (card) {
+    card.classList.toggle('has-up', outdated || patchKey === 'friday.patch.reapply' || patchKey === 'friday.patch.reapplyAfter' || patchKey === 'friday.patch.anchor');
+  }
+}
+async function refreshFridayUpdates(force){
+  if (fridayUpBusy && !force) return;
+  var j = await fridayApi('/api/friday/status?deep=1');
+  var st = asFridayUpStatus(j);
+  if (!st) {
+    var note = $('fridayUpNote');
+    var keep = note && note.dataset.fridayNoteKey && note.dataset.fridayNoteKey !== 'friday.up.err';
+    if (!keep) paintFridayUpNote('info', 'friday.up.err', '');
+    return;
+  }
+  renderFridayUpdates(st);
+  var noteEl = $('fridayUpNote');
+  if (noteEl && noteEl.dataset.fridayNoteKey === 'friday.up.err') paintFridayUpNote('', '', '');
+}
+async function fridayUpAction(btn, busyKey, path, body, okKey){
+  if (fridayUpBusy || !btn) return;
+  fridayUpBusy = true;
+  var prev = btn.getAttribute('data-i18n');
+  btn.disabled = true;
+  setFridayKey(btn, busyKey);
+  try {
+    var j = await fridayApi(path, { method: 'POST', body: JSON.stringify(body || {}) });
+    if (!j || j.missing || j.offline) {
+      paintFridayUpNote('info', 'friday.up.err', '');
+      return;
+    }
+    if (j.ok === false) {
+      paintFridayUpNote('err', 'friday.err.action', (j.error || j.reason || j.message || j.detail || ('HTTP ' + (j.httpStatus || ''))));
+      return;
+    }
+    paintFridayUpNote('ok', okKey, '');
+    var st = asFridayUpStatus(j);
+    if (st) renderFridayUpdates(st);
+    else await refreshFridayUpdates(true);
+  } catch (e) {
+    paintFridayUpNote('err', 'friday.err.action', (e && e.message) || String(e));
+  } finally {
+    fridayUpBusy = false;
+    btn.disabled = false;
+    if (prev) setFridayKey(btn, prev);
+    if (lastFridayUp) renderFridayUpdates(lastFridayUp);
+  }
+}
+function bindFridayUpdates(){
+  var updateBtn = $('btnFridayRemoteUpdate');
+  if (updateBtn) updateBtn.onclick = function(){
+    fridayUpAction(updateBtn, 'friday.up.busyUpdate', '/api/friday/remote/update', {}, 'friday.up.updated');
+  };
+  var applyBtn = $('btnFridayPatchApply');
+  if (applyBtn) applyBtn.onclick = function(){
+    if (!window.confirm(fridayText('friday.up.confirmApply'))) return;
+    fridayUpAction(applyBtn, 'friday.up.busyApply', '/api/friday/patch/apply', { restartFriday: true }, 'friday.up.applied');
+  };
+  var restoreBtn = $('btnFridayPatchRestore');
+  if (restoreBtn) restoreBtn.onclick = function(){
+    fridayUpAction(restoreBtn, 'friday.up.busyRestore', '/api/friday/patch/restore', { restartFriday: false }, 'friday.up.restored');
+  };
+}
+bindFridayUpdates();
+window.addEventListener('takt:locale-change', function(){
+  try { if (lastFridayUp) renderFridayUpdates(lastFridayUp); } catch (_e) {}
+  try { replayFridayUpNote(); } catch (_e2) {}
+});
 
 (async function(){
   await loadOverview(false, false);

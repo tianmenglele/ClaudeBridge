@@ -8,6 +8,11 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const cfg = require('../config');
+const {
+  normalizeModules,
+  deriveLegacyWorkbenchMode,
+  MODULE_CATALOG,
+} = require('./module-registry');
 
 const PREFS_FILE = path.join(cfg.TAKT_HOME, 'ui-prefs.json');
 const EXTRA_LINKS_DIRNAME = '_extra_dirs';
@@ -72,6 +77,26 @@ function normalizeClaudeModels(raw) {
   };
 }
 
+const WORKBENCH_MODES = ['cloudcli', 'friday', 'both'];
+const FRIDAY_OPEN_MODES = ['desktop', 'browser'];
+
+/** cloudcli stays the default so existing installs keep the current workbench. */
+function normalizeWorkbenchMode(raw) {
+  const mode = String(raw == null ? '' : raw).trim().toLowerCase();
+  return WORKBENCH_MODES.includes(mode) ? mode : 'cloudcli';
+}
+
+function normalizeFridayOpenMode(raw) {
+  const mode = String(raw == null ? '' : raw).trim().toLowerCase();
+  return FRIDAY_OPEN_MODES.includes(mode) ? mode : 'desktop';
+}
+
+function normalizeFridayExePath(raw) {
+  const text = stripPathQuotes(raw);
+  if (!text || /[\r\n\0]/.test(text) || !looksAbsolute(text)) return '';
+  return text.slice(0, 260);
+}
+
 function defaults() {
   return {
     workDir: '',
@@ -91,6 +116,29 @@ function defaults() {
     },
     cloudcliRemoteAccess: normalizeCloudcliRemoteAccess({ enabled: false, acked: false }),
     vpsDirectAccess: { enabled: false, port: 31443, acked: false },
+    aionuiRemoteAccess: {
+      enabled: false,
+      port: 24443,
+      localPort: 25808,
+      domain: '',
+      tunnelUser: 'aiontunnel',
+      keyPath: '',
+      acked: false,
+    },
+    aionuiPatchFeatures: {
+      mediaInlinePlayer: true,
+      galleryLightbox: true,
+      imageCopyDownload: true,
+      universalPaste: true,
+      contextMenu: true,
+      quotaWidget: true,
+      pathCompat: true,
+    },
+    workbenchMode: 'cloudcli',
+    modules: normalizeModules(null, { workbenchMode: 'cloudcli', cloudcliRemoteAccess: { enabled: false } }),
+    fridayAutoStartTunnel: false,
+    fridayOpenMode: 'desktop',
+    fridayExePath: '',
     updatedAt: null,
   };
 }
@@ -884,11 +932,53 @@ function load() {
             };
           }
         }
+        if (raw.aionuiRemoteAccess && typeof raw.aionuiRemoteAccess === 'object') {
+          try {
+            const ara = require('./aionui-remote-access');
+            out.aionuiRemoteAccess = ara.normalizeAionUiRemoteAccess(raw.aionuiRemoteAccess);
+          } catch {
+            out.aionuiRemoteAccess = {
+              enabled: raw.aionuiRemoteAccess.enabled === true,
+              port: Number(raw.aionuiRemoteAccess.port) || 24443,
+              localPort: Number(raw.aionuiRemoteAccess.localPort) || 25808,
+              domain: String(raw.aionuiRemoteAccess.domain || ''),
+              tunnelUser: String(raw.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
+              keyPath: String(raw.aionuiRemoteAccess.keyPath || ''),
+              acked: raw.aionuiRemoteAccess.acked === true,
+            };
+          }
+        }
+        if (raw.aionuiPatchFeatures && typeof raw.aionuiPatchFeatures === 'object') {
+          try {
+            const amp = require('./aionui-media-patch');
+            out.aionuiPatchFeatures = amp.normalizePatchFeatures(raw.aionuiPatchFeatures);
+          } catch {
+            out.aionuiPatchFeatures = { ...out.aionuiPatchFeatures, ...raw.aionuiPatchFeatures };
+          }
+        }
         if (raw.locale != null) out.locale = normalizeLocale(raw.locale);
         if (raw.closeAction != null) out.closeAction = normalizeCloseAction(raw.closeAction);
         if (raw.claudeModels && typeof raw.claudeModels === 'object') {
           out.claudeModels = normalizeClaudeModels(raw.claudeModels);
         }
+        if (raw.workbenchMode != null) out.workbenchMode = normalizeWorkbenchMode(raw.workbenchMode);
+        if (Object.prototype.hasOwnProperty.call(raw, 'modules')) {
+          out.modules = normalizeModules(raw.modules, {
+            workbenchMode: out.workbenchMode,
+            cloudcliRemoteAccess: out.cloudcliRemoteAccess,
+          });
+        } else {
+          // No modules on disk → migrate from legacy workbenchMode / remote-access.
+          out.modules = normalizeModules(null, {
+            workbenchMode: out.workbenchMode,
+            cloudcliRemoteAccess: out.cloudcliRemoteAccess,
+          });
+        }
+        if (Object.prototype.hasOwnProperty.call(raw, 'fridayAutoStartTunnel')) {
+          out.fridayAutoStartTunnel = raw.fridayAutoStartTunnel === true;
+        }
+        if (raw.fridayOpenMode != null) out.fridayOpenMode = normalizeFridayOpenMode(raw.fridayOpenMode);
+        if (typeof raw.fridayExePath === 'string') out.fridayExePath = normalizeFridayExePath(raw.fridayExePath);
         if (raw.updatedAt) out.updatedAt = raw.updatedAt;
       }
     }
@@ -898,6 +988,16 @@ function load() {
   out.locale = normalizeLocale(out.locale);
   out.closeAction = normalizeCloseAction(out.closeAction);
   out.claudeModels = normalizeClaudeModels(out.claudeModels);
+  out.workbenchMode = normalizeWorkbenchMode(out.workbenchMode);
+  out.modules = normalizeModules(out.modules, {
+    workbenchMode: out.workbenchMode,
+    cloudcliRemoteAccess: out.cloudcliRemoteAccess,
+  });
+  // Keep legacy enum aligned with modules without forcing modules back on.
+  out.workbenchMode = deriveLegacyWorkbenchMode(out.modules, out.workbenchMode);
+  out.fridayAutoStartTunnel = out.fridayAutoStartTunnel === true;
+  out.fridayOpenMode = normalizeFridayOpenMode(out.fridayOpenMode);
+  out.fridayExePath = normalizeFridayExePath(out.fridayExePath);
   if (!out.projects.length && (out.workDir || out.extraDirs.length)) {
     out.projects = normalizeProjects([], out.workDir, out.extraDirs);
   }
@@ -927,7 +1027,14 @@ function save(partial) {
       },
     });
   }
-  if (partial && Object.prototype.hasOwnProperty.call(partial, 'cloudcliRemoteAccess') && partial.cloudcliRemoteAccess && typeof partial.cloudcliRemoteAccess === 'object') {
+  const hasModulesPatch = partial && Object.prototype.hasOwnProperty.call(partial, 'modules');
+  const hasWorkbenchPatch = partial && Object.prototype.hasOwnProperty.call(partial, 'workbenchMode');
+  const hasRemoteAccessPatch = partial
+    && Object.prototype.hasOwnProperty.call(partial, 'cloudcliRemoteAccess')
+    && partial.cloudcliRemoteAccess
+    && typeof partial.cloudcliRemoteAccess === 'object';
+
+  if (hasRemoteAccessPatch) {
     cur.cloudcliRemoteAccess = normalizeCloudcliRemoteAccess({
       ...(cur.cloudcliRemoteAccess || {}),
       ...partial.cloudcliRemoteAccess,
@@ -948,6 +1055,36 @@ function save(partial) {
       };
     }
   }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'aionuiRemoteAccess') && partial.aionuiRemoteAccess && typeof partial.aionuiRemoteAccess === 'object') {
+    try {
+      const ara = require('./aionui-remote-access');
+      cur.aionuiRemoteAccess = ara.normalizeAionUiRemoteAccess({
+        ...(cur.aionuiRemoteAccess || {}),
+        ...partial.aionuiRemoteAccess,
+      });
+    } catch {
+      cur.aionuiRemoteAccess = {
+        enabled: partial.aionuiRemoteAccess.enabled === true,
+        port: Number(partial.aionuiRemoteAccess.port) || 24443,
+        localPort: Number(partial.aionuiRemoteAccess.localPort) || 25808,
+        domain: String(partial.aionuiRemoteAccess.domain || ''),
+        tunnelUser: String(partial.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
+        keyPath: String(partial.aionuiRemoteAccess.keyPath || ''),
+        acked: partial.aionuiRemoteAccess.acked === true,
+      };
+    }
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'aionuiPatchFeatures') && partial.aionuiPatchFeatures && typeof partial.aionuiPatchFeatures === 'object') {
+    try {
+      const amp = require('./aionui-media-patch');
+      cur.aionuiPatchFeatures = amp.normalizePatchFeatures({
+        ...(cur.aionuiPatchFeatures || {}),
+        ...partial.aionuiPatchFeatures,
+      });
+    } catch {
+      cur.aionuiPatchFeatures = { ...(cur.aionuiPatchFeatures || {}), ...partial.aionuiPatchFeatures };
+    }
+  }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'locale')) {
     cur.locale = normalizeLocale(partial.locale);
   }
@@ -959,6 +1096,69 @@ function save(partial) {
       ...(cur.claudeModels || {}),
       ...partial.claudeModels,
     });
+  }
+  if (hasWorkbenchPatch) {
+    cur.workbenchMode = normalizeWorkbenchMode(partial.workbenchMode);
+  }
+  if (hasModulesPatch) {
+    cur.modules = normalizeModules(partial.modules, {
+      workbenchMode: cur.workbenchMode,
+      cloudcliRemoteAccess: cur.cloudcliRemoteAccess,
+    });
+  }
+  // Bidirectional sync: modules ↔ workbenchMode ↔ remote-access
+  // When both modules + workbenchMode are patched, modules wins (toggleModule sends both).
+  if (hasModulesPatch) {
+    cur.workbenchMode = deriveLegacyWorkbenchMode(cur.modules, cur.workbenchMode);
+    const raOn = !!(cur.modules['remote-access'] && cur.modules['remote-access'].enabled);
+    cur.cloudcliRemoteAccess = normalizeCloudcliRemoteAccess({
+      ...(cur.cloudcliRemoteAccess || {}),
+      enabled: raOn,
+    });
+  } else if (hasWorkbenchPatch) {
+    const mode = cur.workbenchMode;
+    const nextMods = normalizeModules(cur.modules, {
+      workbenchMode: mode,
+      cloudcliRemoteAccess: cur.cloudcliRemoteAccess,
+    });
+    if (mode === 'friday') {
+      nextMods.cloudcli = { enabled: false };
+      nextMods.friday = { enabled: true };
+    } else if (mode === 'both') {
+      nextMods.cloudcli = { enabled: true };
+      nextMods.friday = { enabled: true };
+    } else {
+      nextMods.cloudcli = { enabled: true };
+      nextMods.friday = { enabled: false };
+    }
+    cur.modules = nextMods;
+  }
+  if (hasRemoteAccessPatch && !hasModulesPatch) {
+    const nextMods = normalizeModules(cur.modules, {
+      workbenchMode: cur.workbenchMode,
+      cloudcliRemoteAccess: cur.cloudcliRemoteAccess,
+    });
+    nextMods['remote-access'] = { enabled: cur.cloudcliRemoteAccess.enabled === true };
+    cur.modules = nextMods;
+    // Keep workbenchMode aligned after remote-access-only edits.
+    cur.workbenchMode = deriveLegacyWorkbenchMode(cur.modules, cur.workbenchMode);
+  }
+  // Final normalize pass so persisted shape is always catalog-complete.
+  cur.modules = normalizeModules(cur.modules, {
+    workbenchMode: cur.workbenchMode,
+    cloudcliRemoteAccess: cur.cloudcliRemoteAccess,
+  });
+  if (hasModulesPatch || (!hasWorkbenchPatch && hasRemoteAccessPatch)) {
+    cur.workbenchMode = deriveLegacyWorkbenchMode(cur.modules, cur.workbenchMode);
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'fridayAutoStartTunnel')) {
+    cur.fridayAutoStartTunnel = partial.fridayAutoStartTunnel === true;
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'fridayOpenMode')) {
+    cur.fridayOpenMode = normalizeFridayOpenMode(partial.fridayOpenMode);
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'fridayExePath')) {
+    cur.fridayExePath = normalizeFridayExePath(partial.fridayExePath);
   }
 
   const hasProjectsField = partial && Object.prototype.hasOwnProperty.call(partial, 'projects') && Array.isArray(partial.projects);
@@ -1031,6 +1231,14 @@ module.exports = {
   normalizeLocale,
   normalizeCloseAction,
   normalizeClaudeModels,
+  normalizeWorkbenchMode,
+  normalizeFridayOpenMode,
+  normalizeFridayExePath,
+  normalizeModules,
+  deriveLegacyWorkbenchMode,
+  MODULE_CATALOG,
+  WORKBENCH_MODES,
+  FRIDAY_OPEN_MODES,
   CLOSE_ACTIONS,
   describeLocalTools,
   detectLocalTools,

@@ -14,8 +14,18 @@ function check(name, ok, detail) {
   if (!ok) failed.push(name);
 }
 
-// 彻底隔离自检环境：使用独立临时 TAKT_HOME，绝不读写或污染用户真实的 ~/.takt-ai 配置与工程 work/ 目录
+// 彻底隔离自检环境：临时目录同时覆盖 TAKT_HOME 与 CLAUDEBRIDGE_HOME（后者优先），
+// 绝不读写或污染用户真实的 ~/.takt-ai 配置与工程 work/ 目录。
 const selfcheckHome = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-selfcheck-home-'));
+process.env.TAKT_HOME = selfcheckHome;
+process.env.CLAUDEBRIDGE_HOME = selfcheckHome;
+process.env.PORT = port;
+process.env.TAKT_PORT = port;
+process.env.CLAUDEBRIDGE_PORT = port;
+const mcpPort = String(21000 + Math.floor(Math.random() * 2000));
+delete process.env.MAC_MCP_PORT;
+process.env.TAKT_MCP_PORT = mcpPort;
+process.env.CLAUDEBRIDGE_MCP_PORT = mcpPort;
 
 function cleanupTemp() {
   try { fs.rmSync(selfcheckHome, { recursive: true, force: true }); } catch {}
@@ -168,13 +178,13 @@ check(
 
 const openJs = fs.readFileSync(path.join(root, 'server/public/claudebridge-open-workbench.js'), 'utf8');
 check('openUsesEnsure', /\/api\/cloudcli\/ensure/.test(openJs));
-check('openCloudcliPrimary', /CloudCLI/.test(openJs) && /dockterm/i.test(openJs));
+check('openCloudcliPrimary', /CloudCLI/.test(openJs) && /data-open-workbench/.test(openJs) && /65000/.test(openJs));
+check('openNoDocktermFallback', !/allowDocktermFallback|forceDockterm|dockterm-fallback/i.test(openJs));
 
 const html = fs.readFileSync(path.join(root, 'server/public/index.html'), 'utf8');
-check('indexBounceCloudcli', /location\.replace/.test(html) && /cloudcli\/status/.test(html));
-check('docktermFallbackOnly', /DockTerm 兜底|dockterm=1/.test(html));
-check('docktermBlockShell', /本会话未启动 Claude（Shell 状态）/.test(html));
-check('docktermAddDir', /claude-add-dirs/.test(html) && /taktAddDirShell|--add-dir/.test(html));
+check('indexCloudcliDiag', /CloudCLI 不可用/.test(html) && /errorCode/.test(html) && /fixSteps/.test(html));
+check('indexNoDocktermUi', !/dockterm=1|takt_force_dockterm|DockTerm|xterm|tmux/i.test(html));
+check('indexRetryEnsure', /\/api\/cloudcli\/ensure/.test(html) && /重试/.test(html));
 
 const prefsJs = fs.readFileSync(path.join(root, 'server/ui-prefs.js'), 'utf8');
 check(
@@ -342,10 +352,11 @@ check(
 })();
 
 const idxSrc = fs.readFileSync(path.join(root, 'server/public/index.html'), 'utf8');
-check('xtermSafeFit', /function safeFitTerminal/.test(idxSrc) && !/\.fitAddon\.fit\(\)/.test(idxSrc.replace(/function safeFitTerminal[\s\S]*?^      \}/m, '')));
+// DockTerm/xterm removed: index is a minimal CloudCLI diag page (no terminal fit helpers).
+check('xtermSafeFit', !/safeFitTerminal|fitAddon|\.fit\(\)/.test(idxSrc) && !/xterm/i.test(idxSrc));
 check('prefsExtraLinks', /syncExtraDirLinks/.test(prefsJs) && /_extra_dirs/.test(prefsJs) && /describeExtraDirs/.test(prefsJs));
 check('prefsStripQuotes', /stripPathQuotes/.test(prefsJs));
-check('indexSafeFit', /safeFitTerminal/.test(html));
+check('indexSafeFit', /CloudCLI 不可用/.test(html) && /errorCode/.test(html) && !/safeFitTerminal/.test(html));
 
 const home = fs.readFileSync(path.join(root, 'server/public/home.html'), 'utf8');
 check('homeDashboardApi', /\/api\/dashboard/.test(home));
@@ -856,6 +867,16 @@ const updates = fs.readFileSync(path.join(root, 'server/public/updates.html'), '
 check('updatesPageCore', /\/api\/updates\/overview/.test(updates) && /\/api\/updates\/check/.test(updates) && /\/api\/updates\/upgrade/.test(updates));
 check('updatesToolsAndUpstream', /btnUpgradeAll/.test(updates) && /btnSyncAllRules/.test(updates) && /upstreamPanel/.test(updates) && /data-tool-id|data-sync-id/.test(updates));
 check(
+  'fridayDualCardsPresent',
+  /id="cardFridayWorkbench"/.test(home) &&
+    /id="cardCloudcliWorkbench"/.test(home) &&
+    /id="btnLaunchWorkbench"/.test(home) &&
+    /id="fridayPrefBar"/.test(home) &&
+    /id="cardFridayUpdates"/.test(updates) &&
+    /\/api\/friday\/status/.test(home) &&
+    /\/api\/friday\/status/.test(updates)
+);
+check(
   'updatesPerItemProgressQueue',
   /itemStates/.test(updates) &&
     /function runJobs/.test(updates) &&
@@ -939,7 +960,23 @@ check('shellTrayMenu', /打开 CloudCLI 工作台/.test(mainForm) && /显示桌�
 }
 check('shellSingleFlightWebView', /_webviewInitTask/.test(mainForm) && /EnsureWebViewCoreAsync/.test(mainForm) && /HasConfiguredWorkbenchOnDisk/.test(mainForm));
 const trayPopupCs = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/TrayPopupForm.cs'), 'utf8');
-check('trayCompactFlyout', /class TrayPopupForm/.test(trayPopupCs) && /260,\s*182/.test(trayPopupCs) && /ShowTrayPopup/.test(mainForm));
+check(
+  'trayCompactFlyout',
+  /class TrayPopupForm/.test(trayPopupCs) &&
+    /const int PopupWidth = 260;/.test(trayPopupCs) &&
+    /ClientSize = new Size\(PopupWidth, HeaderH \+ InfoH \+ InfoGap \+ ActionRowH \+ FooterGap \+ FooterH \+ ChromeV\);/.test(trayPopupCs) &&
+    /const int HeaderH = 26;/.test(trayPopupCs) &&
+    /const int InfoH = 76;/.test(trayPopupCs) &&
+    /const int InfoGap = 10;/.test(trayPopupCs) &&
+    /const int ActionRowH = 32;/.test(trayPopupCs) &&
+    /const int FooterGap = 8;/.test(trayPopupCs) &&
+    /const int FooterH = 18;/.test(trayPopupCs) &&
+    /const int ChromeV = 24;/.test(trayPopupCs) &&
+    !/\b_btnWork\b/.test(trayPopupCs) &&
+    !/\b_btnFriday\b/.test(trayPopupCs) &&
+    !/TrayOpenFriday/.test(trayPopupCs) &&
+    /ShowTrayPopup/.test(mainForm)
+);
 const programCs = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/Program.cs'), 'utf8');
 check('shellWakeEvent', /WakeEventName/.test(programCs) && /TrySignalWakeExisting/.test(programCs));
 const csprojText = fs.readFileSync(path.join(root, 'winapp/ClaudeBridge/ClaudeBridge.csproj'), 'utf8');
@@ -1125,6 +1162,7 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
   const mockSupportedWithEffort = [
     { value: 'default', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
     { value: 'opus', resolvedModel: 'claude-opus-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
+    { value: 'sonnet', resolvedModel: 'claude-sonnet-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
     { value: 'haiku', resolvedModel: 'claude-haiku-5-5', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] },
     { value: 'claude-opus-4-6', resolvedModel: 'claude-opus-4-6', supportsEffort: true, supportedEffortLevels: ['low', 'medium', 'high', 'max'] },
     { value: 'claude-haiku-4-5-20251001', resolvedModel: 'claude-haiku-4-5-20251001' },
@@ -1138,6 +1176,15 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
           {
             value: 'claude-opus-5-5',
             label: 'Opus 5.5',
+            isCustom: false,
+            effort: {
+              default: 'medium',
+              values: [{ value: 'low' }, { value: 'medium' }, { value: 'high' }, { value: 'xhigh' }, { value: 'max' }, { value: 'ultracode' }],
+            },
+          },
+          {
+            value: 'claude-sonnet-5-5',
+            label: 'Sonnet 5.5',
             isCustom: false,
             effort: {
               default: 'medium',
@@ -1195,6 +1242,22 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
   const reconciledMap = Object.fromEntries(reconciledOpts.map((o) => [o.value, o]));
   const effortValsOf = (o) => ((o && o.effort && Array.isArray(o.effort.values)) ? o.effort.values.map((v) => v.value).join(',') : '');
   const effortSummary = claudeModelsFilter.summarizeSupportedModels(mockSupportedWithEffort);
+  let creditsFilterOk = false;
+  const prevHideCreditsEnv = process.env.TAKT_HIDE_CREDITS_ONLY;
+  try {
+    delete process.env.TAKT_HIDE_CREDITS_ONLY;
+    const defaultShowAll = claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: false } } }) === false;
+    process.env.TAKT_HIDE_CREDITS_ONLY = '1';
+    const optInHideCredits =
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: false } } }) === true &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: true } } }) === false &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'api_key' }, windows: { extraUsage: { isEnabled: false } } }) === false &&
+      claudeModelsFilter.shouldHideCreditsOnlyModels(null, { extraUsageDisabledReason: 'org_level_disabled' }) === true;
+    creditsFilterOk = defaultShowAll && optInHideCredits;
+  } finally {
+    if (prevHideCreditsEnv === undefined) delete process.env.TAKT_HIDE_CREDITS_ONLY;
+    else process.env.TAKT_HIDE_CREDITS_ONLY = prevHideCreditsEnv;
+  }
   check(
     'claudeModelsFilterCore',
     JSON.stringify(coreOpts) === JSON.stringify(['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-haiku-5-5', 'my-custom-gateway-model']) &&
@@ -1213,16 +1276,14 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       !legacyNoCreditsOpts.includes('claude-fable-5-1') &&
       !legacyNoCreditsOpts.includes('claude-fable-5') &&
       legacyNoCredits.data.models._taktModelFilter.hiddenCreditsCount === 3 &&
-      effortValsOf(reconciledMap['claude-opus-5-5']) === 'low,medium,high,xhigh,max,ultracode' &&
+      effortValsOf(reconciledMap['claude-opus-5-5']) === 'low,medium,high,xhigh,max' &&
+      effortValsOf(reconciledMap['claude-sonnet-5-5']) === 'low,medium,high,xhigh,max' &&
       effortValsOf(reconciledMap['claude-haiku-5-5']) === 'low,medium,high,xhigh,max' &&
       effortValsOf(reconciledMap['claude-opus-4-6']) === 'low,medium,high,max' &&
       reconciledMap['claude-haiku-4-5-20251001'].effort === undefined &&
       effortValsOf(reconciledMap['custom-effort-model']) === 'low,high' &&
       Boolean(effortSummary.modelEfforts && effortSummary.modelEfforts['claude-haiku-4-5-20251001'] && effortSummary.modelEfforts['claude-haiku-4-5-20251001'].supportsEffort === false) &&
-      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: false } } }) === true &&
-      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'oauth', subscription: 'pro' }, windows: { extraUsage: { isEnabled: true } } }) === false &&
-      claudeModelsFilter.shouldHideCreditsOnlyModels({ account: { authType: 'api_key' }, windows: { extraUsage: { isEnabled: false } } }) === false &&
-      claudeModelsFilter.shouldHideCreditsOnlyModels(null, { extraUsageDisabledReason: 'org_level_disabled' }) === true &&
+      creditsFilterOk &&
       Boolean(parsedMeta && parsedMeta.overageModels[0] === 'Fable 5.2' && parsedMeta.extraUsageDisabledReason === 'org_level_disabled') &&
       passthrough === mockUpstream &&
       /normalizeClaudeModels/.test(uiPrefsSrc) &&
@@ -1247,7 +1308,8 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       /__taktRenderSig/.test(quotaWidgetSrc) &&
       /pickCurrentFiber/.test(quotaWidgetSrc) &&
       /findLivePropsFromRoot/.test(quotaWidgetSrc) &&
-      /ultracode/.test(quotaWidgetSrc) &&
+      !/makeValObjs\([^)]*ultracode/.test(quotaWidgetSrc) &&
+      !/rawHasUltra/.test(quotaWidgetSrc) &&
       /resolveModelEffortMeta/.test(quotaWidgetSrc) &&
       /lookupExactBuiltinEffort/.test(quotaWidgetSrc) &&
       /maybeSanitizeUnsupportedEffort/.test(quotaWidgetSrc) &&
@@ -1265,7 +1327,66 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       /recordVpsDateSample/.test(quotaWidgetSrc) &&
       !/openEffortPopover/.test(quotaWidgetSrc)
   );
+
+  // —— Probe leak / NOT_INSTALLED self-match regressions (incremental) ——
+  const cloudcliBridgeMod = require(path.join(root, 'server/cloudcli-bridge'));
+  const tunnelDown = cloudcliBridgeMod.classifyCloudcliEnsureFailure({
+    error: 'SSH 隧道已尝试拉起但本机回环端口仍无响应。远端服务可能高负载无响应或端口尚未就绪。',
+    notInstalled: false,
+    remotePortDown: true,
+    logTail: 'please install @cloudcli-ai/cloudcli and run takt-cloudcli-start',
+  });
+  const needInstall = cloudcliBridgeMod.classifyCloudcliEnsureFailure({
+    remoteNote: 'CLOUDCLI_NEED_INSTALL missing package',
+  });
+  const cmdNotFound = cloudcliBridgeMod.classifyCloudcliEnsureFailure({
+    remoteNote: 'bash: cloudcli: command not found',
+  });
+  check(
+    'cloudcliNotInstalledNoSelfMatch',
+    tunnelDown.errorCode === 'REMOTE_PORT_NOT_LISTENING' &&
+      needInstall.errorCode === 'CLOUDCLI_NOT_INSTALLED' &&
+      cmdNotFound.errorCode === 'CLOUDCLI_NOT_INSTALLED'
+  );
+
+  const probeScript = claudeModelsFilter.buildSupportedModelsProbeScript();
+  check(
+    'claudeModelsProbeScriptGuards',
+    /flock/.test(probeScript) &&
+      /timeout -k 3 15/.test(probeScript) &&
+      /process\.exit\(0\)/.test(probeScript) &&
+      /hardTimer/.test(probeScript) &&
+      /\.takt-claude-models-probe\.lock/.test(probeScript) &&
+      /promptDone/.test(probeScript) &&
+      /stopPrompt/.test(probeScript) &&
+      /settingSources/.test(probeScript) &&
+      /strict-mcp-config/.test(probeScript)
+  );
+
 }
+
+const claudeModelsProbeCooldownCheck = (async () => {
+  claudeModelsFilter.resetModelsCacheForTest();
+  let remoteProbeCalls = 0;
+  const mockWiz = {
+    loadState: () => ({ stage: 'done', connection: { host: '10.0.0.1' }, route: 'vps' }),
+    runRemoteScript: async () => {
+      remoteProbeCalls += 1;
+      return { ok: false, output: 'TAKT_CLAUDE_MODELS_ERR:boom' };
+    },
+  };
+  // First call fails and arms cooldown; second must not re-enter remote probe.
+  await claudeModelsFilter.getSupportedModelsCached({ force: true, vpsWizard: mockWiz });
+  const callsAfterFail = remoteProbeCalls;
+  await claudeModelsFilter.getSupportedModelsCached({ force: false, vpsWizard: mockWiz });
+  check(
+    'claudeModelsProbeCooldown',
+    callsAfterFail === 1 &&
+      remoteProbeCalls === 1 &&
+      Number(claudeModelsFilter.FAILED_PROBE_COOLDOWN_MS) === 60000
+  );
+  claudeModelsFilter.resetModelsCacheForTest();
+})().catch((e) => check('claudeModelsProbeCooldown', false, e && e.stack ? e.stack : String(e)));
 check(
   'serverCloudcliRemoteAccessApi',
   /\/api\/cloudcli\/remote-access/.test(serverJs) &&
@@ -1343,7 +1464,7 @@ check(
   /scheduleMcpFastReconnect/.test(bridge) &&
     /armSchemeAMcpTunnelReconnect/.test(bridge) &&
     /bindMcpTunnelExitHandlers/.test(bridge) &&
-    /Math\.min\(15000/.test(bridge) &&
+    /Math\.min\((?:15000|cap)/.test(bridge) &&
     /armSchemeAMcpTunnelReconnect/.test(serverJs) &&
     /enableReconnect:\s*true/.test(serverJs)
 );
@@ -1783,7 +1904,8 @@ async function runLocalMediaHttpChecks() {
 }
 const localMediaHttpChecks = runLocalMediaHttpChecks().catch(e => check('localMediaHttpChecks', false, e.stack || e.message));
 
-const env = { ...process.env, PORT: port, TAKT_PORT: port, TAKT_HOME: selfcheckHome, TAKT_NO_OPEN: '1', CLAUDEBRIDGE_DISABLE_AUTO_UPDATE_CHECK: '1' };
+const env = { ...process.env, PORT: port, TAKT_PORT: port, CLAUDEBRIDGE_PORT: port, TAKT_MCP_PORT: mcpPort, CLAUDEBRIDGE_MCP_PORT: mcpPort, TAKT_HOME: selfcheckHome, CLAUDEBRIDGE_HOME: selfcheckHome, TAKT_NO_OPEN: '1', CLAUDEBRIDGE_DISABLE_AUTO_UPDATE_CHECK: '1' };
+delete env.MAC_MCP_PORT;
 const p = spawn(process.execPath, ['server/server.js'], {
   cwd: root,
   env,
@@ -1804,6 +1926,7 @@ async function doneBoot() {
     await localJobChecks;
     await localMediaHttpChecks;
     await useCardGateChecks;
+    await claudeModelsProbeCooldownCheck;
     const base = `http://127.0.0.1:${port}`;
     const plat = await (await fetch(`${base}/api/platform`)).json();
     check('platformOk', !!plat.ok, plat.uiAssetsVersion);
@@ -1866,6 +1989,9 @@ async function doneBoot() {
 
     const st = await (await fetch(`${base}/api/cloudcli/status`)).json();
     check('cloudcliStatus', !!st.ok && !!st.url);
+    const fridayRes = await fetch(`${base}/api/friday/status`, { headers: { Origin: base } });
+    check('fridayStatusApi', fridayRes.status === 200);
+    await fridayRes.json().catch(() => null);
 
     const brSt = await (await fetch(`${base}/api/bridge/status`)).json();
     check('bridgeStatusApi', !!brSt.ok && !!brSt.localTools && !!(brSt.sshBridge && brSt.sshBridge.config));
@@ -2004,8 +2130,14 @@ async function doneBoot() {
         /_notifiedAppVersion/.test(mainForm)
     );
 
-    const idx = await (await fetch(base + '/')).text();
-    check('servedIndexBounce', /cloudcli\/status/.test(idx) && /location\.replace/.test(idx));
+    const idxRes = await fetch(base + '/', { redirect: 'manual' });
+    const idx = await idxRes.text();
+    const loc = String(idxRes.headers.get('location') || '');
+    check(
+      'servedIndexBounce',
+      (idxRes.status === 302 && /127\.0\.0\.1:\d+/.test(loc))
+        || (idxRes.status === 200 && /CloudCLI 不可用/.test(idx) && /cloudcli\/ensure/.test(idx) && /errorCode/.test(idx))
+    );
   } catch (e) {
     check('httpSelfcheck', false, e && e.message ? e.message : String(e));
   } finally {

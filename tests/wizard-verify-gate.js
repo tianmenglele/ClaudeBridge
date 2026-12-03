@@ -18,6 +18,7 @@ if (!path.resolve(home).toLowerCase().startsWith(tempRoot.toLowerCase())) {
 fs.mkdirSync(path.join(home, 'wizard'), { recursive: true });
 fs.mkdirSync(path.join(home, 'run'), { recursive: true });
 fs.mkdirSync(path.join(home, 'logs'), { recursive: true });
+process.env.CLAUDEBRIDGE_HOME = home;
 process.env.TAKT_HOME = home;
 process.env.TAKT_SSH_CONFIG = path.join(home, 'ssh_config');
 delete process.env.TAKT_PORT;

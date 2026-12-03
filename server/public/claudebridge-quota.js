@@ -30,6 +30,29 @@
     try { localStorage.setItem(LOCALE_KEY, loc); } catch (e) { /* ignore */ }
   }
   function tt(zh, en) { return locale === 'en' ? en : zh; }
+  function accountPillLabel(usage) {
+    var acc = (usage && usage.account) || {};
+    var sub = acc.subscription || acc.tier;
+    if (sub) return String(sub);
+    if (usage && usage.source === 'local-fallback') return tt('探测超时', 'Probe timeout');
+    return (acc.loggedIn || acc.tokenValid) ? tt('已登录', 'Signed in') : tt('未登录', 'Signed out');
+  }
+  function staleSyncHm(iso) {
+    var t = Date.parse(String(iso || ''));
+    if (!isFinite(t)) return '';
+    var d = new Date(t);
+    var hh = String(d.getHours());
+    var mm = String(d.getMinutes());
+    if (hh.length < 2) hh = '0' + hh;
+    if (mm.length < 2) mm = '0' + mm;
+    return hh + ':' + mm;
+  }
+  function staleCacheLabel(usage) {
+    if (!usage || usage.windowsStale !== true) return '';
+    var hm = staleSyncHm(usage.windowsFetchedAt);
+    if (!hm) return tt('限流缓存 · 上次同步时间未知', 'Rate-limited cache · sync time unknown');
+    return tt('限流缓存 · 上次同步 ' + hm, 'Rate-limited cache · Synced ' + hm);
+  }
 
   function $(sel, root) { return (root || document).querySelector(sel); }
 
@@ -117,7 +140,7 @@
   var host = document.createElement('div');
   host.id = 'takt-cloudcli-quota-host';
   host.setAttribute('data-takt', 'quota');
-  host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;top:8px;left:50%;transform:translateX(-50%);pointer-events:none;max-width:none;touch-action:none;user-select:none;-webkit-user-select:none;';
+  host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;top:8px;left:max(220px, calc(50% - 168px));transform:translateX(-50%);pointer-events:none;max-width:none;touch-action:none;user-select:none;-webkit-user-select:none;';
   document.documentElement.appendChild(host);
   var root = host.attachShadow({ mode: 'open' });
 
@@ -619,7 +642,8 @@
         host.style.top = mp.top + 'px';
         return;
       }
-      host.style.left = '50%';
+      // 无拖拽记录时相对视口中线左移，避开 CloudCLI 顶栏右侧「聊天」「>_」。已保存坐标仍走上方像素分支。
+      host.style.left = 'max(220px, calc(50% - 168px))';
       host.style.top = '8px';
       host.style.transform = 'translateX(-50%)';
       return;
@@ -722,7 +746,7 @@
     window.__TAKT_CLAUDE_USAGE__ = lastUsage;
     var acc = lastUsage.account || {};
     var w = lastUsage.windows || {};
-    var sub = acc.subscription || acc.tier || (acc.loggedIn || acc.tokenValid ? tt('已登录','Signed in') : tt('未登录','Signed out'));
+    var sub = accountPillLabel(lastUsage);
     $('#pillSub', root).textContent = sub;
     var u5 = w.fiveHour && w.fiveHour.utilization;
     var u7 = w.sevenDay && w.sevenDay.utilization;
@@ -762,6 +786,8 @@
     line.push(acc.tokenValid ? tt('令牌有效','Token ok') : tt('令牌待刷新','Token refresh'));
     $('#acctLine', root).textContent = line.join(' · ');
     var note = lastUsage.oauthNote || '';
+    var staleTip = staleCacheLabel(lastUsage);
+    if (staleTip) note = note ? (note + ' · ' + staleTip) : staleTip;
     $('#shield', root).textContent = note
       ? (tt('防风控：出口在 VPS · ', 'Anti-ban: egress on VPS · ') + note)
       : tt('防风控：出口在 VPS · 本机不直连 Anthropic', 'Anti-ban: egress on VPS · no local Anthropic');
@@ -1157,6 +1183,7 @@
   }
 
   function isExtraUsageBlocked() {
+    return false; // 用户要求：除旧版外，当前账号可用模型全部显示，不再按 Extra Usage 隐藏
     var u = window.__TAKT_CLAUDE_USAGE__;
     if (u && u.ok !== false && u.windows && u.windows.extraUsage) {
       var acc = u.account;
@@ -1736,65 +1763,86 @@
     if (/^claude-haiku-4-5\b/.test(id) || /^claude-3-/.test(id) || /^claude-(opus|sonnet)-4-(0|1|5)\b/.test(id)) {
       return { values: [], defaultEffort: '' };
     }
-    if (id === 'default' || /^claude-(opus|sonnet)-4-6\b/.test(id)) {
+    if (/^claude-(opus|sonnet)-4-6\b/.test(id)) {
       return { values: makeValObjs(['low', 'medium', 'high', 'max']), defaultEffort: 'high' };
     }
     if (id === 'haiku' || /^claude-haiku-5\b/.test(id) || /^claude-haiku-5-5\b/.test(id)) {
       return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max']), defaultEffort: 'medium' };
     }
     if (/^claude-(opus|sonnet)-5-5\b/.test(id) || /^claude-fable-5-2\b/.test(id)) {
-      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'medium' };
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max']), defaultEffort: 'medium' };
     }
     if (/^claude-opus-4-7\b/.test(id)) {
-      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'xhigh' };
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max']), defaultEffort: 'xhigh' };
     }
     if (
-      id === 'opus' || id === 'sonnet' || id === 'fable' || id === 'best'
+      id === 'default' || id === 'opus' || id === 'sonnet' || id === 'fable' || id === 'best'
       || id === 'opus[1m]' || id === 'sonnet[1m]' || id === 'opusplan'
       || /^claude-(opus|sonnet|fable)-5(?:$|-1\b)/.test(id)
       || /^claude-opus-4-8\b/.test(id)
     ) {
-      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max', 'ultracode']), defaultEffort: 'high' };
+      return { values: makeValObjs(['low', 'medium', 'high', 'xhigh', 'max']), defaultEffort: 'high' };
     }
     return null;
   }
 
   function applyLiveCliEffortConstraint(modelVal, rawValues) {
     var arr = Array.isArray(rawValues) ? rawValues : [];
+    var mv = String(modelVal || '').trim();
     var prefs = window.__TAKT_MODELS_PREFS__;
     var cliMap = prefs && prefs.modelEfforts;
-    if (!cliMap || typeof cliMap !== 'object') return arr;
-    var mv = String(modelVal || '').trim();
-    var entry = cliMap[mv] || cliMap[mv.toLowerCase()];
-    if (!entry || typeof entry !== 'object') return arr;
-    if (entry.supportsEffort === false || !Array.isArray(entry.levels) || entry.levels.length === 0) {
-      return [];
-    }
+    var entry = (cliMap && typeof cliMap === 'object') ? (cliMap[mv] || cliMap[mv.toLowerCase()]) : null;
+
     var allowedSet = Object.create(null);
-    var cliLevels = [];
-    for (var i = 0; i < entry.levels.length; i++) {
-      var lv = normalizeEffort(entry.levels[i]);
-      if (!lv || lv === 'default' || allowedSet[lv]) continue;
-      allowedSet[lv] = true;
-      cliLevels.push(lv);
+    var orderedSource = null;
+    if (entry && typeof entry === 'object') {
+      if (entry.supportsEffort === false || !Array.isArray(entry.levels) || entry.levels.length === 0) {
+        return [];
+      }
+      orderedSource = entry.levels;
+    } else {
+      var exact = lookupExactBuiltinEffort(mv);
+      if (exact) {
+        if (!Array.isArray(exact.values) || exact.values.length === 0) return [];
+        if (arr.length === 0) return [];
+        orderedSource = exact.values;
+      }
     }
-    var isHaiku = /haiku/i.test(mv);
-    var rawHasUltra = false;
-    var ultraItem = null;
+
     var rawByKey = Object.create(null);
+    var rawKeys = [];
     for (var j = 0; j < arr.length; j++) {
       var item = arr[j];
       var val = typeof item === 'string' ? item : (item && (item.value != null ? item.value : item.label));
       if (val == null) continue;
       var key = normalizeEffort(val);
       if (!key || key === 'default') continue;
-      if (key === 'ultracode' || key === 'ultra') {
-        rawHasUltra = true;
-        ultraItem = (item && typeof item === 'object') ? item : { value: 'ultracode' };
-      } else if (!rawByKey[key]) {
+      if (!rawByKey[key]) {
         rawByKey[key] = item;
+        rawKeys.push(key);
       }
     }
+
+    if (!orderedSource) {
+      var filtered = [];
+      for (var f = 0; f < rawKeys.length; f++) {
+        var fk = rawKeys[f];
+        if (fk === 'ultracode' || fk === 'ultra') continue;
+        filtered.push(rawByKey[fk]);
+      }
+      return filtered;
+    }
+
+    var extraLevels = [];
+    for (var i = 0; i < orderedSource.length; i++) {
+      var src = orderedSource[i];
+      var sVal = typeof src === 'string' ? src : (src && src.value);
+      var lv = normalizeEffort(sVal);
+      if (!lv || lv === 'default' || allowedSet[lv]) continue;
+      allowedSet[lv] = true;
+      extraLevels.push(lv);
+    }
+
     var out = [];
     var seenOut = Object.create(null);
     var canonical = ['none', 'low', 'medium', 'high', 'xhigh', 'max'];
@@ -1804,14 +1852,11 @@
       seenOut[ck] = true;
       out.push(rawByKey[ck] || { value: ck });
     }
-    for (var m = 0; m < cliLevels.length; m++) {
-      var mk = cliLevels[m];
+    for (var m = 0; m < extraLevels.length; m++) {
+      var mk = extraLevels[m];
       if (seenOut[mk]) continue;
       seenOut[mk] = true;
       out.push(rawByKey[mk] || { value: mk });
-    }
-    if (rawHasUltra && allowedSet.xhigh && !isHaiku) {
-      out.push(ultraItem || { value: 'ultracode' });
     }
     return out;
   }

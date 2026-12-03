@@ -4,13 +4,22 @@
  * via vpsWizard.runRemoteScript. Windows host never dials anthropic.com.
  */
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
-const USAGE_TTL_MS = 60 * 1000;
+const USAGE_TTL_MS = 180 * 1000;
 const FORCE_COOLDOWN_MS = 15 * 1000;
+const RATE_LIMIT_DEFAULT_SEC = 300;
+const ACCOUNT_PUBLIC_KEYS = [
+  'loggedIn', 'authType', 'subscription', 'tier', 'maskedEmail', 'tokenValid', 'tokenExpiresAt',
+];
 
 /** Module-top cache (never inside an HTTP request callback). */
 let _usageCache = { at: 0, value: null, forceAt: 0 };
+let _rateLimitUntil = 0;
+let _lastGood = null;
+let _refreshInFlight = null;
+let _refreshGen = 0;
 
 function getCachedUsage() {
   if (_usageCache.value && (Date.now() - _usageCache.at) < USAGE_TTL_MS) {
@@ -127,13 +136,44 @@ function countLocalTokens(chatsRoot) {
   return { fiveHour, today, sevenDay };
 }
 
-function buildRemoteUsagePy() {
+function isReadableDir(dir) {
+  if (!dir) return false;
+  try {
+    fs.accessSync(dir, fs.constants.R_OK);
+    return fs.statSync(dir).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function buildRemoteUsagePy(opts = {}) {
+  const skipRemoteJsonl = !!(opts && opts.skipRemoteJsonl);
   return `
-import json, os, time, sys, base64, re
+import json, os, time, sys, base64, re, atexit
 from datetime import datetime, timezone
 
+_printed = False
 def out(obj):
+    global _printed
+    if _printed:
+        return
     print("TAKT_CLAUDE_USAGE:" + json.dumps(obj, ensure_ascii=False))
+    _printed = True
+
+def _ensure_usage_printed():
+    if _printed:
+        return
+    print("TAKT_CLAUDE_USAGE:" + json.dumps({
+        "ok": True,
+        "source": "offline",
+        "oauthNote": "探测脚本中断，已返回以免误判未登录。",
+        "account": {"loggedIn": False, "authType": "unknown", "subscription": None, "tier": None, "maskedEmail": None, "tokenValid": False, "tokenExpiresAt": None},
+        "windows": {},
+        "tokens": {},
+        "fetchedAt": "",
+    }, ensure_ascii=False))
+
+atexit.register(_ensure_usage_printed)
 
 home = os.path.expanduser("~")
 cred = {}
@@ -208,6 +248,8 @@ except Exception:
     pass
 
 oauth_note = ""
+http_status = None
+retry_after_sec = None
 windows = {"fiveHour": None, "sevenDay": None, "sonnet": None, "opus": None, "extraUsage": None}
 source = "offline"
 
@@ -360,14 +402,69 @@ if live:
         source = "oauth-live"
     except Exception as e:
         err = str(e)
-        if "401" in err or "403" in err:
-            oauth_note = "OAuth 令牌无效或权限不足，已改用本机会话统计（温和降级）。"
-        elif "429" in err:
+        code = getattr(e, "code", None)
+        try:
+            http_status = int(code) if code is not None else None
+        except Exception:
+            http_status = None
+        hdrs = getattr(e, "headers", None)
+        if hdrs is not None:
+            try:
+                ra = hdrs.get("Retry-After") or hdrs.get("retry-after")
+                if ra:
+                    retry_after_sec = int(float(str(ra).strip()))
+            except Exception:
+                retry_after_sec = None
+        if http_status == 429 or "429" in err:
+            if http_status is None:
+                http_status = 429
             oauth_note = "额度接口限流 (429)，已改用缓存/会话统计。"
+        elif "401" in err or "403" in err or http_status in (401, 403):
+            oauth_note = "OAuth 令牌无效或权限不足，已改用本机会话统计（温和降级）。"
         else:
             oauth_note = "额度接口暂不可用，已改用缓存/会话统计。"
         source = "oauth-error"
 
+# Live plan detection: credentials file keeps the plan from login time (stale after upgrade).
+if live:
+    try:
+        import urllib.request as _ur
+        preq = _ur.Request(
+            "https://api.anthropic.com/api/oauth/profile",
+            headers={
+                "Authorization": "Bearer " + tok,
+                "anthropic-beta": "oauth-2025-04-20",
+                "anthropic-version": "2023-06-01",
+                "User-Agent": "claude-cli/" + ua_ver + " (external, cli)",
+                "Accept": "application/json",
+            },
+        )
+        with _ur.urlopen(preq, timeout=5) as presp:
+            prof = json.loads(presp.read().decode("utf-8"))
+        org = prof.get("organization") if isinstance(prof.get("organization"), dict) else {}
+        acct = prof.get("account") if isinstance(prof.get("account"), dict) else {}
+        otype = str(org.get("organization_type") or "").lower()
+        rtier = str(org.get("rate_limit_tier") or "")
+        live_plan = ""
+        if "max" in otype or acct.get("has_claude_max") is True:
+            live_plan = "max"
+            if "20x" in rtier:
+                live_plan = "max 20x"
+            elif "5x" in rtier:
+                live_plan = "max 5x"
+        elif "team" in otype:
+            live_plan = "team"
+        elif "enterprise" in otype:
+            live_plan = "enterprise"
+        elif "pro" in otype or acct.get("has_claude_pro") is True:
+            live_plan = "pro"
+        if live_plan:
+            account["subscription"] = live_plan
+            account["planSource"] = "oauth-profile"
+        if rtier:
+            account["tier"] = rtier
+    except Exception:
+        pass
 if not isinstance(u, dict):
     cu = cj.get("cachedUsageUtilization") if isinstance(cj.get("cachedUsageUtilization"), dict) else {}
     if isinstance(cu.get("utilization"), dict):
@@ -416,59 +513,87 @@ def acc(b, usage, model):
     b["models"][m]["input"] += inp; b["models"][m]["output"] += outp
     b["models"][m]["total"] += inp + outp + cr + cc; b["models"][m]["turns"] += 1
 
-if os.path.isdir(root):
-    for dp, dns, fns in os.walk(root):
-        dns[:] = [d for d in dns if d != ".ssh" and not d.startswith(".")]
-        if ".ssh" in dp.replace("\\\\","/").split("/"):
-            continue
-        for fn in fns:
-            if not fn.endswith(".jsonl"):
+skip_remote_jsonl = ${skipRemoteJsonl ? 'True' : 'False'}
+scan_budget_s = 3.0
+scan_deadline = time.monotonic() + scan_budget_s
+scan_hit_budget = False
+
+def scan_over_budget():
+    global scan_hit_budget
+    if time.monotonic() >= scan_deadline:
+        scan_hit_budget = True
+        return True
+    return False
+
+if (not skip_remote_jsonl) and os.path.isdir(root):
+    try:
+        for dp, dns, fns in os.walk(root):
+            if scan_over_budget():
+                break
+            dns[:] = [d for d in dns if d != ".ssh" and not d.startswith(".")]
+            if ".ssh" in dp.replace("\\\\","/").split("/"):
                 continue
-            p = os.path.join(dp, fn)
-            try:
-                st = os.stat(p)
-            except Exception:
-                continue
-            if st.st_size > 30 * 1024 * 1024:
-                continue
-            try:
-                with open(p, "r", encoding="utf-8", errors="ignore") as f:
-                    for line in f:
-                        line = line.strip()
-                        if not line:
-                            continue
-                        try:
-                            j = json.loads(line)
-                        except Exception:
-                            continue
-                        msg = j.get("message") if isinstance(j.get("message"), dict) else j
-                        usage = None
-                        if isinstance(msg, dict):
-                            usage = msg.get("usage")
-                        if usage is None:
-                            usage = j.get("usage")
-                        if not isinstance(usage, dict):
-                            continue
-                        ts = j.get("timestamp") or j.get("ts") or (msg.get("timestamp") if isinstance(msg, dict) else None)
-                        ms = 0
-                        if isinstance(ts, (int, float)):
-                            ms = int(ts if ts > 1e12 else ts * 1000)
-                        elif isinstance(ts, str):
+            for fn in fns:
+                if scan_over_budget():
+                    break
+                if not fn.endswith(".jsonl"):
+                    continue
+                p = os.path.join(dp, fn)
+                try:
+                    st = os.stat(p)
+                except Exception:
+                    continue
+                if (st.st_mtime * 1000) < seven_ago:
+                    continue
+                if st.st_size > 30 * 1024 * 1024:
+                    continue
+                try:
+                    with open(p, "r", encoding="utf-8", errors="ignore") as f:
+                        for line in f:
+                            if scan_over_budget():
+                                break
+                            line = line.strip()
+                            if not line:
+                                continue
                             try:
-                                ms = int(datetime.fromisoformat(ts.replace("Z","+00:00")).timestamp() * 1000)
+                                j = json.loads(line)
                             except Exception:
-                                ms = 0
-                        if ms <= 0:
-                            ms = int(st.st_mtime * 1000)
-                        model = (msg.get("model") if isinstance(msg, dict) else None) or j.get("model")
-                        if ms >= five_ago:
-                            acc(five, usage, model)
-                        if ms >= day_start:
-                            acc(today, usage, model)
-                        if ms >= seven_ago:
-                            acc(seven, usage, model)
-            except Exception:
-                continue
+                                continue
+                            msg = j.get("message") if isinstance(j.get("message"), dict) else j
+                            usage = None
+                            if isinstance(msg, dict):
+                                usage = msg.get("usage")
+                            if usage is None:
+                                usage = j.get("usage")
+                            if not isinstance(usage, dict):
+                                continue
+                            ts = j.get("timestamp") or j.get("ts") or (msg.get("timestamp") if isinstance(msg, dict) else None)
+                            ms = 0
+                            if isinstance(ts, (int, float)):
+                                ms = int(ts if ts > 1e12 else ts * 1000)
+                            elif isinstance(ts, str):
+                                try:
+                                    ms = int(datetime.fromisoformat(ts.replace("Z","+00:00")).timestamp() * 1000)
+                                except Exception:
+                                    ms = 0
+                            if ms <= 0:
+                                ms = int(st.st_mtime * 1000)
+                            model = (msg.get("model") if isinstance(msg, dict) else None) or j.get("model")
+                            if ms >= five_ago:
+                                acc(five, usage, model)
+                            if ms >= day_start:
+                                acc(today, usage, model)
+                            if ms >= seven_ago:
+                                acc(seven, usage, model)
+                except Exception:
+                    continue
+            if scan_hit_budget:
+                break
+    except Exception:
+        scan_hit_budget = True
+if scan_hit_budget:
+    budget_note = "远端 jsonl 扫描达到 3.0 秒预算，已返回已读部分。"
+    oauth_note = (oauth_note + " " + budget_note) if oauth_note else budget_note
 
 out({
     "ok": True,
@@ -479,6 +604,8 @@ out({
     "resetCard": reset_card,
     "tokens": {"fiveHour": five, "today": today, "sevenDay": seven},
     "fetchedAt": datetime.now(timezone.utc).isoformat().replace("+00:00","Z"),
+    "httpStatus": http_status,
+    "retryAfterSec": retry_after_sec,
 })
 `.trim();
 }
@@ -564,6 +691,198 @@ function mergeTokenBuckets(a, b) {
   return r;
 }
 
+function usageLastGoodPath() {
+  const explicit = String(process.env.CLAUDEBRIDGE_USAGE_LAST_GOOD_FILE || '').trim();
+  if (explicit) return path.resolve(explicit);
+  const home = String(process.env.CLAUDEBRIDGE_HOME || process.env.TAKT_HOME || '').trim()
+    || path.join(os.homedir(), '.takt-ai');
+  return path.join(home, 'claude-usage-last-good.json');
+}
+
+function sanitizeAccount(acc) {
+  const src = acc && typeof acc === 'object' ? acc : {};
+  const out = {};
+  for (const k of ACCOUNT_PUBLIC_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(src, k)) out[k] = src[k];
+  }
+  return out;
+}
+
+function snapshotHasSecret(obj) {
+  const s = JSON.stringify(obj == null ? {} : obj);
+  return /accessToken|refreshToken|refresh_token|access_token|authorization|Bearer\s|BEGIN [A-Z ]*PRIVATE KEY|mcp-token|id_rsa|password/i.test(s);
+}
+
+function atomicWriteJson(file, obj) {
+  if (snapshotHasSecret(obj)) {
+    const err = new Error('refusing to persist usage snapshot that contains secret material');
+    err.code = 'usage_snapshot_secret';
+    throw err;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(obj), { encoding: 'utf8' });
+  try {
+    fs.renameSync(tmp, file);
+  } catch {
+    try { fs.rmSync(file, { force: true }); } catch { /* replace */ }
+    fs.renameSync(tmp, file);
+  }
+}
+
+function loadLastGood() {
+  if (_lastGood) return _lastGood;
+  let raw;
+  try { raw = JSON.parse(fs.readFileSync(usageLastGoodPath(), 'utf8')); } catch { return null; }
+  if (!raw || typeof raw !== 'object' || snapshotHasSecret(raw)) return null;
+  _lastGood = {
+    windows: raw.windows && typeof raw.windows === 'object' ? raw.windows : {},
+    account: sanitizeAccount(raw.account),
+    windowsFetchedAt: String(raw.windowsFetchedAt || raw.fetchedAt || ''),
+  };
+  return _lastGood;
+}
+
+function saveLastGood(windows, account, fetchedAt) {
+  const snap = {
+    version: 1,
+    windowsFetchedAt: fetchedAt || new Date().toISOString(),
+    windows: windows && typeof windows === 'object' ? windows : {},
+    account: sanitizeAccount(account),
+  };
+  if (snapshotHasSecret(snap) || !windowsLookValid(snap.windows)) return false;
+  _lastGood = snap;
+  try { atomicWriteJson(usageLastGoodPath(), snap); } catch { return false; }
+  return true;
+}
+
+function resetsAtMs(v) {
+  const raw = v && (v.resets_at || v.resetsAt);
+  if (raw == null || raw === '') return null;
+  if (typeof raw === 'number') return raw > 1e12 ? raw : raw * 1000;
+  const t = Date.parse(String(raw));
+  return Number.isFinite(t) ? t : null;
+}
+
+function windowHasPct(v) {
+  if (!v || typeof v !== 'object') return false;
+  const pct = v.utilization != null ? Number(v.utilization) : (v.pct != null ? Number(v.pct) : NaN);
+  return Number.isFinite(pct);
+}
+
+function rehydrateWindows(windows, now = Date.now()) {
+  const src = enrichWindows(windows || {});
+  const out = {};
+  let any = false;
+  for (const [k, v] of Object.entries(src)) {
+    if (!windowHasPct(v)) {
+      out[k] = null;
+      continue;
+    }
+    const exp = resetsAtMs(v);
+    if (exp != null && exp <= now) {
+      out[k] = null;
+      continue;
+    }
+    out[k] = {
+      ...v,
+      resetInText: resetInText(v.resets_at || v.resetsAt),
+    };
+    any = true;
+  }
+  return { windows: out, any };
+}
+
+function windowsLookValid(windows) {
+  return rehydrateWindows(windows).any;
+}
+
+function resetUsageProbeStateForTests() {
+  _refreshGen += 1;
+  _refreshInFlight = null;
+  _usageCache = { at: 0, value: null, forceAt: 0 };
+  _rateLimitUntil = 0;
+  _lastGood = null;
+}
+
+function staleUsageSnapshot() {
+  if (_usageCache.value && windowsLookValid(_usageCache.value.windows)) {
+    return {
+      ..._usageCache.value,
+      cached: true,
+      windowsStale: true,
+      refreshing: true,
+      windowsFetchedAt: _usageCache.value.windowsFetchedAt || _usageCache.value.fetchedAt || null,
+      cooldownRemainingSec: 0,
+    };
+  }
+  const snap = loadLastGood();
+  if (!snap || !windowsLookValid(snap.windows)) return null;
+  const hydrated = rehydrateWindows(snap.windows);
+  if (!hydrated.any) return null;
+  return {
+    ok: true,
+    source: 'cache-fallback',
+    cached: true,
+    fetchedAt: snap.windowsFetchedAt || new Date().toISOString(),
+    cooldownRemainingSec: 0,
+    oauthNote: '',
+    account: sanitizeAccount(snap.account),
+    windows: hydrated.windows,
+    windowsStale: true,
+    refreshing: true,
+    windowsFetchedAt: snap.windowsFetchedAt || null,
+    resetCard: emptyResetCard('沿用最近一次额度窗口'),
+    tokens: {
+      fiveHour: emptyTokenBucket(),
+      today: emptyTokenBucket(),
+      sevenDay: emptyTokenBucket(),
+    },
+  };
+}
+
+function scheduleUsageRefresh(deps) {
+  if (_refreshInFlight) return _refreshInFlight;
+  const gen = _refreshGen;
+  let done;
+  const pending = new Promise((resolve) => { done = resolve; });
+  _refreshInFlight = pending;
+  setImmediate(() => {
+    fetchClaudeUsage(deps, { force: false, _background: true, _gen: gen })
+      .catch(() => null)
+      .finally(() => {
+        if (_refreshInFlight === pending) _refreshInFlight = null;
+        done();
+      });
+  });
+  return pending;
+}
+
+function applyLastGoodWindows(result) {
+  const snap = loadLastGood();
+  if (!snap) {
+    result.windowsStale = false;
+    result.windowsFetchedAt = null;
+    return result;
+  }
+  const hydrated = rehydrateWindows(snap.windows);
+  result.windows = hydrated.windows;
+  result.windowsStale = true;
+  result.windowsFetchedAt = snap.windowsFetchedAt || null;
+  const cachedAcc = sanitizeAccount(snap.account);
+  const cur = sanitizeAccount(result.account);
+  if (!cur.subscription && !cur.tier && (cachedAcc.subscription || cachedAcc.tier)) {
+    result.account = { ...cur, ...cachedAcc };
+  } else if (!result.account) {
+    result.account = cachedAcc;
+  }
+  return result;
+}
+
+function degradedSource(source) {
+  return source === 'oauth-error' || source === 'local-fallback' || source === 'offline' || source === 'cache-fallback';
+}
+
 /**
  * @param {object} deps
  * @param {object} deps.vpsWizard
@@ -573,6 +892,29 @@ function mergeTokenBuckets(a, b) {
 async function fetchClaudeUsage(deps, opts = {}) {
   const force = !!(opts && opts.force);
   const now = Date.now();
+
+  if (_rateLimitUntil > now) {
+    const remain = Math.ceil((_rateLimitUntil - now) / 1000);
+    const base = (_usageCache.value && windowsLookValid(_usageCache.value.windows))
+      ? { ..._usageCache.value }
+      : applyLastGoodWindows({
+        ok: true,
+        source: 'oauth-error',
+        fetchedAt: new Date().toISOString(),
+        oauthNote: '额度接口限流 (429)，已改用缓存/会话统计。',
+        account: null,
+        windows: {},
+        resetCard: emptyResetCard('额度接口限流，沿用最近一次窗口'),
+        tokens: { fiveHour: emptyTokenBucket(), today: emptyTokenBucket(), sevenDay: emptyTokenBucket() },
+      });
+    return {
+      ...base,
+      cached: true,
+      windowsStale: true,
+      cooldownRemainingSec: remain,
+      oauthNote: base.oauthNote || `额度接口限流 (429)，冷却中，请 ${remain} 秒后再试。`,
+    };
+  }
 
   if (!force && _usageCache.value && (now - _usageCache.at) < USAGE_TTL_MS) {
     return {
@@ -606,6 +948,14 @@ async function fetchClaudeUsage(deps, opts = {}) {
     };
   }
 
+  if (!force && !opts._background) {
+    const stale = staleUsageSnapshot();
+    if (stale) {
+      scheduleUsageRefresh(deps);
+      return stale;
+    }
+  }
+
   const vpsWizard = deps.vpsWizard;
   const chatsRoot = typeof deps.getChatsRoot === 'function' ? deps.getChatsRoot() : '';
   const localTokens = countLocalTokens(chatsRoot);
@@ -617,11 +967,11 @@ async function fetchClaudeUsage(deps, opts = {}) {
     if (!wst.connection || !(wst.fingerprint && wst.fingerprint.confirmed)) {
       throw new Error('尚未完成 VPS SSH 与指纹确认');
     }
-    const py = buildRemoteUsagePy();
+    const py = buildRemoteUsagePy({ skipRemoteJsonl: isReadableDir(chatsRoot) });
     const b64 = Buffer.from(py, 'utf8').toString('base64');
     const rem = await vpsWizard.runRemoteScript(
       `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
-      { timeoutMs: 12000, keepTail: true }
+      { timeoutMs: 18000, keepTail: true }
     );
     const text = String((rem && rem.output) || '');
     const m = text.match(/TAKT_CLAUDE_USAGE:(\{[\s\S]*\})/);
@@ -630,6 +980,10 @@ async function fetchClaudeUsage(deps, opts = {}) {
     }
     if (!remote) {
       oauthNote = 'VPS 探测未返回额度数据，已使用本机归档会话统计。';
+    }
+    if (rem && (rem.timedOut || Number(rem.exitCode) === 124)) {
+      const tip = '远端额度探测超时。';
+      oauthNote = oauthNote ? (String(oauthNote).includes('超时') ? oauthNote : `${oauthNote} ${tip}`) : tip;
     }
   } catch (e) {
     oauthNote = '无法连接 VPS 查询额度：' + (e && e.message ? e.message : String(e));
@@ -660,7 +1014,7 @@ async function fetchClaudeUsage(deps, opts = {}) {
     fetchedAt: (remote && remote.fetchedAt) || new Date().toISOString(),
     cooldownRemainingSec: 0,
     oauthNote: (remote && remote.oauthNote) || oauthNote || '',
-    account: (remote && remote.account) || {
+    account: sanitizeAccount((remote && remote.account) || {
       loggedIn: false,
       authType: 'unknown',
       subscription: null,
@@ -668,8 +1022,10 @@ async function fetchClaudeUsage(deps, opts = {}) {
       maskedEmail: null,
       tokenValid: false,
       tokenExpiresAt: null,
-    },
+    }),
     windows,
+    windowsStale: false,
+    windowsFetchedAt: null,
     resetCard,
     tokens: {
       fiveHour: pickTok('fiveHour'),
@@ -678,12 +1034,38 @@ async function fetchClaudeUsage(deps, opts = {}) {
     },
   };
 
-  _usageCache = {
-    at: Date.now(),
-    value: { ...result, cached: false },
-    // Always stamp forceAt so the first successful fetch also starts the 15s force cooldown
-    forceAt: Date.now(),
-  };
+  const accept = opts._gen == null || opts._gen === _refreshGen;
+  const freshWindows = windowsLookValid(result.windows);
+  if (accept && freshWindows && !degradedSource(result.source)) {
+    result.windowsFetchedAt = result.fetchedAt;
+    saveLastGood(result.windows, result.account, result.fetchedAt);
+    _rateLimitUntil = 0;
+  } else if (!freshWindows) {
+    applyLastGoodWindows(result);
+  } else if (accept) {
+    result.windowsFetchedAt = result.fetchedAt;
+    saveLastGood(result.windows, result.account, result.fetchedAt);
+  }
+
+  const httpStatus = Number(remote && (remote.httpStatus != null ? remote.httpStatus : remote.http_status));
+  const noted429 = /429/.test(String(result.oauthNote || ''));
+  if (accept && (httpStatus === 429 || noted429)) {
+    let sec = Number(remote && (remote.retryAfterSec != null ? remote.retryAfterSec : remote.retry_after_sec));
+    if (!Number.isFinite(sec) || sec <= 0) sec = RATE_LIMIT_DEFAULT_SEC;
+    sec = Math.min(3600, Math.max(1, Math.floor(sec)));
+    _rateLimitUntil = Date.now() + sec * 1000;
+    result.cooldownRemainingSec = sec;
+    if (!freshWindows) result.windowsStale = true;
+  }
+
+  if (accept) {
+    _usageCache = {
+      at: Date.now(),
+      value: { ...result, cached: false, refreshing: false },
+      // Always stamp forceAt so the first successful fetch also starts the 15s force cooldown
+      forceAt: Date.now(),
+    };
+  }
   return result;
 }
 
@@ -715,4 +1097,12 @@ module.exports = {
   maskEmail,
   resetInText,
   countLocalTokens,
+  buildRemoteUsagePy,
+  isReadableDir,
+  usageLastGoodPath,
+  sanitizeAccount,
+  rehydrateWindows,
+  saveLastGood,
+  resetUsageProbeStateForTests,
+  RATE_LIMIT_DEFAULT_SEC,
 };

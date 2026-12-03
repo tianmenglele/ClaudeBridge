@@ -46,7 +46,7 @@ function assertStaticHtml(html, label) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-pe-'));
   const uiPort = 13610 + Math.floor(Math.random() * 200);
   const mcpPort = 28910 + Math.floor(Math.random() * 200);
-  const env = { ...process.env, TAKT_HOME: tmp, TAKT_PORT: String(uiPort), TAKT_MCP_PORT: String(mcpPort), TAKT_REQUIRE_MCP_TOKEN: '1' };
+  const env = { ...process.env, CLAUDEBRIDGE_HOME: tmp, TAKT_HOME: tmp, TAKT_PORT: String(uiPort), PORT: String(uiPort), CLAUDEBRIDGE_PORT: String(uiPort), TAKT_MCP_PORT: String(mcpPort), CLAUDEBRIDGE_MCP_PORT: String(mcpPort), TAKT_REQUIRE_MCP_TOKEN: '1' };
   const wb = spawn(process.execPath, ['server/server.js'], { cwd: process.cwd(), env, stdio: 'ignore' });
   const mcp = spawn(process.execPath, ['mcp-server/server.js', '--http'], { cwd: process.cwd(), env, stdio: 'ignore' });
   await new Promise(r => setTimeout(r, 1200));
@@ -61,7 +61,7 @@ function assertStaticHtml(html, label) {
     assert.ok((js.ct || '').includes('javascript'));
     assertStaticHtml(html.body, 'fresh');
     const pj = JSON.parse(plat.body);
-    assert.equal(pj.uiAssetsVersion, 'LAYOUT-20261109-ux1');
+    assert.equal(pj.uiAssetsVersion, 'LAYOUT-20261118-redesign-v3');
     assert.equal(pj.assetProto, 1);
     // non-empty fixture home without secrets: empty nodes placeholder
     fs.writeFileSync(path.join(tmp, 'nodes.json'), JSON.stringify([{ id: 'node-1', name: 'Linux 鑺傜偣 1', badge: 'LX-1', sshHost: '', remoteWorkDir: '/root/work', enabled: false }], null, 2));

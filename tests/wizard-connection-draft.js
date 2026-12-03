@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-draft-'));
+process.env.CLAUDEBRIDGE_HOME = tmp;
 process.env.TAKT_HOME = tmp;
 delete require.cache[require.resolve('../config')];
 delete require.cache[require.resolve('../server/ssh-credentials')];

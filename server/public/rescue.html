@@ -1,14 +1,14 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
 <title>网络急救 · 云桥台</title>
 <style>
 :root{
-  --bg:#090b10; --card:#10141e; --fg:#eef2f7; --muted:#8c98ad; --hint:#5e697d; --line:rgba(255,255,255,.07);
-  --acc:#5b9dff; --ok:#6bcf8e; --ok-bg:#102418; --ok-line:#2a6b45;
-  --warn:#f0c14d; --warn-bg:#2a210f; --warn-line:#7a5a18;
-  --bad:#ff8e8e; --bad-bg:#2a1418; --bad-line:#7a3038;
+  --bg:#090b10; --card:#111622; --fg:#eef2f8; --muted:#8c98ad; --hint:#5e697d; --line:rgba(255,255,255,.075);
+  --acc:#5b9dff; --ok:#6bcf8e; --ok-bg:rgba(107,207,142,.08); --ok-line:rgba(107,207,142,.38);
+  --warn:#f0c14d; --warn-bg:rgba(240,193,77,.09); --warn-line:rgba(240,193,77,.4);
+  --bad:#ff8e8e; --bad-bg:rgba(255,142,142,.09); --bad-line:rgba(255,142,142,.38);
 }
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
@@ -63,6 +63,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <a href="/home.html">概览主页</a>
   <a href="/settings.html">目录与设置</a>
   <a href="/bridge.html">本机桥接</a>
+  <a href="/modules" data-i18n="nav.modules">模块</a>
   <a href="/updates.html">组件更新</a>
   <a href="/monitor.html">环境监测</a>
   <a class="on" href="/rescue.html">网络急救</a>

@@ -11,8 +11,14 @@ const path = require('path');
 
 const WIDGET_FILE = path.join(__dirname, 'public', 'claudebridge-quota.js');
 const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'claudebridge-local-media.js');
+const DISPLAY_FILE = path.join(__dirname, 'public', 'claudebridge-cloudcli-display.js');
+const LIVE_FILE = path.join(__dirname, 'public', 'claudebridge-cloudcli-live.js');
+const displayTransform = require('./cloudcli-display-transform');
+const liveStream = require('./cloudcli-live-stream-patch');
 const localMedia = require('./local-media-serve');
 const mediaAuth = require('./media-auth');
+const collabStatus = require('./collab-status');
+const assetCache = require('./cloudcli-asset-cache');
 
 const SECRET_KEY_RE = /accessToken|refreshToken|idToken|clientSecret|password|authorization|apiKey|api_key|secretKey|privateKey/i;
 
@@ -87,13 +93,58 @@ function copyResponseHeaders(fromHeaders, toRes, { dropEncoding, dropLength, sof
   }
 }
 
+function buildShowThinkingTag(htmlUtf8) {
+  if (String(htmlUtf8 || '').includes('takt-show-thinking')) return '';
+  return "<script id=\"takt-show-thinking\">(function(){try{var k='user-preferences';var raw=localStorage.getItem(k);var data=raw?JSON.parse(raw):{};if(!data||typeof data!=='object'||Array.isArray(data))return;var ui=data.uiPreferences;if(!ui||typeof ui!=='object'||Array.isArray(ui))ui={};if(ui.showThinking!==false)return;ui.showThinking=true;data.uiPreferences=ui;localStorage.setItem(k,JSON.stringify(data));}catch(e){}})();</script>";
+}
+
+function buildWsHookTag() {
+  const js = [
+    '(function(){try{',
+    'if(typeof window==="undefined"||!window.WebSocket)return;',
+    'if(window.__taktWsHookInstalled)return;',
+    'window.__taktWsHookInstalled=true;',
+    'var NativeWS=window.WebSocket;',
+    'var state={totalSockets:0,activeUrl:"",state:"idle",openCount:0,closeCount:0,lastOpenAt:null,lastMessageAt:null,lastCloseAt:null,lastCloseCode:null,lastErrorAt:null,sessionActivity:{},recentEvents:[]};',
+    'window.__taktWsState=state;',
+    'function emit(kind){try{state.recentEvents.push({t:Date.now(),kind:kind,state:state.state});if(state.recentEvents.length>30)state.recentEvents.shift();window.dispatchEvent(new CustomEvent("takt:ws-state",{detail:state}));}catch(e){}}',
+    'function sessionKey(obj){try{if(!obj||typeof obj!=="object")return "_active";if(obj.sessionId)return String(obj.sessionId);if(obj.session_id)return String(obj.session_id);if(obj.data&&typeof obj.data==="object"){if(obj.data.sessionId)return String(obj.data.sessionId);if(obj.data.session_id)return String(obj.data.session_id);}return "_active";}catch(e){return "_active";}}',
+    'function touch(key,status,toolName,eventType,clearTool){try{var prev=state.sessionActivity[key]||null;var nextTool=clearTool?"":(toolName!=null?String(toolName):(prev&&prev.toolName)||"");var next={status:status,toolName:nextTool,updatedAt:Date.now(),startedAt:prev&&prev.startedAt?prev.startedAt:Date.now(),lastEventType:eventType||""};var changed=!prev||prev.status!==next.status||prev.toolName!==next.toolName||prev.lastEventType!==next.lastEventType;state.sessionActivity[key]=next;if(changed)emit("activity");}catch(e){}}',
+    'function hasTyped(node,name,depth){try{if(!node||depth>7||typeof node!=="object")return false;if(node.type===name)return true;var i,k;if(Array.isArray(node)){for(i=0;i<node.length&&i<24;i++){if(hasTyped(node[i],name,depth+1))return true;}return false;}for(k in node){if(!Object.prototype.hasOwnProperty.call(node,k))continue;if(node[k]&&typeof node[k]==="object"&&hasTyped(node[k],name,depth+1))return true;}return false;}catch(e){return false;}}',
+    'function findTool(node,depth){try{if(!node||depth>7||typeof node!=="object")return null;if(node.type==="tool_use")return node;var i,k,found;if(Array.isArray(node)){for(i=0;i<node.length&&i<24;i++){found=findTool(node[i],depth+1);if(found)return found;}return null;}for(k in node){if(!Object.prototype.hasOwnProperty.call(node,k))continue;if(k==="text")continue;if(node[k]&&typeof node[k]==="object"){found=findTool(node[k],depth+1);if(found)return found;}}return null;}catch(e){return null;}}',
+    'function eventName(obj){try{if(!obj||typeof obj!=="object")return "";if(typeof obj.type==="string")return obj.type;if(typeof obj.event==="string")return obj.event;return "";}catch(e){return "";}}',
+    'function flagActive(obj){try{if(!obj||typeof obj!=="object")return null;if(obj.active===false||obj.processing===false)return false;if(obj.active===true||obj.processing===true)return true;if(obj.status==="active"||obj.status==="processing")return true;if(obj.status==="idle"||obj.status==="inactive"||obj.status==="complete")return false;if(obj.data&&typeof obj.data==="object")return flagActive(obj.data);return null;}catch(e){return null;}}',
+    'function classify(obj){try{var top=eventName(obj);var key=sessionKey(obj);if(top==="tool_result"||hasTyped(obj,"tool_result",0)){touch(key,"working","",top||"tool_result",true);return;}var tool=findTool(obj,0);if(top==="tool_use"||(top==="content_block_start"&&tool)||(top==="claude-response"&&tool)||(tool&&top!=="tool_result")){if(tool||top==="tool_use"){touch(key,"tool",tool&&tool.name?tool.name:"",top||"tool_use",false);return;}}if(top==="claude-error"){touch(key,"error","",top,true);return;}if(top==="claude-complete"||top==="session-aborted"||top==="result"){touch(key,"idle","",top,true);return;}if(top==="session-status"){var act=flagActive(obj);if(act===true)touch(key,"working",null,top,false);else if(act===false)touch(key,"idle","",top,true);return;}if(top==="claude-response"||top==="claude-output"||top==="stream_event"){touch(key,"working",null,top,false);}}catch(e){}}',
+    'function onMessage(ev){try{state.lastMessageAt=Date.now();if(!ev||typeof ev.data!=="string"||ev.data.length>=512000)return;var parsed;try{parsed=JSON.parse(ev.data);}catch(e2){return;}classify(parsed);}catch(e){}}',
+    'function attach(ws,url){try{state.totalSockets+=1;try{state.activeUrl=String(url==null?"":url);}catch(e3){state.activeUrl="";}state.state="connecting";if(ws&&typeof ws.addEventListener==="function"){ws.addEventListener("open",function(){try{state.state="open";state.openCount+=1;state.lastOpenAt=Date.now();try{state.activeUrl=String(ws.url||url||"");}catch(e4){}emit("open");}catch(e){}});ws.addEventListener("message",onMessage);ws.addEventListener("close",function(ev){try{state.state="closed";state.closeCount+=1;state.lastCloseAt=Date.now();state.lastCloseCode=ev&&ev.code!=null?ev.code:null;emit("close");}catch(e){}});ws.addEventListener("error",function(){try{state.state="error";state.lastErrorAt=Date.now();emit("error");}catch(e){}});}}catch(e){}}',
+    'function Wrapped(url,protocols){var ws;if(arguments.length<2)ws=new NativeWS(url);else ws=new NativeWS(url,protocols);try{attach(ws,url);}catch(e){}return ws;}',
+    'Wrapped.prototype=NativeWS.prototype;',
+    'try{Object.setPrototypeOf(Wrapped,NativeWS);}catch(e){}',
+    'Wrapped.CONNECTING=NativeWS.CONNECTING;Wrapped.OPEN=NativeWS.OPEN;Wrapped.CLOSING=NativeWS.CLOSING;Wrapped.CLOSED=NativeWS.CLOSED;',
+    'try{var names=Object.getOwnPropertyNames(NativeWS);for(var i=0;i<names.length;i++){var n=names[i];if(n==="prototype"||n==="length"||n==="name"||n==="arguments"||n==="caller")continue;try{var desc=Object.getOwnPropertyDescriptor(NativeWS,n);if(desc)Object.defineProperty(Wrapped,n,desc);}catch(e5){}}}catch(e){}',
+    'window.WebSocket=Wrapped;',
+    '}catch(e){}})();',
+  ].join('');
+  return '<script id=takt-ws-hook>' + js + '</script>';
+}
+
 function buildInjectTag(htmlUtf8) {
+  const html = String(htmlUtf8 || '');
   const parts = [];
-  if (!htmlUtf8.includes('/__takt/quota-widget.js')) {
+  const thinking = buildShowThinkingTag(html);
+  if (thinking) parts.push(thinking);
+  if (!html.includes('takt-ws-hook')) parts.push(buildWsHookTag());
+  if (!html.includes('/__takt/quota-widget.js')) {
     parts.push("<script defer src='/__takt/quota-widget.js'></script>");
   }
-  if (!htmlUtf8.includes('/__takt/local-media.js')) {
+  if (!html.includes('/__takt/local-media.js')) {
     parts.push("<script defer src='/__takt/local-media.js'></script>");
+  }
+  if (!html.includes('/__takt/cloudcli-display.js')) {
+    parts.push("<script defer src='/__takt/cloudcli-display.js'></script>");
+  }
+  if (!html.includes('/__takt/cloudcli-live.js')) {
+    parts.push("<script defer src='/__takt/cloudcli-live.js'></script>");
   }
   return parts.join('');
 }
@@ -138,6 +189,21 @@ function originIsLoopbackOrAbsent(originHeader) {
 }
 
 /** True only for a loopback TCP peer that addressed us by a loopback Host name. */
+const SW_FALLBACK_RE = /\n\s*\/\/ Everything else[^\n]*\n\s*event\.respondWith\(\s*fetch\(event\.request\)\.catch\(\(\) => caches\.match\(event\.request\)\)\s*\);/;
+const SW_ASSET_FETCH = 'return fetch(event.request).then(response => {';
+const SW_ASSET_FETCH_RETRY = 'return fetch(event.request).catch(() => new Promise(r => setTimeout(r, 400)).then(() => fetch(event.request))).then(response => {';
+
+// Upstream sw.js answers failed non-asset fetches with undefined (TypeError noise) and
+// gives up on the first tunnel hiccup for /assets/. Leave untouched if upstream changes.
+function patchServiceWorker(raw) {
+  const text = raw.toString('utf8');
+  if (!SW_FALLBACK_RE.test(text) || text.indexOf(SW_ASSET_FETCH) < 0) return raw;
+  const out = text
+    .replace(SW_FALLBACK_RE, '\n  // Everything else: let the browser fetch natively.')
+    .replace(SW_ASSET_FETCH, SW_ASSET_FETCH_RETRY);
+  return Buffer.from(out, 'utf8');
+}
+
 function canLaunchOnHost(req) {
   const addr = String((req && req.socket && req.socket.remoteAddress) || '');
   if (!LOOPBACK_ADDRS.has(addr)) return false;
@@ -176,6 +242,23 @@ function readWidgetJs() {
     return fs.readFileSync(WIDGET_FILE, 'utf8');
   } catch (e) {
     return `/* claudebridge-quota missing: ${e && e.message ? e.message : e} */`;
+  }
+}
+
+function readDisplayJs() {
+  try {
+    return fs.readFileSync(DISPLAY_FILE, 'utf8');
+  } catch (e) {
+    return `/* claudebridge-cloudcli-display missing: ${e && e.message ? e.message : e} */`;
+  }
+}
+
+function readLiveJs() {
+  const head = `window.__TAKT_LIVE_EXPECT__=${JSON.stringify(liveStream.PATCH_VERSION)};\n`;
+  try {
+    return head + fs.readFileSync(LIVE_FILE, 'utf8');
+  } catch (e) {
+    return `${head}/* claudebridge-cloudcli-live missing: ${e && e.message ? e.message : e} */`;
   }
 }
 
@@ -240,11 +323,12 @@ function isLocalMediaUiPath(urlPath) {
  * @param {() => (object|Promise<object>)} [opts.getResetBrowserStatus]
  * @param {(opts?: {dryRun?: boolean}) => Promise<object>} [opts.openResetBrowser]
  * @param {() => (string|Promise<string>)} [opts.getLocale]  optional zh-CN / en from ui-prefs
- * @returns {{ server: import('http').Server, port: number, bindHost: string, close: () => Promise<void>, ready: Promise<void> }}
+ * @param {() => object} [opts.getBridgeHealth]
+ * @returns {{ server: import('http').Server, port: number, bindHost: string, close: () => Promise<void>, ready: Promise<void>, setUpstreamPort: (nextPort: number) => number, getUpstreamPort: () => number }}
  */
 function createCloudCliQuotaProxy(opts) {
   const upstreamHost = (opts && opts.upstreamHost) || '127.0.0.1';
-  const upstreamPort = Number(opts && opts.upstreamPort);
+  let currentUpstreamPort = Number(opts && opts.upstreamPort);
   const listenPort = Number(opts && opts.listenPort);
   const rawBind = String((opts && opts.bindHost) || '127.0.0.1').trim();
   const bindHost = rawBind === '0.0.0.0' ? '0.0.0.0' : '127.0.0.1';
@@ -260,7 +344,8 @@ function createCloudCliQuotaProxy(opts) {
   const filterClaudeModels = opts && typeof opts.filterClaudeModels === 'function' ? opts.filterClaudeModels : null;
   const getModelsPrefs = opts && typeof opts.getModelsPrefs === 'function' ? opts.getModelsPrefs : null;
   const setModelsPrefs = opts && typeof opts.setModelsPrefs === 'function' ? opts.setModelsPrefs : null;
-  if (!Number.isInteger(upstreamPort) || upstreamPort <= 0) {
+  const getBridgeHealth = opts && typeof opts.getBridgeHealth === 'function' ? opts.getBridgeHealth : null;
+  if (!Number.isInteger(currentUpstreamPort) || currentUpstreamPort <= 0) {
     throw new Error('createCloudCliQuotaProxy: invalid upstreamPort');
   }
   if (!Number.isInteger(listenPort) || listenPort <= 0) {
@@ -279,6 +364,37 @@ function createCloudCliQuotaProxy(opts) {
     // Long CloudCLI thinking / SSE must not inherit short Node request timeouts.
     try { clientReq.setTimeout(0); } catch { /* */ }
     try { if (clientRes && clientRes.socket) clientRes.socket.setTimeout(0); } catch { /* */ }
+
+    if (method === 'GET' && (urlPath === '/__takt/bridge-health' || urlPath.startsWith('/__takt/bridge-health?'))) {
+      if (!canLaunchOnHost(clientReq)) {
+        sendJson(clientRes, 403, { ok: false, error: 'loopback only' });
+        return;
+      }
+      sendJson(clientRes, 200, readBridgeHealth());
+      return;
+    }
+
+    if (method === 'GET' && (urlPath === '/__takt/collab-status' || urlPath.startsWith('/__takt/collab-status?'))) {
+      if (!canLaunchOnHost(clientReq)) {
+        sendJson(clientRes, 403, { ok: false, error: 'loopback only', sessions: {} });
+        return;
+      }
+      Promise.resolve()
+        .then(() => collabStatus.getCollabStatusAsync())
+        .then((data) => {
+          if (!clientRes.headersSent) sendJson(clientRes, 200, data || { ok: false, sessions: {} });
+        })
+        .catch((e) => {
+          if (!clientRes.headersSent) {
+            sendJson(clientRes, 200, {
+              ok: false,
+              error: e && e.message ? e.message : String(e),
+              sessions: {},
+            });
+          }
+        });
+      return;
+    }
 
     if (method === 'GET' && (urlPath === '/__takt/claude-usage' || urlPath.startsWith('/__takt/claude-usage?'))) {
       const u = new URL(urlPath, 'http://127.0.0.1');
@@ -451,6 +567,28 @@ function createCloudCliQuotaProxy(opts) {
       return;
     }
 
+    if (method === 'GET' && (urlPath === '/__takt/cloudcli-display.js' || urlPath.startsWith('/__takt/cloudcli-display.js?'))) {
+      const body = Buffer.from(readDisplayJs(), 'utf8');
+      clientRes.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+      clientRes.end(body);
+      return;
+    }
+
+    if (method === 'GET' && (urlPath === '/__takt/cloudcli-live.js' || urlPath.startsWith('/__takt/cloudcli-live.js?'))) {
+      const body = Buffer.from(readLiveJs(), 'utf8');
+      clientRes.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Content-Length': body.length,
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      });
+      clientRes.end(body);
+      return;
+    }
+
     if (method === 'GET' && (urlPath === '/__takt/quota-widget.js' || urlPath.startsWith('/__takt/quota-widget.js?'))) {
       const body = Buffer.from(readWidgetJs(), 'utf8');
       clientRes.writeHead(200, {
@@ -525,12 +663,26 @@ function createCloudCliQuotaProxy(opts) {
       return;
     }
 
+    if (method === 'GET' && assetCache.serve(urlPath, clientRes)) return;
+
+    const upstreamPortNow = currentUpstreamPort;
     const headers = { ...clientReq.headers };
-    headers.host = `${upstreamHost}:${upstreamPort}`;
+    headers.host = `${upstreamHost}:${upstreamPortNow}`;
     // Always identity for GET so HTML can be inspected/injected without gzip.
     if (method === 'GET') {
       headers['accept-encoding'] = 'identity';
       delete headers['Accept-Encoding'];
+    }
+    // Main bundle is rewritten here; never let upstream answer 304 against the
+    // browser's (possibly unpatched) cached copy.
+    const wantsMainBundle = method === 'GET' && liveStream.isMainBundlePath(urlPath);
+    if (wantsMainBundle) {
+      for (const k of Object.keys(headers)) {
+        const lk = k.toLowerCase();
+        if (lk === 'if-none-match' || lk === 'if-modified-since' || lk === 'if-match' || lk === 'if-range' || lk === 'range') {
+          delete headers[k];
+        }
+      }
     }
     // Avoid absolute hop leftovers
     delete headers['proxy-connection'];
@@ -541,7 +693,7 @@ function createCloudCliQuotaProxy(opts) {
     const upReq = http.request(
       {
         host: upstreamHost,
-        port: upstreamPort,
+        port: upstreamPortNow,
         path: urlPath,
         method,
         headers,
@@ -557,8 +709,13 @@ function createCloudCliQuotaProxy(opts) {
           && /^\/api\/providers\/claude\/models(?:\?|$)/i.test(urlPath)
           && ct.includes('application/json')
           && typeof filterClaudeModels === 'function';
+        const displayKind = method === 'GET' && status === 200 && ct.includes('application/json')
+          ? displayTransform.shouldTransform(urlPath)
+          : '';
 
-        if (!isHtml && !needAuthBody && !needModelsFilter) {
+        const isSw = method === 'GET' && status === 200 && /^\/sw\.js(?:\?|$)/.test(urlPath);
+        const isMainBundle = wantsMainBundle && status === 200;
+        if (!isHtml && !needAuthBody && !needModelsFilter && !displayKind && !isSw && !isMainBundle) {
           copyResponseHeaders(upRes.headers, clientRes, {
             dropEncoding: false,
             dropLength: false,
@@ -568,6 +725,11 @@ function createCloudCliQuotaProxy(opts) {
             mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
           }
           clientRes.writeHead(status);
+          if (method === 'GET' && status === 200 && assetCache.cacheable(urlPath, upRes.headers)) {
+            const parts = [];
+            upRes.on('data', (c) => parts.push(c));
+            upRes.on('end', () => assetCache.put(urlPath, upRes.headers, Buffer.concat(parts)));
+          }
           upRes.pipe(clientRes);
           return;
         }
@@ -578,6 +740,22 @@ function createCloudCliQuotaProxy(opts) {
           let raw = Buffer.concat(chunks);
           if (needAuthBody && mediaAuth.shouldMintMediaCookie(clientReq, urlPath, status, raw)) {
             mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
+          }
+          if (displayKind) {
+            let out = raw;
+            try {
+              const parsed = JSON.parse(raw.toString('utf8'));
+              out = Buffer.from(JSON.stringify(displayTransform.transformPayload(displayKind, parsed)), 'utf8');
+            } catch { /* keep upstream body */ }
+            copyResponseHeaders(upRes.headers, clientRes, {
+              dropEncoding: true,
+              dropLength: true,
+              softenCsp: false,
+            });
+            clientRes.setHeader('Content-Length', out.length);
+            clientRes.writeHead(status);
+            clientRes.end(out);
+            return;
           }
           if (needModelsFilter) {
             Promise.resolve()
@@ -599,7 +777,44 @@ function createCloudCliQuotaProxy(opts) {
               });
             return;
           }
+          if (isMainBundle) {
+            // 已压缩的响应（上游若无视 identity）不能按文本改写，否则在压缩字节前加标记会损坏 bundle。
+            const enc = String(upRes.headers['content-encoding'] || '').trim().toLowerCase();
+            if (enc && enc !== 'identity') {
+              copyResponseHeaders(upRes.headers, clientRes, { dropEncoding: false, dropLength: false, softenCsp: false });
+              clientRes.setHeader('X-Takt-Live-Patch', 'skip');
+              clientRes.writeHead(status);
+              clientRes.end(raw);
+              console.warn('[cloudcli-live] main bundle left unpatched: encoded', enc);
+              return;
+            }
+            const patched = liveStream.patchBundleBuffer(raw);
+            const outHeaders = { ...upRes.headers };
+            delete outHeaders['content-length'];
+            delete outHeaders['content-encoding'];
+            if (outHeaders.etag) outHeaders.etag = liveStream.patchedEtag(outHeaders.etag);
+            copyResponseHeaders(outHeaders, clientRes, {
+              dropEncoding: true,
+              dropLength: true,
+              softenCsp: false,
+            });
+            clientRes.setHeader('Content-Length', patched.body.length);
+            clientRes.setHeader('X-Takt-Live-Patch', patched.applied ? liveStream.PATCH_VERSION : 'skip');
+            clientRes.writeHead(status);
+            clientRes.end(patched.body);
+            if (!patched.applied) {
+              console.warn('[cloudcli-live] main bundle left unpatched:', patched.reason);
+            }
+            if (assetCache.cacheable(urlPath, upRes.headers)) {
+              assetCache.put(urlPath, {
+                ...outHeaders,
+                'x-takt-live-patch': patched.applied ? liveStream.PATCH_VERSION : 'skip',
+              }, patched.body);
+            }
+            return;
+          }
           if (!isHtml) {
+            if (isSw) raw = patchServiceWorker(raw);
             copyResponseHeaders(upRes.headers, clientRes, {
               dropEncoding: true,
               dropLength: true,
@@ -655,13 +870,14 @@ function createCloudCliQuotaProxy(opts) {
   }
 
   server.on('upgrade', (req, socket, head) => {
+    const upstreamPortNow = currentUpstreamPort;
     hardenWsSocket(socket);
     let upstream = null;
     const fail = () => {
       try { socket.destroy(); } catch { /* ignore */ }
       try { if (upstream) upstream.destroy(); } catch { /* ignore */ }
     };
-    upstream = net.connect({ host: upstreamHost, port: upstreamPort }, () => {
+    upstream = net.connect({ host: upstreamHost, port: upstreamPortNow }, () => {
       hardenWsSocket(upstream);
       try {
         const lines = [`${req.method} ${req.url} HTTP/1.1`];
@@ -669,7 +885,7 @@ function createCloudCliQuotaProxy(opts) {
           const hk = req.rawHeaders[i];
           const hv = req.rawHeaders[i + 1];
           if (String(hk).toLowerCase() === 'host') {
-            lines.push(`Host: ${upstreamHost}:${upstreamPort}`);
+            lines.push(`Host: ${upstreamHost}:${upstreamPortNow}`);
           } else {
             lines.push(`${hk}: ${hv}`);
           }
@@ -698,11 +914,21 @@ function createCloudCliQuotaProxy(opts) {
         done = true;
         resolve();
       };
+      // Drop keep-alive / WebSocket clients so the listen port is released promptly
+      // (Node 18.2+ closeIdleConnections / closeAllConnections; older Node: no-op).
+      try {
+        if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      } catch { /* ignore */ }
       try {
         server.close(finish);
       } catch {
         finish();
       }
+      try {
+        if (typeof server.closeIdleConnections === 'function') server.closeIdleConnections();
+        if (typeof server.closeAllConnections === 'function') server.closeAllConnections();
+      } catch { /* ignore */ }
       setTimeout(finish, 1500).unref?.();
     });
   }
@@ -722,12 +948,46 @@ function createCloudCliQuotaProxy(opts) {
     server.listen({ host: bindHost, port: listenPort, exclusive: true });
   });
 
-  return { server, port: listenPort, bindHost, close, ready };
+  function defaultBridgeHealth() {
+    return {
+      ok: true,
+      at: new Date().toISOString(),
+      mode: 'unknown',
+      tunnel: {},
+      mcp: {},
+      chats: {},
+    };
+  }
+
+  function readBridgeHealth() {
+    if (typeof getBridgeHealth !== 'function') return defaultBridgeHealth();
+    try {
+      const value = getBridgeHealth();
+      if (value && typeof value === 'object') return value;
+    } catch { /* keep the default snapshot */ }
+    return defaultBridgeHealth();
+  }
+
+  function setUpstreamPort(nextPort) {
+    const p = Number(nextPort);
+    if (!Number.isInteger(p) || p <= 0 || p >= 65536) {
+      throw new Error('setUpstreamPort: invalid port');
+    }
+    currentUpstreamPort = p;
+    return currentUpstreamPort;
+  }
+
+  function getUpstreamPort() {
+    return currentUpstreamPort;
+  }
+
+  return { server, port: listenPort, bindHost, close, ready, setUpstreamPort, getUpstreamPort };
 }
 
 module.exports = {
   createCloudCliQuotaProxy,
   buildInjectTag,
+  buildWsHookTag,
   injectBeforeBodyClose,
   scrubSecrets,
   canLaunchOnHost,

@@ -1,4 +1,4 @@
-using System.Drawing.Imaging;
+﻿using System.Drawing.Imaging;
 
 using System.Text;
 
@@ -196,7 +196,7 @@ static class GuiVerifyRunner
                     await Capture(web, Path.Combine(outDir, "00-welcome.png"));
                     var welcomeDom = await web.CoreWebView2.ExecuteScriptAsync("(() => ({hasStart:!!document.getElementById('btnStart'), hasContinue:!!document.getElementById('btnContinue'), title:(document.querySelector('h1')||{}).textContent||''}))()");
                     report["welcomeDom"] = welcomeDom;
-                    await NavigateAndWait(web, st.UiUrl.TrimEnd('/') + "/?stay=1");
+                    await NavigateAndWait(web, st.UiUrl.TrimEnd('/') + "/home.html");
                     for (int i = 0; i < 30; i++)
                     {
                         var n = await web.CoreWebView2.ExecuteScriptAsync("document.getElementById('taktAppNav') ? '1' : '0'");

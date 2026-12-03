@@ -42,11 +42,39 @@ static class Program
         // so isolation scenarios can open a window without fighting a leftover test.
         if (!opts.MainFormE2E && !TryAcquireSingleInstance(out mutex))
         {
+            // Authorize foreground activation for the existing primary before wake/activate.
+            AllowForegroundForExistingClaudeBridge();
             var woke = TrySignalWakeExisting();
             var activated = TryActivateExistingWindow();
-            if (woke || activated)
+            LogSingleInstance("second-instance: wake=" + woke + " activated=" + activated);
+            if (activated)
+                return 0;
+
+            if (woke && !activated)
             {
-                LogSingleInstance("second-instance: wake=" + woke + " activated=" + activated);
+                // Wake was delivered but window still not visible (other desktop / hung / invisible).
+                // Never silent-exit: offer to close the old GUI and open a fresh window.
+                var choice = UiTheme.ShowDarkMessage(null,
+                    AppI18n.T("未能唤起已有窗口", "Could not activate existing window"),
+                    AppI18n.T(
+                        "检测到后台已有云桥台实例但当前桌面未能唤起窗口。\n\n选择「是」：关闭旧界面并打开新窗口。\n选择「否」：取消本次启动。",
+                        "An existing ClaudeBridge instance was detected but its window could not be activated on this desktop.\n\nYes: close the old UI and open a new window.\nNo: cancel."),
+                    MessageBoxButtons.YesNo);
+                if (choice != DialogResult.Yes)
+                    return 0;
+                KillOtherClaudeBridgeGuiProcesses();
+                Thread.Sleep(400);
+                if (!TryAcquireSingleInstance(out mutex))
+                {
+                    LogSingleInstance("second-instance: still blocked after kill-old");
+                    UiTheme.ShowDarkMessage(null,
+                        AppI18n.T("仍无法启动", "Still cannot start"),
+                        AppI18n.T("旧实例关闭后仍无法取得单实例锁，请稍后重试或在任务管理器结束 ClaudeBridge。",
+                            "Could not acquire the single-instance lock after closing the old process. Retry later or end ClaudeBridge in Task Manager."),
+                        MessageBoxButtons.OK);
+                    return 0;
+                }
+                // Fall through to Application.Run with the newly acquired mutex.
             }
             else
             {
@@ -56,8 +84,8 @@ static class Program
                         "云桥台已经在运行（可能在系统托盘）。请双击托盘图标或右键「显示桌面管家」，不必再启动一次。\n\n这次不会重复启动本机服务，也不会连接或修改 VPS。",
                         "ClaudeBridge is already running (possibly in the system tray). Double-click the tray icon or choose Show Desktop Hub — no need to start again.\n\nThis will not restart local services or touch the VPS."),
                     MessageBoxButtons.OK);
+                return 0;
             }
-            return 0;
         }
 
         try
@@ -118,6 +146,48 @@ static class Program
         }
     }
 
+    static void AllowForegroundForExistingClaudeBridge()
+    {
+        var myPid = Environment.ProcessId;
+        foreach (var name in new[] { "ClaudeBridge", "TAKT-Windows-layout", "TAKT-Windows" })
+        {
+            foreach (var p in Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    if (p.Id == myPid) continue;
+                    AllowSetForegroundWindow(p.Id);
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+        }
+    }
+
+    static void KillOtherClaudeBridgeGuiProcesses()
+    {
+        var myPid = Environment.ProcessId;
+        // Only end ClaudeBridge GUI processes — never node/ssh/Godot.
+        foreach (var name in new[] { "ClaudeBridge", "TAKT-Windows-layout", "TAKT-Windows" })
+        {
+            foreach (var p in Process.GetProcessesByName(name))
+            {
+                try
+                {
+                    if (p.Id == myPid) continue;
+                    LogSingleInstance("second-instance: killing old gui pid=" + p.Id + " name=" + name);
+                    p.Kill(entireProcessTree: false);
+                    p.WaitForExit(5000);
+                }
+                catch (Exception ex)
+                {
+                    LogSingleInstance("second-instance: kill-old failed pid try name=" + name + " err=" + ex.Message);
+                }
+                finally { p.Dispose(); }
+            }
+        }
+    }
+
     static bool TryActivateExistingWindow()
     {
         var myPid = Environment.ProcessId;
@@ -133,11 +203,19 @@ static class Program
                     if (h == IntPtr.Zero)
                         h = FindTopLevelWindowForProcess(p.Id);
                     if (h == IntPtr.Zero) continue;
-                    ShowWindow(h, 9); // SW_RESTORE
-                    ShowWindow(h, 5); // SW_SHOW
-                    SetForegroundWindow(h);
-                    LogSingleInstance("second-instance: activated hwnd=0x" + h.ToInt64().ToString("X") + " pid=" + p.Id + " name=" + name);
-                    return true;
+                    AllowSetForegroundWindow(p.Id);
+                    // SW_RESTORE only when minimized/hidden; otherwise SW_SHOW to keep maximized.
+                    if (IsIconic(h) || !IsWindowVisible(h))
+                        ShowWindow(h, 9); // SW_RESTORE
+                    else
+                        ShowWindow(h, 5); // SW_SHOW
+                    BringWindowToTop(h);
+                    if (!SetForegroundWindow(h))
+                        ForceForegroundWindow(h);
+                    var ok = IsWindowVisible(h) && !IsIconic(h);
+                    LogSingleInstance("second-instance: activated hwnd=0x" + h.ToInt64().ToString("X")
+                        + " pid=" + p.Id + " name=" + name + " visible=" + ok);
+                    if (ok) return true;
                 }
                 catch { }
                 finally { p.Dispose(); }
@@ -146,22 +224,55 @@ static class Program
         return false;
     }
 
+    static void ForceForegroundWindow(IntPtr hWnd)
+    {
+        try
+        {
+            var fg = GetForegroundWindow();
+            uint fgTid = fg == IntPtr.Zero ? 0 : GetWindowThreadProcessId(fg, out _);
+            uint targetTid = GetWindowThreadProcessId(hWnd, out _);
+            uint curTid = GetCurrentThreadId();
+            bool attachedFg = false;
+            bool attachedTarget = false;
+            try
+            {
+                if (fgTid != 0 && fgTid != curTid)
+                    attachedFg = AttachThreadInput(curTid, fgTid, true);
+                if (targetTid != 0 && targetTid != curTid && targetTid != fgTid)
+                    attachedTarget = AttachThreadInput(curTid, targetTid, true);
+                BringWindowToTop(hWnd);
+                SetForegroundWindow(hWnd);
+            }
+            finally
+            {
+                if (attachedTarget) AttachThreadInput(curTid, targetTid, false);
+                if (attachedFg) AttachThreadInput(curTid, fgTid, false);
+            }
+        }
+        catch { }
+    }
+
     static IntPtr FindTopLevelWindowForProcess(int pid)
     {
         IntPtr found = IntPtr.Zero;
+        IntPtr fallback = IntPtr.Zero;
         EnumWindows((hWnd, _) =>
         {
             GetWindowThreadProcessId(hWnd, out uint wpid);
             if ((int)wpid != pid) return true;
             if (!IsWindow(hWnd)) return true;
-            // Skip owned/tool windows; keep the first top-level form for this process.
+            // Skip owned windows; keep top-level form (including tray-hidden / not visible).
             if (GetWindow(hWnd, 4) != IntPtr.Zero) return true; // GW_OWNER
             var len = GetWindowTextLength(hWnd);
-            if (len <= 0 && !IsWindowVisible(hWnd)) return true;
-            found = hWnd;
-            return false;
+            if (len > 0)
+            {
+                found = hWnd;
+                return false;
+            }
+            if (fallback == IntPtr.Zero) fallback = hWnd;
+            return true;
         }, IntPtr.Zero);
-        return found;
+        return found != IntPtr.Zero ? found : fallback;
     }
 
     internal static void LogSingleInstance(string detail)
@@ -182,6 +293,9 @@ static class Program
     static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 
     [DllImport("user32.dll")]
@@ -197,7 +311,19 @@ static class Program
     static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
 
     [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
     static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("kernel32.dll")]
+    static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    static extern bool AllowSetForegroundWindow(int dwProcessId);
 
     [DllImport("user32.dll")]
     static extern int GetWindowTextLength(IntPtr hWnd);

@@ -17,7 +17,7 @@
 
 ## See It in Action
 
-**ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** desktop workbench and SSH bridge for remote **Claude Code** and **CloudCLI**: **your source code and chat archives stay on your local disk, while model compute and network egress run strictly inside your Linux VPS**.
+**ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** modular workbench and SSH bridge hub for remote **Claude Code**, **AionUi**, and **CloudCLI**: **your source code, media assets, and chat archives stay on your local disk, while model compute and network egress run strictly inside your Linux VPS**.
 
 <div align="center">
   <img src="docs/assets/demo-tour.gif" alt="ClaudeBridge Interactive Tour GIF" width="94%" />
@@ -40,12 +40,14 @@
 flowchart LR
   subgraph PC["Local Workstation (Windows / macOS)"]
     EXE["ClaudeBridge.exe / Browser\n(WinForms + WebView2 · zh-CN / en)"]
-    WB["Workbench Server :3080\nnode-pty · SQLite · Quota Proxy"]
+    WB["Workbench Server :3080\nModular Clients · Media · Quota Proxy"]
+    AION["AionUi Desktop/WebUI :25808\n(ACP Stealth Bridge · 7-Feature Patch + Guard)"]
     CLIPROXY["CloudCLI Bridge Proxy :3001\n(127.0.0.1 default; opt-in LAN/Tailscale QR)"]
     MCP["Local MCP Server :18765\nPrivacy Shield · Godot · Blender"]
     SOCKS["Ephemeral SOCKS5 Reset Browser\n(Fail-Closed Chrome/Edge profile)"]
-    LOCAL[("Local Projects & Chats\n~/.claudebridge · _extra_dirs")]
+    LOCAL[("Local Projects, Media & Chats\n~/.claudebridge · _extra_dirs")]
     EXE <--> WB
+    WB <--> AION
     WB <--> CLIPROXY
     WB --- LOCAL
     MCP --- LOCAL
@@ -53,13 +55,16 @@ flowchart LR
   end
 
   subgraph VPS["Remote Linux VPS (Compute & Egress)"]
+    NS["5-Layer Isolated NetNS aion_ns\n(cBPF + TUN · Zero-Log Caddy mTLS)"]
     CCLI["Per-User CloudCLI :3101..3115\n(External AGPL-3.0 process)"]
-    TMUX["tmux + Claude Code"]
+    TMUX["tmux + Claude Code\n(incl. Media Guide Sync)"]
     EG(("VPS Egress\nOAuth Quota · claude.ai"))
     CCLI --> TMUX
     TMUX --> EG
   end
 
+  PHONE["Phone 5G / Remote Browser\n(Modern & Legacy .p12 mTLS)"] -- "HTTPS + mTLS" --> NS
+  AION <-- "Restricted Unix Socket\nssh -R" --> NS
   CLIPROXY -- "ssh -L (Loopback Tunnel)" --> CCLI
   WB -- "ssh -tt / SFTP" --> TMUX
   MCP -. "ssh -R 18765 (Reverse MCP)" .-> TMUX
@@ -138,10 +143,27 @@ bash scripts/start.sh # Open http://127.0.0.1:3080/
 
 ---
 
+## Advanced: Modular AionUi Patch & 5G mTLS Mobile Access
+
+If you also use **AionUi**, ClaudeBridge ships ready-to-use local enhancements and zero-leak mobile remote access for everyone:
+
+1. **Customizable 7-Feature AionUi Patch (Home → *Customize patch…* or `/modules`)**:
+   - Independently toggle: **inline video/audio playback + Bilibili-style vertical speed menu (`0.5x–2.0x`)**, **native lightbox**, **one-click image copy & download**, **universal file paste (`Ctrl+V` / context paste for videos, audio, archives, large files)**, **native Chinese/localized context menu**, **live multi-AI quota capsule**, and **path compatibility / history media fix**.
+   - **4-Layer Update Resilience**: save custom toggles with optional Windows logon auto-heal (`AionUi-Patch-Guard`), 10s watchdog polling, cross-version ESM/CJS fallback, and pre-update dirty-patch protection (or uncheck all to restore vanilla AionUi).
+2. **5G Mobile Remote Access (`Modules → Mobile 5G remote`)**:
+   - Click **Deploy to VPS** to automatically provision a restricted tunnel user, isolated network namespace (`aion_ns` + cBPF/TUN bridge), host top-priority `DROP` firewall guard, unprivileged Caddy (`0` access logs + automatic Let's Encrypt HTTPS via generated `sslip.io` or custom domain + strict mTLS), and dual `.p12` client bundles (`modern` for iOS 15+/Android 11+, `legacy` with PBE-SHA1-3DES for older Android devices).
+   - Download `.p12` bundles, copy import passwords, rotate/revoke client CAs in one click, and run an automated leak audit right from the UI.
+
+---
+
 ## Core Capabilities & Security Model
 
 | Pillar | What It Solves | How It Works |
 |---|---|---|
+| **Modular Client Hub (`/modules`)** | Run or combine clients on demand | Manage **AionUi (ACP Stealth Bridge)**, **CloudCLI**, **Friday**, and **Native SSH Terminal** with presets; disabled modules never auto-start |
+| **Customizable AionUi Patch & Guard** | Keep media, paste & UX across updates | 7 independent feature toggles injected into `app.asar`, backed by logon auto-heal, watchdog polling, cross-version fallback & one-click restore |
+| **5-Layer Isolated 5G Mobile mTLS** | VPN-free mobile access with zero leaks | Isolated `aion_ns` + cBPF/TUN + host `DROP` + zero-log Caddy mTLS + Unix Socket SSH tunnel + per-user dual `.p12` issuance & rotation |
+| **Local Rich Media & Guide Sync** | Smooth video/image streaming in chat | HTTP Range `206` streaming over `/api/__cb/local-media` plus one-click VPS `CLAUDE.md` media guidance sync |
 | **Privacy Shield** | Keep paths, chats & hostnames off VPS | `mcp-server/privacy-shield.js` virtualizes authorized folders to `/workspace`, `/extra/<alias>`, and `/chats`, masks drives/usernames, and blocks `.ssh` traversal |
 | **Scheme A MCP Bridge** | Safe remote access to local engines | Reverse `ssh -R 18765` + Bearer token (`0600`) exposes file tools, **Godot**, **Blender**, and explicit allowlisted binaries while keeping host shell disabled |
 | **Live Quota Overlay** | Track limits right inside CloudCLI | Injects `claudebridge-quota.js` onto `:3001`, queries Anthropic OAuth via VPS egress only (60s cache), and adds a Codex-style model + reasoning-effort picker |
@@ -164,7 +186,7 @@ bash scripts/start.sh # Open http://127.0.0.1:3080/
 | **OpenAI Codex Picker UX** | Design reference | Compact combined model & reasoning-effort (`effort`) switcher ergonomics | Clean custom frontend implementation driving Claude `--model` and `--effort` |
 | **FAswitch Concepts** | Closed source | Read-only awareness of local proxy settings and network egress consistency | Inspired read-only diagnostics in Environment Monitor & Network Rescue only |
 
-Thanks as well to the foundational libraries powering this project: **[xterm.js](https://github.com/xtermjs/xterm.js)** (MIT), **[node-pty](https://github.com/microsoft/node-pty)** (MIT), **[ssh2](https://github.com/mscdex/ssh2)** (MIT), **[ws](https://github.com/websockets/ws)** (MIT), **[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)** (MIT), **[tmux](https://github.com/tmux/tmux)** (ISC), **[Syncthing](https://syncthing.net)** (MPL-2.0), and **Microsoft Edge WebView2**. Full notices live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Thanks as well to the foundational libraries powering this project: **[AionUi](https://github.com/iOfficeAI/AionUi)** (Apache-2.0 · multi-AI desktop client via ACP Stealth Bridge), **[Caddy](https://github.com/caddyserver/caddy)** (Apache-2.0), **[xterm.js](https://github.com/xtermjs/xterm.js)** (MIT), **[node-pty](https://github.com/microsoft/node-pty)** (MIT), **[ssh2](https://github.com/mscdex/ssh2)** (MIT), **[ws](https://github.com/websockets/ws)** (MIT), **[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)** (MIT), **[tmux](https://github.com/tmux/tmux)** (ISC), **[Syncthing](https://syncthing.net)** (MPL-2.0), and **Microsoft Edge WebView2**. Full notices live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 

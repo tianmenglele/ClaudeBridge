@@ -9,8 +9,6 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const crypto = require('node:crypto');
-const { classifyAuthFailure } = require('../server/ssh-exec');
-const { describeProbeResult, probeHasEvidence, humanizeWizardError } = require('../server/public/wizard-cue');
 
 const results = [];
 function rec(name, ok, detail) {
@@ -26,11 +24,14 @@ if (!path.resolve(home).toLowerCase().startsWith(tempRoot.toLowerCase())) {
 fs.mkdirSync(path.join(home, 'wizard'), { recursive: true });
 fs.mkdirSync(path.join(home, 'run'), { recursive: true });
 fs.mkdirSync(path.join(home, 'logs'), { recursive: true });
+process.env.CLAUDEBRIDGE_HOME = home;
 process.env.TAKT_HOME = home;
 process.env.TAKT_SSH_CONFIG = path.join(home, 'ssh_config');
 delete process.env.TAKT_PORT;
 delete process.env.TAKT_MCP_PORT;
 
+const { classifyAuthFailure } = require('../server/ssh-exec');
+const { describeProbeResult, probeHasEvidence, humanizeWizardError } = require('../server/public/wizard-cue');
 const vpsWizard = require('../server/vps-wizard');
 const { startLocalSsh } = require('./helpers/local-ssh-server');
 

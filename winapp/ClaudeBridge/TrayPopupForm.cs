@@ -4,28 +4,35 @@ using System.Runtime.InteropServices;
 namespace ClaudeBridge;
 
 /// <summary>
-/// Compact dark tray popup (260×182): status / ports / dirs / uptime + three actions.
+/// Compact dark tray popup: status / ports / dirs / uptime + Main & Exit actions.
+/// Height is the sum of the stacked rows plus chrome and footer gap, so buttons never cover the footer.
 /// </summary>
 sealed class TrayPopupForm : Form
 {
+    const int PopupWidth = 260;
+    const int HeaderH = 26;
+    const int InfoH = 76;
+    const int InfoGap = 10;
+    const int ActionRowH = 32;
+    const int FooterGap = 8;
+    const int FooterH = 18;
+    const int ChromeV = 24; // form padding 1+1 + root padding 11+11
+
     readonly Label _title = new();
     readonly Label _statusBadge = new();
     readonly Label _portsLine = new();
     readonly Label _metaLine = new();
     readonly Label _tipFooter = new();
     readonly Button _btnShow;
-    readonly Button _btnWork;
     readonly Button _btnExit;
     readonly Action _onShowMain;
-    readonly Action _onOpenWorkbench;
     readonly Action _onExit;
 
     public long LastDeactivatedTick { get; private set; }
 
-    public TrayPopupForm(Action onShowMain, Action onOpenWorkbench, Action onExit)
+    public TrayPopupForm(Action onShowMain, Action onExit)
     {
         _onShowMain = onShowMain;
-        _onOpenWorkbench = onOpenWorkbench;
         _onExit = onExit;
 
         FormBorderStyle = FormBorderStyle.None;
@@ -37,7 +44,7 @@ sealed class TrayPopupForm : Form
         StartPosition = FormStartPosition.Manual;
         KeyPreview = true;
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(260, 182);
+        ClientSize = new Size(PopupWidth, HeaderH + InfoH + InfoGap + ActionRowH + FooterGap + FooterH + ChromeV);
         BackColor = UiTheme.LineAcc;
         ForeColor = UiTheme.Text;
         Font = new Font("Microsoft YaHei UI", 8.5F);
@@ -50,7 +57,7 @@ sealed class TrayPopupForm : Form
             Padding = new Padding(12, 11, 12, 11),
         };
 
-        var header = new Panel { Dock = DockStyle.Top, Height = 26, BackColor = UiTheme.Card };
+        var header = new Panel { Dock = DockStyle.Top, Height = HeaderH, BackColor = UiTheme.Card };
         _title.Dock = DockStyle.Fill;
         _title.ForeColor = UiTheme.Text;
         _title.BackColor = UiTheme.Card;
@@ -68,8 +75,8 @@ sealed class TrayPopupForm : Form
         var infoBox = new Panel
         {
             Dock = DockStyle.Top,
-            Height = 76,
-            BackColor = Color.FromArgb(14, 18, 28),
+            Height = InfoH,
+            BackColor = Color.FromArgb(13, 17, 26),
             Padding = new Padding(10, 9, 10, 8),
         };
         infoBox.Paint += (_, e) =>
@@ -81,52 +88,60 @@ sealed class TrayPopupForm : Form
         _portsLine.Dock = DockStyle.Top;
         _portsLine.Height = 26;
         _portsLine.ForeColor = UiTheme.AccHi;
-        _portsLine.BackColor = Color.FromArgb(14, 18, 28);
+        _portsLine.BackColor = Color.FromArgb(13, 17, 26);
         _portsLine.Font = new Font("Consolas", 8.5F, FontStyle.Regular);
         _portsLine.TextAlign = ContentAlignment.MiddleLeft;
 
         _metaLine.Dock = DockStyle.Fill;
         _metaLine.ForeColor = UiTheme.Muted;
-        _metaLine.BackColor = Color.FromArgb(14, 18, 28);
+        _metaLine.BackColor = Color.FromArgb(13, 17, 26);
         _metaLine.Font = new Font("Microsoft YaHei UI", 8F, FontStyle.Regular);
         _metaLine.TextAlign = ContentAlignment.MiddleLeft;
 
         infoBox.Controls.Add(_metaLine);
         infoBox.Controls.Add(_portsLine);
 
-        var spacer = new Panel { Dock = DockStyle.Top, Height = 10, BackColor = UiTheme.Card };
+        var spacer = new Panel { Dock = DockStyle.Top, Height = InfoGap, BackColor = UiTheme.Card };
+
+        var actions = new Panel
+        {
+            Dock = DockStyle.Top,
+            Height = ActionRowH,
+            BackColor = UiTheme.Card,
+            Margin = Padding.Empty,
+            Padding = Padding.Empty,
+        };
 
         var btnGrid = new TableLayoutPanel
         {
-            Dock = DockStyle.Top,
-            Height = 30,
-            ColumnCount = 3,
+            Dock = DockStyle.Fill,
+            ColumnCount = 2,
             RowCount = 1,
             BackColor = UiTheme.Card,
             Margin = Padding.Empty,
             Padding = Padding.Empty,
         };
-        btnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-        btnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 36F));
-        btnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32F));
-        btnGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+        btnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        btnGrid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+        btnGrid.RowStyles.Add(new RowStyle(SizeType.Absolute, ActionRowH));
 
-        _btnShow = MakeActionButton("", primary: false, danger: false, onClick: _onShowMain);
-        _btnWork = MakeActionButton("", primary: true, danger: false, onClick: _onOpenWorkbench);
+        _btnShow = MakeActionButton("", primary: true, danger: false, onClick: _onShowMain);
+        _btnShow.Margin = new Padding(0, 0, 4, 0);
         _btnExit = MakeActionButton("", primary: false, danger: true, onClick: _onExit);
+        _btnExit.Margin = new Padding(4, 0, 0, 0);
         btnGrid.Controls.Add(_btnShow, 0, 0);
-        btnGrid.Controls.Add(_btnWork, 1, 0);
-        btnGrid.Controls.Add(_btnExit, 2, 0);
+        btnGrid.Controls.Add(_btnExit, 1, 0);
+        actions.Controls.Add(btnGrid);
 
         _tipFooter.Dock = DockStyle.Bottom;
-        _tipFooter.Height = 16;
-        _tipFooter.ForeColor = Color.FromArgb(95, 108, 130);
+        _tipFooter.Height = FooterH;
+        _tipFooter.ForeColor = Color.FromArgb(128, 142, 166);
         _tipFooter.BackColor = UiTheme.Card;
         _tipFooter.Font = new Font("Microsoft YaHei UI", 7.5F);
         _tipFooter.TextAlign = ContentAlignment.BottomCenter;
 
         root.Controls.Add(_tipFooter);
-        root.Controls.Add(btnGrid);
+        root.Controls.Add(actions);
         root.Controls.Add(spacer);
         root.Controls.Add(infoBox);
         root.Controls.Add(header);
@@ -149,7 +164,6 @@ sealed class TrayPopupForm : Form
     {
         _title.Text = AppI18n.T(AppBrand.Name + " · 守护中", AppBrand.NameEn + " · Watching");
         _btnShow.Text = AppI18n.T("主界面", "Main");
-        _btnWork.Text = AppI18n.T("工作台", "Workbench");
         _btnExit.Text = AppI18n.T("安全退出", "Exit");
         _tipFooter.Text = AppI18n.T("右键托盘图标可查看更多操作", "Right-click tray for more");
     }

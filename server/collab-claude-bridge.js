@@ -5,6 +5,8 @@
  * Zero new npm deps. All heavy I/O injectable via deps for offline unit tests.
  */
 const crypto = require('node:crypto');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const MCP_SERVER_NAME = 'takt-local-tools';
@@ -157,6 +159,322 @@ function hasSensitivePathFragment(localProjectDir) {
   return false;
 }
 
+/** Clean absolute remote path: keep leading /, drop `.` / `..` / empty segments. Never returns bare `~`. */
+function cleanRemoteAbsPath(raw) {
+  let s = String(raw == null ? '' : raw).trim().replace(/\\/g, '/');
+  if (!s.startsWith('/')) return '';
+  const parts = [];
+  for (const seg of s.split('/')) {
+    if (!seg || seg === '.') continue;
+    if (seg === '..') continue;
+    parts.push(seg);
+  }
+  return parts.length ? `/${parts.join('/')}` : '/';
+}
+
+/** Safe single path segment for unknown/local project names under remote root. */
+function cleanRemoteProjectSegment(name) {
+  let s = String(name == null ? '' : name).trim().replace(/\\/g, '/');
+  const segs = s.split('/').filter((x) => x && x !== '.' && x !== '..');
+  s = segs.length ? segs[segs.length - 1] : '';
+  s = s.replace(/\.\./g, '').replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  return s || 'project';
+}
+
+function expandEnvInPath(raw) {
+  let s = String(raw == null ? '' : raw).trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    s = s.slice(1, -1).trim();
+  }
+  s = s.replace(/%([^%\\/]+)%/g, (all, name) => {
+    const v = process.env[name];
+    return v == null || v === '' ? all : v;
+  });
+  s = s.replace(/\$\{([^}]+)\}/g, (all, name) => {
+    const v = process.env[name];
+    return v == null || v === '' ? all : v;
+  });
+  if (s === '~') return os.homedir();
+  if (s.startsWith('~/') || s.startsWith('~\\')) return path.join(os.homedir(), s.slice(2));
+  return s;
+}
+
+function stripTrailingSeparators(s) {
+  const t = String(s || '');
+  if (!t || t === '/' || /^[A-Za-z]:\\?$/.test(t)) return t;
+  return t.replace(/[\\/]+$/, '');
+}
+
+function virtualRootBase(root) {
+  if (!root || typeof root !== 'object') return '';
+  if (root.virtual) return String(root.virtual).replace(/\\/g, '/').replace(/\/+$/, '');
+  if (root.role === 'workspace') return '/workspace';
+  if (root.role === 'chats') return '/chats';
+  return `/extra/${root.alias || 'dir'}`;
+}
+
+function virtualToLocal(virt, roots) {
+  const v = String(virt || '').replace(/\\/g, '/').replace(/\/+$/, '') || '/';
+  const list = Array.isArray(roots) ? roots : [];
+  let best = null;
+  for (const r of list) {
+    const base = virtualRootBase(r);
+    if (!base) continue;
+    if (v !== base && !v.startsWith(`${base}/`)) continue;
+    const rel = v.slice(base.length).replace(/^\/+/, '');
+    const root = r.realPath || r.rawPath || r.path || '';
+    if (!root) continue;
+    const abs = rel ? path.resolve(root, ...rel.split('/')) : path.resolve(root);
+    if (!best || base.length > best.depth) best = { abs, depth: base.length };
+  }
+  return best ? best.abs : '';
+}
+
+function canonicalizeLocalProjectInput(raw, roots) {
+  let s = stripTrailingSeparators(expandEnvInPath(raw));
+  const slash = s.replace(/\\/g, '/');
+  if (
+    slash === '/workspace' || slash.startsWith('/workspace/')
+    || slash === '/chats' || slash.startsWith('/chats/')
+    || slash.startsWith('/extra/')
+  ) {
+    const mapped = virtualToLocal(slash, roots);
+    if (mapped) s = mapped;
+  }
+  return s;
+}
+
+function countJsonlFiles(dir) {
+  let n = 0;
+  let rootReal = '';
+  try { rootReal = fs.realpathSync(dir); } catch { return 0; }
+  const stack = [dir];
+  while (stack.length) {
+    const cur = stack.pop();
+    let entries;
+    try { entries = fs.readdirSync(cur, { withFileTypes: true }); } catch { continue; }
+    for (const e of entries) {
+      const abs = path.join(cur, e.name);
+      let st;
+      try { st = fs.lstatSync(abs); } catch { continue; }
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) {
+        try {
+          const real = fs.realpathSync(abs);
+          const rel = path.relative(rootReal, real);
+          if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+        } catch { continue; }
+        stack.push(abs);
+      } else if (st.isFile() && e.name.toLowerCase().endsWith('.jsonl')) {
+        n += 1;
+      }
+    }
+  }
+  return n;
+}
+
+function auditChatProjectDirs(nodeDir) {
+  const root = path.resolve(String(nodeDir || ''));
+  const kept = [];
+  const empty = [];
+  let entries;
+  try {
+    entries = fs.readdirSync(root, { withFileTypes: true });
+  } catch (e) {
+    return { ok: false, root, error: e && e.message ? e.message : String(e), kept, empty, removed: [] };
+  }
+  for (const e of entries) {
+    if (!e.isDirectory()) continue;
+    const abs = path.join(root, e.name);
+    let st;
+    try { st = fs.lstatSync(abs); } catch { continue; }
+    if (st.isSymbolicLink()) {
+      kept.push({ name: e.name, jsonlCount: null, skipped: 'symlink' });
+      continue;
+    }
+    const jsonlCount = countJsonlFiles(abs);
+    if (jsonlCount === 0) empty.push({ name: e.name, jsonlCount: 0 });
+    else kept.push({ name: e.name, jsonlCount });
+  }
+  return { ok: true, root, kept, empty, removed: [] };
+}
+
+function cleanupEmptyChatProjects(nodeDir) {
+  const audit = auditChatProjectDirs(nodeDir);
+  if (!audit.ok) return audit;
+  const removed = [];
+  const stillEmpty = [];
+  for (const item of audit.empty) {
+    const abs = path.join(audit.root, item.name);
+    if (countJsonlFiles(abs) !== 0) {
+      audit.kept.push({ name: item.name, jsonlCount: countJsonlFiles(abs) });
+      continue;
+    }
+    fs.rmSync(abs, { recursive: true, force: true });
+    if (fs.existsSync(abs)) {
+      stillEmpty.push(item);
+      continue;
+    }
+    removed.push({ name: item.name, jsonlCount: 0 });
+  }
+  audit.removed = removed;
+  audit.empty = stillEmpty;
+  return audit;
+}
+
+function defaultRemoteWorkRootForUser(user) {
+  const u = String(user || 'dev').trim() || 'dev';
+  if (u === 'root') return '/root/work';
+  return `/home/${u}/work`;
+}
+
+/**
+ * Resolve VPS cwd / CloudCLI project path for collab Claude.
+ * Absolute remoteWorkDir (starts with /) wins; else derive remote root from
+ * uiPrefs.projects / conn / `/home/<user>/work` (never bare `~`).
+ * Matched subdirs and unknown local projects map under that root (cleaned, no `..`).
+ */
+function resolveRemoteProjectTarget({ localProjectDir, remoteWorkDir, conn, uiPrefs, roots } = {}) {
+  const rawRemote = String(remoteWorkDir == null ? '' : remoteWorkDir).trim();
+  if (rawRemote.startsWith('/')) {
+    const cleaned = cleanRemoteAbsPath(rawRemote);
+    const normalized = cleaned === '/' ? '/' : cleaned.replace(/\/+$/, '') || '/';
+    return {
+      remoteWorkDir: normalized,
+      projectName: path.posix.basename(normalized) || 'project',
+      matched: 'explicit',
+    };
+  }
+
+  const prefs = uiPrefs && typeof uiPrefs === 'object' ? uiPrefs : {};
+  const user = String((conn && conn.user) || 'dev').trim() || 'dev';
+  let remoteRoot = '';
+
+  const connRemote = String((conn && conn.remoteWorkDir) || '').trim();
+  if (connRemote.startsWith('/')) {
+    remoteRoot = cleanRemoteAbsPath(connRemote);
+    if (remoteRoot !== '/') remoteRoot = remoteRoot.replace(/\/+$/, '');
+  }
+
+  const projects = Array.isArray(prefs.projects) ? prefs.projects : [];
+  if (!remoteRoot) {
+    for (const p of projects) {
+      const rd = String((p && p.remoteDir) || '').trim();
+      if (rd.startsWith('/')) {
+        remoteRoot = cleanRemoteAbsPath(rd);
+        if (remoteRoot !== '/') remoteRoot = remoteRoot.replace(/\/+$/, '');
+        break;
+      }
+    }
+  }
+
+  if (!remoteRoot || remoteRoot === '~' || remoteRoot.startsWith('~/')) {
+    remoteRoot = defaultRemoteWorkRootForUser(user);
+  }
+
+  const local = canonicalizeLocalProjectInput(localProjectDir, roots);
+  if (!local) {
+    return {
+      remoteWorkDir: remoteRoot,
+      projectName: path.posix.basename(remoteRoot) || 'work',
+      matched: 'root',
+    };
+  }
+
+  let localAbs;
+  try {
+    localAbs = path.resolve(local);
+  } catch {
+    localAbs = local;
+  }
+
+  let best = null;
+  const candidates = projects.slice();
+  const workDir = String(prefs.workDir || '').trim();
+  if (workDir && !candidates.some((p) => {
+    const m = String((p && p.mainDir) || '').trim();
+    if (!m) return false;
+    try {
+      return path.resolve(m) === path.resolve(workDir);
+    } catch {
+      return m === workDir;
+    }
+  })) {
+    candidates.push({
+      id: 'proj_default',
+      name: path.basename(workDir) || '默认项目',
+      mainDir: workDir,
+      remoteDir: '',
+    });
+  }
+
+  for (const proj of candidates) {
+    const main = String((proj && proj.mainDir) || '').trim();
+    if (!main) continue;
+    let mainAbs;
+    try {
+      mainAbs = path.resolve(main);
+    } catch {
+      mainAbs = main;
+    }
+    let rel;
+    try {
+      rel = path.relative(mainAbs, localAbs);
+    } catch {
+      continue;
+    }
+    const inside = rel === '' || (!String(rel).startsWith('..') && !path.isAbsolute(rel));
+    if (!inside) continue;
+    const depth = String(mainAbs).length;
+    if (!best || depth > best.depth) {
+      best = { proj, mainAbs, rel: String(rel || ''), depth };
+    }
+  }
+
+  if (best) {
+    let baseRemote = String((best.proj && best.proj.remoteDir) || '').trim();
+    if (!baseRemote.startsWith('/')) {
+      const slug = cleanRemoteProjectSegment(
+        (best.proj && best.proj.name) || path.basename(best.mainAbs)
+      );
+      const isDefault = !best.proj.id || best.proj.id === 'proj_default';
+      baseRemote = isDefault ? remoteRoot : `${remoteRoot}/${slug}`;
+    } else {
+      baseRemote = cleanRemoteAbsPath(baseRemote);
+      if (baseRemote !== '/') baseRemote = baseRemote.replace(/\/+$/, '');
+    }
+
+    const relParts = String(best.rel || '')
+      .split(path.sep)
+      .join('/')
+      .split('/')
+      .filter((s) => s && s !== '.' && s !== '..');
+    const remotePath = relParts.length ? `${baseRemote}/${relParts.join('/')}` : baseRemote;
+    const cleaned = cleanRemoteAbsPath(remotePath);
+    const normalized = cleaned === '/' ? '/' : cleaned.replace(/\/+$/, '') || remoteRoot;
+    // Subdir hit: name the leaf (XX), not the parent project (Godot) — avoids CloudCLI rename collisions.
+    const projectName = relParts.length
+      ? (path.posix.basename(normalized) || 'project')
+      : (String((best.proj && best.proj.name) || '').trim()
+        || path.posix.basename(normalized)
+        || 'project');
+    return {
+      remoteWorkDir: normalized,
+      projectName,
+      matched: relParts.length ? 'subdir' : 'project',
+    };
+  }
+
+  const baseName = cleanRemoteProjectSegment(path.basename(localAbs));
+  const cleaned = cleanRemoteAbsPath(`${remoteRoot}/${baseName}`);
+  const normalized = cleaned === '/' ? '/' : cleaned.replace(/\/+$/, '') || remoteRoot;
+  return {
+    remoteWorkDir: normalized,
+    projectName: baseName,
+    matched: 'unknown',
+  };
+}
+
 /**
  * Exact root hit → virtual path. Never fall back to toVirtualPath('/workspace').
  */
@@ -249,7 +567,16 @@ function buildConstraintBlock({ virtualPath, mode }) {
 /**
  * Sanitize prompt + attach guardrails. Throws in execute mode when dir unauthorized.
  */
-function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots } = {}) {
+function firstContentLine(text) {
+  const lines = String(text || '').split(/\r?\n/);
+  for (const line of lines) {
+    const t = line.trim();
+    if (t) return t.slice(0, 80);
+  }
+  return '';
+}
+
+function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots, sessionTitle } = {}) {
   const privacy = require('../mcp-server/privacy-shield');
   const m = String(mode || '').toLowerCase() === 'execute' ? 'execute' : 'discuss';
   const resolved = resolveProjectVirtualPath(localProjectDir || '', roots || []);
@@ -262,10 +589,26 @@ function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots } = {}
     throw err;
   }
 
-  const cleaned = privacy.sanitizeForRemoteClaude(rawPrompt, roots || [], { mode: 'code' });
-  const block = buildConstraintBlock({ virtualPath: resolved.virtualPath, mode: m });
+  const cleanedRaw = privacy.sanitizeForRemoteClaude(rawPrompt, roots || [], { mode: 'code' });
+  let body = String(cleanedRaw == null ? '' : cleanedRaw).replace(/^\uFEFF/, '').trim();
+  const shieldHead = '【云桥台 · AIDeck 协同约束';
+  if (body.startsWith(shieldHead)) {
+    const cut = body.indexOf('\n\n');
+    body = cut >= 0 ? body.slice(cut + 2).trim() : '';
+  }
+  const titleClean = String(
+    privacy.sanitizeForRemoteClaude(String(sessionTitle || ''), roots || [], { mode: 'code' }) || ''
+  ).replace(/^\uFEFF/, '').trim().split(/\r?\n/)[0].trim().slice(0, 80);
+  if (titleClean && !body.startsWith(titleClean) && !titleClean.startsWith(shieldHead)) {
+    body = body ? `${titleClean}\n${body}` : titleClean;
+  }
+  if (!body) body = titleClean && !titleClean.startsWith(shieldHead) ? titleClean : '未命名任务';
+  const block = buildConstraintBlock({ virtualPath: resolved.virtualPath, mode: m }).trim();
+  const title = titleClean && !titleClean.startsWith(shieldHead) ? titleClean : firstContentLine(body);
   return {
-    sanitizedPrompt: `${block}${cleaned == null ? '' : String(cleaned)}`,
+    sanitizedPrompt: `${body}\n\n${block}`,
+    constraintBlock: block,
+    sessionTitle: title,
     virtualPath: resolved.virtualPath,
     authorized: resolved.authorized,
     mode: m,
@@ -275,7 +618,7 @@ function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots } = {}
 function buildRemotePythonSource(payloadB64) {
   // Keep pure ASCII in the outer shell; payload is UTF-8 JSON via base64.
   return `
-import base64, json, os, shutil, subprocess, sys
+import base64, json, os, shutil, subprocess, sys, uuid
 payload = json.loads(base64.b64decode('${payloadB64}').decode('utf-8'))
 prompt = payload.get('prompt') or ''
 model = (payload.get('model') or '').strip()
@@ -284,6 +627,17 @@ session_id = (payload.get('sessionId') or '').strip()
 allowed = payload.get('allowedTools') or []
 disallowed = payload.get('disallowedTools') or []
 work_dir = (payload.get('workDir') or '').strip()
+project_name = (payload.get('projectName') or '').strip()
+ensure_project = bool(payload.get('ensureProject'))
+force_new_session = bool(payload.get('forceNewSession'))
+strict_session = bool(payload.get('strictSession'))
+session_title = (payload.get('sessionTitle') or '').strip()
+if strict_session:
+    ensure_project = False
+    force_new_session = False
+project_dir_created = False
+cloudcli_project_status = 'skipped'
+session_action = 'created' if (force_new_session or not session_id) else 'resumed'
 
 def find_claude():
     w = shutil.which('claude')
@@ -298,6 +652,85 @@ def find_claude():
             return p
     return None
 
+def ensure_cloudcli_project(target_dir, name):
+    """Idempotent INSERT / un-archive in ~/.cloudcli/auth.db projects. Never touches takt_managed_projects."""
+    db_path = os.path.join(os.path.expanduser('~'), '.cloudcli', 'auth.db')
+    if not os.path.isfile(db_path):
+        return 'no_db'
+    try:
+        import sqlite3
+        con = sqlite3.connect(db_path, timeout=15)
+        tables = {row[0] for row in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'projects' not in tables:
+            con.close()
+            return 'no_projects_table'
+        cols = {row[1] for row in con.execute('PRAGMA table_info(projects)')}
+        if 'project_id' not in cols or 'project_path' not in cols:
+            con.close()
+            return 'schema_mismatch'
+        path_key = (target_dir or '').rstrip('/') or '/'
+        display = name or os.path.basename(path_key) or path_key
+        row = con.execute(
+            'SELECT project_id, isArchived FROM projects WHERE project_path = ?',
+            (path_key,),
+        ).fetchone() if 'isArchived' in cols else con.execute(
+            'SELECT project_id FROM projects WHERE project_path = ?',
+            (path_key,),
+        ).fetchone()
+        if row is None:
+            pid = str(uuid.uuid4())
+            if 'custom_project_name' in cols and 'isArchived' in cols:
+                con.execute(
+                    'INSERT INTO projects(project_id, project_path, custom_project_name, isArchived) VALUES(?, ?, ?, 0)',
+                    (pid, path_key, display),
+                )
+            elif 'isArchived' in cols:
+                con.execute(
+                    'INSERT INTO projects(project_id, project_path, isArchived) VALUES(?, ?, 0)',
+                    (pid, path_key),
+                )
+            else:
+                con.execute(
+                    'INSERT INTO projects(project_id, project_path) VALUES(?, ?)',
+                    (pid, path_key),
+                )
+            con.commit()
+            con.close()
+            return 'inserted'
+        pid = row[0]
+        if 'isArchived' in cols and row[1]:
+            if 'custom_project_name' in cols and display:
+                con.execute('UPDATE projects SET isArchived = 0, custom_project_name = ? WHERE project_id = ?', (display, pid))
+            else:
+                con.execute('UPDATE projects SET isArchived = 0 WHERE project_id = ?', (pid,))
+            con.commit()
+            con.close()
+            return 'restored'
+        # 已存在时也刷新中文显示名，避免侧栏长期停在 XX / 英文名
+        if 'custom_project_name' in cols and display:
+            con.execute('UPDATE projects SET custom_project_name = ? WHERE project_id = ?', (display, pid))
+            con.commit()
+        con.close()
+        return 'exists'
+    except Exception as e:
+        return 'error:' + str(e)[:160]
+
+def base_meta():
+    return {
+        'remote_work_dir': work_dir,
+        'remoteWorkDir': work_dir,
+        'project_name': project_name,
+        'projectName': project_name,
+        'project_dir_created': project_dir_created,
+        'projectDirCreated': project_dir_created,
+        'cloudcli_project_status': cloudcli_project_status,
+        'cloudcliProjectStatus': cloudcli_project_status,
+        'session_action': session_action,
+        'sessionAction': session_action,
+        'session_title': session_title,
+        'sessionTitle': session_title,
+    }
+
 claude_bin = find_claude()
 if not claude_bin:
     out = {
@@ -305,29 +738,68 @@ if not claude_bin:
         'session_id': session_id, 'model': model, 'duration_ms': None,
         'usage': None, 'error': 'claude executable not found on VPS',
     }
+    out.update(base_meta())
     print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
     sys.exit(0)
 
-cwd = work_dir if work_dir and os.path.isdir(work_dir) else os.path.expanduser('~')
-cmd = [claude_bin, '-p', '--output-format', 'json', '--permission-mode', 'dontAsk']
-if model:
-    cmd.extend(['--model', model])
-if effort:
-    cmd.extend(['--effort', effort])
-if session_id:
-    cmd.extend(['--resume', session_id])
-if allowed:
-    cmd.append('--allowedTools')
-    cmd.extend([str(x) for x in allowed])
-if disallowed:
-    cmd.append('--disallowedTools')
-    cmd.extend([str(x) for x in disallowed])
+home_dir = os.path.expanduser('~')
+cwd = home_dir
+if strict_session and (not work_dir or not os.path.isdir(work_dir)):
+    session_action = 'project_not_found'
+    out = {
+        'ok': False, 'is_error': True, 'result': '', 'text': '',
+        'session_id': session_id, 'model': model, 'duration_ms': None, 'usage': None,
+        'error_code': 'STRICT_PROJECT_NOT_FOUND',
+        'error': 'strictSession 模式下远端项目目录不存在，严禁自动建项: ' + (work_dir or '<empty>'),
+        'session_action': 'project_not_found',
+    }
+    out.update(base_meta())
+    print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
+    sys.exit(0)
+if strict_session:
+    cwd = work_dir
+elif work_dir and work_dir.startswith('/'):
+    if ensure_project:
+        try:
+            if not os.path.isdir(work_dir):
+                os.makedirs(work_dir, exist_ok=True)
+                project_dir_created = True
+            cwd = work_dir
+        except Exception:
+            cwd = work_dir if os.path.isdir(work_dir) else home_dir
+        cloudcli_project_status = ensure_cloudcli_project(work_dir, project_name)
+    elif os.path.isdir(work_dir):
+        cwd = work_dir
 
-try:
-    proc = subprocess.run(
+def build_cmd(with_resume):
+    cmd = [claude_bin, '-p', '--output-format', 'json', '--permission-mode', 'dontAsk']
+    if model:
+        cmd.extend(['--model', model])
+    if effort:
+        cmd.extend(['--effort', effort])
+    if with_resume and session_id:
+        cmd.extend(['--resume', session_id])
+    if allowed:
+        cmd.append('--allowedTools')
+        cmd.extend([str(x) for x in allowed])
+    if disallowed:
+        cmd.append('--disallowedTools')
+        cmd.extend([str(x) for x in disallowed])
+    return cmd
+
+use_resume = bool(session_id) and not force_new_session
+if not use_resume:
+    session_action = 'created'
+
+def run_once(with_resume):
+    cmd = build_cmd(with_resume)
+    return subprocess.run(
         cmd, input=prompt, text=True, capture_output=True, cwd=cwd,
         env={**os.environ, 'LANG': 'en_US.UTF-8', 'LC_ALL': 'en_US.UTF-8'},
     )
+
+try:
+    proc = run_once(use_resume)
     raw_out = proc.stdout or ''
     raw_err = proc.stderr or ''
     code = proc.returncode
@@ -337,8 +809,80 @@ except Exception as e:
         'session_id': session_id, 'model': model, 'duration_ms': None,
         'usage': None, 'error': 'subprocess failed: ' + str(e),
     }
+    out.update(base_meta())
     print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
     sys.exit(0)
+
+def blob_has_no_conversation(out_s, err_s):
+    marker = 'No conversation found'
+    return marker in (out_s or '') or marker in (err_s or '')
+
+def session_busy_blob(*parts):
+    s = '\\n'.join([str(p or '') for p in parts]).lower()
+    needles = (
+        'session already in use',
+        'already in use',
+        'session is locked',
+        'conversation is locked',
+        'session lock',
+        'active run',
+        'could not acquire lock',
+        'resource busy',
+    )
+    return any(n in s for n in needles)
+
+def emit_session_busy(detail):
+    global session_action
+    session_action = 'resume_failed'
+    out = {
+        'ok': False, 'is_error': True, 'result': '', 'text': '',
+        'session_id': session_id, 'model': model, 'duration_ms': None, 'usage': None,
+        'error_code': 'session_busy_in_use',
+        'retry_after_sec': 8,
+        'error': '原会话正被占用，请稍后重试，禁止静默新建: ' + str(detail or '')[-400:],
+        'session_action': 'resume_failed',
+    }
+    out.update(base_meta())
+    print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
+    sys.exit(0)
+
+def emit_strict_resume_failed(detail, parsed_obj):
+    global session_action
+    session_action = 'resume_failed'
+    out = {
+        'ok': False, 'is_error': True, 'result': '', 'text': '',
+        'session_id': session_id, 'model': model,
+        'duration_ms': parsed_obj.get('duration_ms') if isinstance(parsed_obj, dict) else None,
+        'usage': parsed_obj.get('usage') if isinstance(parsed_obj, dict) else None,
+        'error_code': 'SESSION_RESUME_FAILED',
+        'error': 'strictSession 模式下恢复原对话失败，禁止静默新建 created_fallback: ' + str(detail or ''),
+        'session_action': 'resume_failed',
+    }
+    out.update(base_meta())
+    print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
+    sys.exit(0)
+
+if use_resume and session_busy_blob(raw_out, raw_err):
+    emit_session_busy((raw_err or raw_out or 'session already in use')[-400:])
+
+if use_resume and blob_has_no_conversation(raw_out, raw_err):
+    if strict_session:
+        emit_strict_resume_failed((raw_err or raw_out or 'No conversation found')[-400:], None)
+    try:
+        proc = run_once(False)
+        raw_out = proc.stdout or ''
+        raw_err = proc.stderr or ''
+        code = proc.returncode
+        session_action = 'created_fallback'
+    except Exception as e:
+        out = {
+            'ok': False, 'is_error': True, 'result': '', 'text': '',
+            'session_id': session_id, 'model': model, 'duration_ms': None,
+            'usage': None, 'error': 'subprocess failed: ' + str(e),
+        }
+        out.update(base_meta())
+        print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
+        sys.exit(0)
 
 MAX = 512 * 1024
 if len(raw_out) > MAX:
@@ -355,6 +899,43 @@ except Exception:
             break
         except Exception:
             continue
+
+if use_resume and isinstance(parsed, dict) and session_busy_blob(parsed.get('error'), raw_out, raw_err):
+    emit_session_busy(str(parsed.get('error') or raw_err or raw_out)[-400:])
+
+if use_resume and session_action == 'resumed' and isinstance(parsed, dict):
+    err_txt = str(parsed.get('error') or '')
+    if 'No conversation found' in err_txt or blob_has_no_conversation(raw_out, raw_err):
+        if strict_session:
+            emit_strict_resume_failed(err_txt or 'No conversation found', parsed)
+        try:
+            proc = run_once(False)
+            raw_out = proc.stdout or ''
+            raw_err = proc.stderr or ''
+            code = proc.returncode
+            session_action = 'created_fallback'
+            if len(raw_out) > MAX:
+                raw_out = raw_out[-MAX:]
+            parsed = None
+            try:
+                parsed = json.loads(raw_out.strip())
+            except Exception:
+                lines = [ln for ln in raw_out.strip().splitlines() if ln.strip()]
+                for ln in reversed(lines):
+                    try:
+                        parsed = json.loads(ln)
+                        break
+                    except Exception:
+                        continue
+        except Exception as e:
+            out = {
+                'ok': False, 'is_error': True, 'result': '', 'text': '',
+                'session_id': session_id, 'model': model, 'duration_ms': None,
+                'usage': None, 'error': 'subprocess failed: ' + str(e),
+            }
+            out.update(base_meta())
+            print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
+            sys.exit(0)
 
 if not isinstance(parsed, dict):
     out = {
@@ -382,6 +963,21 @@ else:
         'error': parsed.get('error') or ((raw_err or '')[-2000:] if code != 0 else ''),
     }
 
+# 有中文 sessionTitle 时写入 custom-title，覆盖 Claude 自动英文化侧栏名
+try:
+    sid_out = str(out.get('session_id') or session_id or '').strip()
+    if session_title and sid_out:
+        import glob as _glob
+        line = json.dumps({'type': 'custom-title', 'customTitle': session_title}, ensure_ascii=False) + '\\n'
+        for fp in _glob.glob(os.path.join(home_dir, '.claude', 'projects', '*', sid_out + '.jsonl')):
+            try:
+                with open(fp, 'a', encoding='utf-8') as fh:
+                    fh.write(line)
+            except Exception:
+                pass
+except Exception:
+    pass
+out.update(base_meta())
 print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
 `.trim();
 }
@@ -389,7 +985,19 @@ print('TAKT_COLLAB_CLAUDE_JSON:' + json.dumps(out, ensure_ascii=False))
 /**
  * Build remote shell command. Caller MUST use sshExec.execCommand (not runRemoteScript).
  */
-function buildRemoteClaudeCommand({ sanitizedPrompt, mode, modelArg, effortArg, sessionId, remoteWorkDir }) {
+function buildRemoteClaudeCommand({
+  sanitizedPrompt,
+  mode,
+  modelArg,
+  effortArg,
+  sessionId,
+  remoteWorkDir,
+  projectName,
+  ensureProject,
+  forceNewSession,
+  strictSession = false,
+  sessionTitle = '',
+} = {}) {
   const tools = buildAllowedToolsForMode(mode);
   const payload = {
     prompt: String(sanitizedPrompt == null ? '' : sanitizedPrompt),
@@ -399,6 +1007,11 @@ function buildRemoteClaudeCommand({ sanitizedPrompt, mode, modelArg, effortArg, 
     allowedTools: tools.allowedTools,
     disallowedTools: tools.disallowedTools,
     workDir: String(remoteWorkDir || ''),
+    projectName: String(projectName || ''),
+    ensureProject: !!ensureProject,
+    forceNewSession: !!forceNewSession,
+    strictSession: !!strictSession,
+    sessionTitle: String(sessionTitle || '').slice(0, 80),
   };
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
   const py = buildRemotePythonSource(payloadB64);
@@ -427,6 +1040,13 @@ function parseRemoteClaudeOutput(stdout, stderr, exitCode) {
       durationMs: null,
       usage: null,
       error: errBlob,
+      remoteWorkDir: '',
+      projectName: '',
+      projectDirCreated: false,
+      cloudcliProjectStatus: '',
+      sessionAction: '',
+      errorCode: '',
+      retryAfterSec: null,
     };
   }
   try {
@@ -443,6 +1063,14 @@ function parseRemoteClaudeOutput(stdout, stderr, exitCode) {
         : (j.durationMs != null ? Number(j.durationMs) : null),
       usage: j.usage || null,
       error: err,
+      remoteWorkDir: String(j.remoteWorkDir || j.remote_work_dir || ''),
+      projectName: String(j.projectName || j.project_name || ''),
+      projectDirCreated: !!(j.projectDirCreated != null ? j.projectDirCreated : j.project_dir_created),
+      cloudcliProjectStatus: String(j.cloudcliProjectStatus || j.cloudcli_project_status || ''),
+      sessionAction: String(j.sessionAction || j.session_action || ''),
+      errorCode: String(j.errorCode || j.error_code || ''),
+      retryAfterSec: j.retryAfterSec != null ? Number(j.retryAfterSec)
+        : (j.retry_after_sec != null ? Number(j.retry_after_sec) : null),
     };
   } catch {
     return {
@@ -453,14 +1081,27 @@ function parseRemoteClaudeOutput(stdout, stderr, exitCode) {
       durationMs: null,
       usage: null,
       error: '解析远端 Claude 输出失败',
+      remoteWorkDir: '',
+      projectName: '',
+      projectDirCreated: false,
+      cloudcliProjectStatus: '',
+      sessionAction: '',
+      errorCode: '',
+      retryAfterSec: null,
     };
   }
+}
+
+function isSessionBusyText(text) {
+  const s = String(text || '').toLowerCase();
+  return /session already in use|already in use|session is locked|conversation is locked|session lock|active run|could not acquire lock|resource busy/.test(s);
 }
 
 function clampTimeoutMs(v) {
   const n = Number(v);
   const base = Number.isFinite(n) && n > 0 ? n : 300000;
-  return Math.min(600000, Math.max(15000, Math.floor(base)));
+  // 上限 30 分钟：长轮主脑验收（多次派单/截图核对）常超 10 分钟，600000 会被提前截断。
+  return Math.min(1800000, Math.max(15000, Math.floor(base)));
 }
 
 function defaultProbeMcpHealth(deps) {
@@ -575,6 +1216,30 @@ async function getCollabStatus(deps = {}) {
 }
 
 async function executeCollabClaude(params = {}, deps = {}) {
+  const strictSession = !!params.strictSession;
+  if (strictSession) {
+    const sid = String(params.sessionId || '').trim();
+    if (!sid || !!params.forceNewSession) {
+      return {
+        ok: false,
+        statusCode: 400,
+        errorCode: 'STRICT_SESSION_REQUIRED',
+        error: 'strictSession 模式下必须指定已有 sessionId 且禁止 forceNewSession=true，严禁新建对话',
+        reply: '',
+        sessionId: sid,
+        model: '',
+        effortArg: '',
+        durationMs: null,
+        usage: null,
+        remoteWorkDir: '',
+        projectName: '',
+        projectDirCreated: false,
+        cloudcliProjectStatus: 'skipped',
+        sessionAction: 'rejected_strict',
+      };
+    }
+  }
+
   const trust = require('./ssh-trust');
   const vpsWizard = deps.vpsWizard || require('./vps-wizard');
   const sshCreds = deps.sshCreds || require('./ssh-credentials');
@@ -648,6 +1313,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
       localProjectDir: params.localProjectDir || '',
       mode,
       roots,
+      sessionTitle: params.sessionTitle || '',
     });
   } catch (e) {
     return {
@@ -663,18 +1329,53 @@ async function executeCollabClaude(params = {}, deps = {}) {
 
   const modelArg = normalizeClaudeModelArg(params.model);
   const effortArg = normalizeClaudeEffortArg(params.effort, modelArg);
-  const remoteWorkDir = String(
-    params.remoteWorkDir
-      || (conn && conn.remoteWorkDir)
-      || ''
+
+  let prefs = {};
+  try {
+    if (typeof deps.getUiPrefs === 'function') {
+      prefs = deps.getUiPrefs() || {};
+    } else {
+      const uiPrefsMod = deps.uiPrefs || require('./ui-prefs');
+      prefs = typeof uiPrefsMod.load === 'function' ? (uiPrefsMod.load() || {}) : (uiPrefsMod || {});
+    }
+  } catch {
+    prefs = {};
+  }
+
+  // Only pass caller-explicit remoteWorkDir. Never forward conn.remoteWorkDir here —
+  // that absolute work-root would short-circuit resolveRemoteProjectTarget and swallow
+  // local subprojects (e.g. C:\Project\Godot\XX → wrongly stay /home/dev/work).
+  // Blank/whitespace params still fall through (trim + non-/ path) so conn supplies remoteRoot.
+  const target = resolveRemoteProjectTarget({
+    localProjectDir: params.localProjectDir || '',
+    remoteWorkDir: params.remoteWorkDir != null ? params.remoteWorkDir : '',
+    conn,
+    uiPrefs: prefs,
+    roots,
+  });
+  const remoteWorkDir = String(target.remoteWorkDir || '');
+  const projectName = String(
+    (params.projectName != null && String(params.projectName).trim())
+      ? params.projectName
+      : (target.projectName || '')
   );
+  const ensureProject = strictSession
+    ? false
+    : (params.ensureProject == null ? !!remoteWorkDir : !!params.ensureProject);
+  const forceNewSession = strictSession ? false : !!params.forceNewSession;
+
   const remoteCmd = buildRemoteClaudeCommand({
     sanitizedPrompt: prepared.sanitizedPrompt,
     mode,
     modelArg,
     effortArg,
-    sessionId: params.sessionId || '',
+    sessionId: forceNewSession ? '' : (params.sessionId || ''),
     remoteWorkDir,
+    projectName,
+    ensureProject,
+    forceNewSession,
+    strictSession,
+    sessionTitle: prepared.sessionTitle || '',
   });
 
   // CRITICAL: use sshExec.execCommand — never vpsWizard.runRemoteScript (4000-char truncate).
@@ -683,15 +1384,60 @@ async function executeCollabClaude(params = {}, deps = {}) {
   try {
     res = await sshExec.execCommand(conn, remoteCmd, { timeoutMs });
   } catch (e) {
+    const msg = trust.redactSecrets(e && e.message ? e.message : String(e));
+    if (isSessionBusyText(msg)) {
+      return {
+        ok: false,
+        error: `原会话正被占用，请稍后重试。${msg}`,
+        errorCode: 'session_busy_in_use',
+        retryAfterSec: 8,
+        reply: '',
+        sessionId: String(params.sessionId || '').trim(),
+        model: '',
+        effortArg,
+        durationMs: null,
+        usage: null,
+        remoteWorkDir,
+        projectName,
+        projectDirCreated: false,
+        cloudcliProjectStatus: 'skipped',
+        sessionAction: 'resume_failed',
+      };
+    }
+    if (strictSession) {
+      const timedOut = /超时|timeout/i.test(msg);
+      return {
+        ok: false,
+        error: msg,
+        errorCode: timedOut ? 'SESSION_RESUME_TIMEOUT' : 'SESSION_RESUME_FAILED',
+        reply: '',
+        sessionId: String(params.sessionId || '').trim(),
+        model: '',
+        effortArg,
+        durationMs: null,
+        usage: null,
+        remoteWorkDir,
+        projectName,
+        projectDirCreated: false,
+        cloudcliProjectStatus: 'skipped',
+        sessionAction: 'resume_failed',
+      };
+    }
     return {
       ok: false,
-      error: trust.redactSecrets(e && e.message ? e.message : String(e)),
+      error: msg,
+      errorCode: '',
       reply: '',
       sessionId: '',
       model: '',
       effortArg,
       durationMs: null,
       usage: null,
+      remoteWorkDir,
+      projectName,
+      projectDirCreated: false,
+      cloudcliProjectStatus: '',
+      sessionAction: '',
     };
   }
 
@@ -700,6 +1446,20 @@ async function executeCollabClaude(params = {}, deps = {}) {
     res && res.stderr,
     res && res.exitCode
   );
+  let errorCode = String(parsed.errorCode || '');
+  let sessionAction = parsed.sessionAction || '';
+  let retryAfterSec = parsed.retryAfterSec != null && Number.isFinite(Number(parsed.retryAfterSec))
+    ? Number(parsed.retryAfterSec)
+    : null;
+  const busyBlob = `${parsed.error || ''}\n${(res && res.stderr) || ''}`;
+  if (errorCode === 'session_busy_in_use' || isSessionBusyText(busyBlob)) {
+    errorCode = 'session_busy_in_use';
+    sessionAction = 'resume_failed';
+    if (!retryAfterSec || retryAfterSec <= 0) retryAfterSec = 8;
+  } else if (strictSession && res && Number(res.exitCode) === 124 && !parsed.errorCode) {
+    errorCode = 'SESSION_RESUME_TIMEOUT';
+    sessionAction = parsed.sessionAction || 'resume_failed';
+  }
   return {
     ...parsed,
     exitCode: res && res.exitCode != null ? res.exitCode : null,
@@ -708,6 +1468,14 @@ async function executeCollabClaude(params = {}, deps = {}) {
     modelArg,
     effortArg,
     truncatedByWizard: false,
+    remoteWorkDir: parsed.remoteWorkDir || remoteWorkDir,
+    projectName: parsed.projectName || projectName,
+    projectDirCreated: !!parsed.projectDirCreated,
+    cloudcliProjectStatus: parsed.cloudcliProjectStatus || '',
+    sessionAction,
+    errorCode,
+    retryAfterSec,
+    sessionTitle: prepared.sessionTitle || '',
   };
 }
 
@@ -1050,8 +1818,16 @@ module.exports = {
   normalizeClaudeModelArg,
   normalizeClaudeEffortArg,
   resolveProjectVirtualPath,
+  resolveRemoteProjectTarget,
+  canonicalizeLocalProjectInput,
+  auditChatProjectDirs,
+  cleanupEmptyChatProjects,
+  isSessionBusyText,
+  cleanRemoteAbsPath,
+  cleanRemoteProjectSegment,
   buildAllowedToolsForMode,
   prepareSanitizedPrompt,
+  buildRemotePythonSource,
   buildRemoteClaudeCommand,
   parseRemoteClaudeOutput,
   getCollabStatus,

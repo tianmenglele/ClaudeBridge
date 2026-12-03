@@ -7,16 +7,16 @@ namespace ClaudeBridge;
 
 static class UiTheme
 {
-    // Linear/Raycast-inspired Obsidian dark chrome aligned 1:1 with WebUI.
+    // Linear/Raycast-inspired Obsidian Cobalt dark chrome aligned 1:1 with WebUI.
     public static readonly Color Bg = Color.FromArgb(9, 11, 16);
-    public static readonly Color Panel = Color.FromArgb(13, 16, 23);
-    public static readonly Color Card = Color.FromArgb(17, 22, 31);
-    public static readonly Color Line = Color.FromArgb(28, 34, 46);
-    public static readonly Color LineAcc = Color.FromArgb(34, 42, 58);
-    public static readonly Color Text = Color.FromArgb(236, 240, 247);
-    public static readonly Color Muted = Color.FromArgb(138, 148, 168);
+    public static readonly Color Panel = Color.FromArgb(12, 16, 24);
+    public static readonly Color Card = Color.FromArgb(17, 22, 34);
+    public static readonly Color Line = Color.FromArgb(29, 37, 53);
+    public static readonly Color LineAcc = Color.FromArgb(38, 51, 74);
+    public static readonly Color Text = Color.FromArgb(238, 242, 248);
+    public static readonly Color Muted = Color.FromArgb(140, 152, 173);
     public static readonly Color Acc = Color.FromArgb(91, 157, 255);
-    public static readonly Color AccHi = Color.FromArgb(148, 196, 255);
+    public static readonly Color AccHi = Color.FromArgb(152, 200, 255);
     public static readonly Color AccDeep = Color.FromArgb(52, 118, 220);
     public static readonly Color AccSoft = Color.FromArgb(24, 38, 64);
     public static readonly Color AccGlow = Color.FromArgb(28, 36, 52);
@@ -420,10 +420,133 @@ static class UiTheme
             AddBtn("取消", DialogResult.Cancel, false);
             AddBtn("确定", DialogResult.OK, true);
         }
+        else if (buttons == MessageBoxButtons.YesNoCancel)
+        {
+            AddBtn("取消", DialogResult.Cancel, false);
+            AddBtn("否", DialogResult.No, false);
+            AddBtn("是", DialogResult.Yes, true);
+        }
         else
         {
             AddBtn("知道了", DialogResult.OK, true);
         }
+        inner.Controls.Add(tb);
+        inner.Controls.Add(bar);
+        inner.Controls.Add(cap);
+        f.Controls.Add(inner);
+        TryImmersiveDarkMode(f);
+        f.ShowDialog(owner);
+        return result;
+    }
+
+    /// <summary>
+    /// CloudCLI ensure failure dialog: Retry / copy-without-close / Cancel.
+    /// Returns DialogResult.Retry or DialogResult.Cancel.
+    /// </summary>
+    public static DialogResult ShowCloudcliDiagDialog(IWin32Window? owner, string title, string diagBody)
+    {
+        using var f = new Form
+        {
+            Text = title,
+            FormBorderStyle = FormBorderStyle.None,
+            StartPosition = owner is null ? FormStartPosition.CenterScreen : FormStartPosition.CenterParent,
+            MinimizeBox = false,
+            MaximizeBox = false,
+            ShowInTaskbar = false,
+            Width = 560,
+            Height = 380,
+            BackColor = Line,
+            ForeColor = Text,
+            Font = new Font("Microsoft YaHei UI", 9.5F),
+            Padding = new Padding(1)
+        };
+        var inner = new Panel { Dock = DockStyle.Fill, BackColor = Card, Padding = new Padding(16) };
+        var cap = new Label
+        {
+            Text = string.IsNullOrWhiteSpace(title) ? "CloudCLI 不可用" : title,
+            Dock = DockStyle.Top,
+            Height = 28,
+            ForeColor = Acc,
+            BackColor = Card,
+            Font = new Font("Microsoft YaHei UI", 10F, FontStyle.Bold)
+        };
+        var tb = new TextBox
+        {
+            Multiline = true,
+            ReadOnly = true,
+            BorderStyle = BorderStyle.None,
+            Dock = DockStyle.Fill,
+            BackColor = Card,
+            ForeColor = Text,
+            Text = diagBody ?? "",
+            ScrollBars = ScrollBars.Vertical
+        };
+        var bar = new FlowLayoutPanel
+        {
+            Dock = DockStyle.Bottom,
+            Height = 48,
+            FlowDirection = FlowDirection.RightToLeft,
+            BackColor = Card,
+            Padding = new Padding(0, 8, 0, 0)
+        };
+        DialogResult result = DialogResult.Cancel;
+
+        var btnClose = new Button
+        {
+            Text = "关闭",
+            Width = 88,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Panel,
+            ForeColor = Text,
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btnClose.FlatAppearance.BorderColor = Line;
+        btnClose.Click += (_, _) => { result = DialogResult.Cancel; f.Close(); };
+
+        var btnCopy = new Button
+        {
+            Text = "复制诊断信息",
+            Width = 128,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Panel,
+            ForeColor = Text,
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btnCopy.FlatAppearance.BorderColor = Line;
+        btnCopy.Click += (_, _) =>
+        {
+            try
+            {
+                Clipboard.SetText(diagBody ?? "");
+                btnCopy.Text = "已复制";
+            }
+            catch
+            {
+                btnCopy.Text = "复制失败";
+            }
+        };
+
+        var btnRetry = new Button
+        {
+            Text = "立即重试",
+            Width = 100,
+            Height = 32,
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Acc,
+            ForeColor = Color.FromArgb(8, 16, 24),
+            Margin = new Padding(8, 0, 0, 0)
+        };
+        btnRetry.FlatAppearance.BorderColor = Line;
+        btnRetry.Click += (_, _) => { result = DialogResult.Retry; f.Close(); };
+
+        bar.Controls.Add(btnClose);
+        bar.Controls.Add(btnCopy);
+        bar.Controls.Add(btnRetry);
+        f.AcceptButton = btnRetry;
+        f.CancelButton = btnClose;
+
         inner.Controls.Add(tb);
         inner.Controls.Add(bar);
         inner.Controls.Add(cap);

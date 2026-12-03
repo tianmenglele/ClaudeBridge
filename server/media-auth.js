@@ -159,6 +159,23 @@ function hasValidBridgeToken(req, expectedToken) {
   }
 }
 
+/** Stable local HMAC token for AionUi renderer → loopback raw media (stream kinds only). */
+function getAionUiMediaToken() {
+  return signPayload('aionui-local-media-v1');
+}
+
+function verifyAionUiMediaToken(tok) {
+  const got = String(tok || '');
+  if (!got) return false;
+  const expect = getAionUiMediaToken();
+  if (!expect || got.length !== expect.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expect));
+  } catch {
+    return false;
+  }
+}
+
 function pathOnly(urlPath) {
   const s = String(urlPath || '');
   const q = s.indexOf('?');
@@ -212,8 +229,11 @@ module.exports = {
   isTailscaleIpv4,
   isTrustedLanOrTailscale,
   hasValidBridgeToken,
+  getAionUiMediaToken,
+  verifyAionUiMediaToken,
   isAuthProbePath,
   hasBearerAuth,
   shouldMintMediaCookie,
   pathOnly,
+  signPayload,
 };

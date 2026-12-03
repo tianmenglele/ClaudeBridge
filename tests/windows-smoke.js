@@ -62,10 +62,12 @@ async function main() {
   const mcpPort = 18700 + Math.floor(Math.random() * 200);
   const env = {
     ...process.env,
-    TAKT_HOME: tmp,
+    CLAUDEBRIDGE_HOME: tmp, TAKT_HOME: tmp,
     TAKT_PORT: String(uiPort),
     PORT: String(uiPort),
+    CLAUDEBRIDGE_PORT: String(uiPort),
     TAKT_MCP_PORT: String(mcpPort),
+    CLAUDEBRIDGE_MCP_PORT: String(mcpPort),
     TAKT_REQUIRE_MCP_TOKEN: '1',
     TAKT_MCP_HOST: '127.0.0.1',
   };

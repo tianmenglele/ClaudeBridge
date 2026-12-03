@@ -10,6 +10,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-wizard-'));
+process.env.CLAUDEBRIDGE_HOME = tmp;
 process.env.TAKT_HOME = tmp;
 process.env.TAKT_REQUIRE_MCP_TOKEN = '1';
 
@@ -115,7 +116,7 @@ async function main() {
   assert.equal(ev.evidence.checks.executionLocation.ok, true);
 
   // unsupported OS stops auto install
-  process.env.TAKT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-wizard2-'));
+  process.env.CLAUDEBRIDGE_HOME = process.env.TAKT_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-wizard2-'));
   delete require.cache[require.resolve('../server/vps-wizard')];
   // reload with new home by requiring fresh — simpler: call detectOsSupport
   const unsupported = wizard.detectOsSupport('NAME="SomethingOS"\nVERSION_ID="1.0"\n');

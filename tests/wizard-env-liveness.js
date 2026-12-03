@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'takt-env-'));
+process.env.CLAUDEBRIDGE_HOME = tmp;
 process.env.TAKT_HOME = tmp;
 process.env.TAKT_REQUIRE_MCP_TOKEN = '1';
 

@@ -378,28 +378,38 @@ function readPngSize(buf) {
   return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
 }
 
-async function scaleImageFileIfNeeded(absPath, maxDim) {
-  const original = { path: absPath, isTemp: false };
+async function scaleImageFileIfNeeded(absPath, maxDim, opts = {}) {
+  const original = { path: absPath, isTemp: false, mime: null };
   const dim = Math.max(0, Math.floor(Number(maxDim) || 0));
-  if (!dim) return original;
+  const preferJpegOverBytes = Number(opts && opts.preferJpegOverBytes) || 0;
+  const ext = path.extname(absPath).toLowerCase();
   const raw = await fsp.readFile(absPath);
   const size = readPngSize(raw);
-  if (size && size.w <= dim && size.h <= dim) return original;
+  const wantJpegTranscode = ext === '.png' && preferJpegOverBytes > 0 && raw.length > preferJpegOverBytes;
+  const needScale = dim > 0 && (!size || size.w > dim || size.h > dim);
+  if (!wantJpegTranscode && !needScale) return original;
   let ffmpegBin = null;
   try { ffmpegBin = resolveDevBin('ffmpeg'); } catch { return original; }
   const tempDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'takt-image-'));
-  const ext = path.extname(absPath).toLowerCase();
-  const outPath = path.join(tempDir, ext === '.jpg' || ext === '.jpeg' ? 'scaled.jpg' : 'scaled.png');
+  const asJpeg = wantJpegTranscode || ext === '.jpg' || ext === '.jpeg';
+  const outPath = path.join(tempDir, asJpeg ? 'scaled.jpg' : 'scaled.png');
+  const effDim = dim > 0 ? dim : 1280;
   let keepTemp = false;
   try {
-    const res = await runCommand(ffmpegBin, [
+    const ffArgs = [
       '-y', '-i', absPath,
-      '-vf', "scale='min(" + dim + ",iw)':'min(" + dim + ",ih)':force_original_aspect_ratio=decrease",
+      '-vf', "scale='min(" + effDim + ",iw)':'min(" + effDim + ",ih)':force_original_aspect_ratio=decrease",
+      ...(asJpeg ? ['-q:v', '4'] : []),
       '-map_metadata', '-1', outPath,
-    ], { timeoutMs: 60000 });
+    ];
+    const res = await runCommand(ffmpegBin, ffArgs, { timeoutMs: 60000 });
     if (res.exitCode !== 0 || !fs.existsSync(outPath)) return original;
+    if (wantJpegTranscode) {
+      const outStat = await fsp.stat(outPath);
+      if (outStat.size >= raw.length) return original;
+    }
     keepTemp = true;
-    return { path: outPath, isTemp: true };
+    return { path: outPath, isTemp: true, mime: asJpeg ? 'image/jpeg' : 'image/png' };
   } finally {
     if (!keepTemp) await fsp.rm(tempDir, { recursive: true, force: true });
   }
@@ -412,10 +422,10 @@ async function loadStrippedImageContent(absPath, mimeHint) {
   return { type: 'image', data: buf.toString('base64'), mimeType: mime };
 }
 
-async function loadScaledImageContent(absPath, maxDim, mimeHint) {
-  const scaled = await scaleImageFileIfNeeded(absPath, maxDim);
+async function loadScaledImageContent(absPath, maxDim, mimeHint, opts = {}) {
+  const scaled = await scaleImageFileIfNeeded(absPath, maxDim, opts);
   try {
-    return await loadStrippedImageContent(scaled.path, mimeHint);
+    return await loadStrippedImageContent(scaled.path, scaled.mime || mimeHint);
   } finally {
     if (scaled.isTemp) await fsp.rm(path.dirname(scaled.path), { recursive: true, force: true });
   }
@@ -702,13 +712,14 @@ const TOOLS = [
   {
     name: 'local_search_files',
     description:
-      '在本地 SSD 高速搜索文件名或文本（优先 ripgrep；自动跳过 .git/.godot/work/build/二进制）。路径用 /workspace 或 /extra/<alias>；跨网只返回命中结果。',
+      '在本地 SSD 高速搜索文件名或文本（优先 ripgrep）。只传 name_pattern，或 query/pattern 为空时，按文件名通配符或子串搜索；内容搜索默认跳过 .git/.godot/work/build。路径用 /workspace 或 /extra/<alias>；跨网只返回命中结果。',
     inputSchema: {
       type: 'object',
       properties: {
         path: { type: 'string', description: '可选：搜索起始虚拟路径（默认 /workspace）。' },
-        query: { type: 'string', description: '可选：文件内容搜索关键字或正则表达式。' },
-        name_pattern: { type: 'string', description: '可选：文件名/相对路径匹配模式（支持 *.gd 等通配符或子串，如 project.godot）。' },
+        query: { type: 'string', description: '可选：文件内容搜索关键字或正则表达式。与 pattern 同义；两者都传时以 query 为准。' },
+        pattern: { type: 'string', description: '可选：与 query 同义的内容关键字或正则。空字符串视为未传。仅按文件名搜索时不要依赖本字段。' },
+        name_pattern: { type: 'string', description: '可选：文件名/相对路径匹配（*.gd、*.md、*probe* 等通配符，或 e2e_probe 这类子串）。可单独使用。' },
         is_regex: { type: 'boolean', description: '可选：是否将 query 视为正则表达式（默认 false）。' },
         case_sensitive: { type: 'boolean', description: '可选：是否区分大小写（默认 false）。' },
         include_exts: { type: 'array', items: { type: 'string' }, description: '可选：仅搜索指定后缀，如 [".gd", ".tscn", ".js"]。' },
@@ -879,12 +890,13 @@ const TOOLS = [
   {
     name: 'local_custom_tool_run',
     description:
-      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。同步硬上限 50s；长任务请改用 local_job_start。',
+      '调用用户在云桥台设置页显式配置到「自定义工具白名单」中的本机工具（按 tool_id 查找，不经过 Shell）。同步硬上限 50s；长任务请改用 local_job_start。派单或其它长说明不要写进 args：先用 local_write_file 把正文写到虚拟路径，再把该路径放进 task_file。args 只留短参数，避免工具参数 JSON 被截断后出现红字 InputValidationError。',
     inputSchema: {
       type: 'object',
       properties: {
         tool_id: { type: 'string', description: '白名单工具 ID（从 local_tools_list 获取）。' },
-        args: { type: 'array', items: { type: 'string' }, description: '传给工具的参数数组（可用虚拟路径）。' },
+        args: { type: 'array', items: { type: 'string' }, description: '短参数数组（可用虚拟路径）。不要把长任务正文放进这里。' },
+        task_file: { type: 'string', description: '可选。长任务正文的虚拟路径。设置后本工具读取该文件，并作为 --task 传给程序；不要在 args 里再写 --task。' },
         cwd: { type: 'string', description: '可选：工作目录（虚拟路径或已授权本地路径，必须存在）。' },
         timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
         show_window: { type: 'boolean', description: '可选：true 时显示工具窗口（默认隐藏）。' },
@@ -1368,6 +1380,16 @@ const LOCAL_SEARCH_SKIP_DIRS = new Set([
   'xx_trash_broken_scripts', 'xx_项目外资料',
 ]);
 
+/** Name-only scan: skip VCS, caches, deps, and heavy build outputs.
+ *  work/, assets/, and other business dirs stay searchable.
+ *  dist/ and build/ are skipped unless name_pattern names that directory. */
+const LOCAL_NAME_SEARCH_SKIP_DIRS = new Set([
+  '.git', '.godot', '.import', 'node_modules', '.pytest_cache',
+  '__pycache__', '.venv', 'venv', 'target', 'bin', 'obj', 'dist', 'build', '.cache',
+  '_agent_xfer', 'xx_trash_broken_scripts', 'xx_项目外资料',
+]);
+const SEARCH_SCAN_INCOMPLETE = '结果不完整：已达扫描上限，请缩小目录范围';
+
 const LOCAL_SEARCH_SKIP_EXTS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.tga', '.psd', '.exr', '.hdr', '.ico',
   '.mp3', '.wav', '.ogg', '.flac', '.mp4', '.mov', '.avi', '.webm',
@@ -1377,25 +1399,107 @@ const LOCAL_SEARCH_SKIP_EXTS = new Set([
   '.pdf', '.sqlite', '.db', '.ctex', '.scn', '.res',
 ]);
 
+function normalizeGlobPattern(pattern) {
+  return String(pattern || '').replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+function globFragmentToRegexSource(fragment) {
+  let s = '';
+  const pat = String(fragment || '');
+  let i = 0;
+  while (i < pat.length) {
+    if (pat.startsWith('**/', i)) {
+      s += '(?:.*/)?';
+      i += 3;
+      continue;
+    }
+    if (pat[i] === '*') {
+      s += '.*';
+      i += 1;
+      continue;
+    }
+    if (pat[i] === '?') {
+      s += '.';
+      i += 1;
+      continue;
+    }
+    if (pat[i] === '{') {
+      const end = pat.indexOf('}', i + 1);
+      if (end > i) {
+        const inner = pat.slice(i + 1, end);
+        if (inner && !inner.includes('{') && !inner.includes('}')) {
+          const alts = inner.split(',').map((part) => globFragmentToRegexSource(part));
+          s += `(?:${alts.join('|')})`;
+          i = end + 1;
+          continue;
+        }
+      }
+    }
+    const ch = pat[i];
+    if (/[.+^${}()|[\]\\]/.test(ch)) s += `\\${ch}`;
+    else s += ch;
+    i += 1;
+  }
+  return s;
+}
+
 function globToRegex(pattern, caseSensitive) {
-  const esc = String(pattern || '')
-    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-    .replace(/\*/g, '.*')
-    .replace(/\?/g, '.');
-  return new RegExp(esc, caseSensitive ? '' : 'i');
+  const raw = normalizeGlobPattern(pattern);
+  const source = globFragmentToRegexSource(raw);
+  return new RegExp(`^(?:${source})$`, caseSensitive ? '' : 'i');
+}
+
+/** Content needle: `query` wins; `pattern` is the alias. Blank strings count as omitted. */
+function contentQueryFromArgs(args) {
+  const bag = args && typeof args === 'object' ? args : {};
+  for (const key of ['query', 'pattern']) {
+    if (bag[key] == null) continue;
+    const s = String(bag[key]);
+    if (s.trim() !== '') return s;
+  }
+  return '';
+}
+
+function pathHasSkippedDir(rel, skipSet) {
+  const parts = String(rel || '').replace(/\\/g, '/').split('/').filter(Boolean);
+  return parts.some((p) => {
+    const lower = String(p).toLowerCase();
+    return skipSet.has(lower) || lower.startsWith('_backup');
+  });
+}
+
+/** True when name_pattern names this directory (`work/*probe*`, `work/*.md`). */
+function namePatternTargetsDir(namePattern, segment) {
+  const raw = String(namePattern || '').replace(/\\/g, '/').toLowerCase();
+  const dir = String(segment || '').replace(/\\/g, '/').toLowerCase();
+  if (!raw || !dir || dir === '.' || dir === '..') return false;
+  return raw === dir || raw.startsWith(`${dir}/`) || raw.includes(`/${dir}/`);
+}
+
+/** File-walk budget. Tests may lower it with CLAUDEBRIDGE_SEARCH_SCAN_CAP. */
+function searchScanCap() {
+  const raw = Number(process.env.CLAUDEBRIDGE_SEARCH_SCAN_CAP);
+  if (Number.isFinite(raw) && raw >= 1) return Math.min(25000, Math.floor(raw));
+  return 25000;
 }
 
 function buildNameMatcher(pattern, caseSensitive) {
-  const raw = String(pattern || '').trim();
+  const raw = normalizeGlobPattern(String(pattern || '').trim());
   if (!raw) return null;
-  if (/[*?]/.test(raw)) {
+  if (/[*?{]/.test(raw)) {
     const rx = globToRegex(raw, caseSensitive);
-    return (relPath, baseName) => rx.test(baseName) || rx.test(relPath);
+    return (relPath, baseName) => {
+      const r = normalizeGlobPattern(relPath);
+      const b = String(baseName || '');
+      return rx.test(b) || rx.test(r);
+    };
   }
   const needle = caseSensitive ? raw : raw.toLowerCase();
   return (relPath, baseName) => {
-    const b = caseSensitive ? baseName : baseName.toLowerCase();
-    const r = caseSensitive ? relPath : relPath.toLowerCase();
+    const b = caseSensitive ? String(baseName || '') : String(baseName || '').toLowerCase();
+    const r = caseSensitive
+      ? normalizeGlobPattern(relPath)
+      : normalizeGlobPattern(relPath).toLowerCase();
     return b.includes(needle) || r.includes(needle);
   };
 }
@@ -1579,10 +1683,10 @@ async function executeTool(name, args = {}) {
 
     case 'local_search_files': {
       const rootTarget = resolveAuthorizedLocalPath(args.path || '', { mustExist: true });
-      const query = args.query != null ? String(args.query) : '';
+      const query = contentQueryFromArgs(args);
       const namePattern = args.name_pattern != null ? String(args.name_pattern).trim() : '';
       if (!query && !namePattern) {
-        throw new Error('请至少提供 query（内容关键字/正则）或 name_pattern（文件名模式）之一。');
+        throw new Error('请至少提供 query/pattern（内容关键字或正则）或 name_pattern（文件名模式）之一。');
       }
       const isRegex = args.is_regex === true;
       const caseSensitive = args.case_sensitive === true;
@@ -1619,7 +1723,48 @@ async function executeTool(name, args = {}) {
         queryNeedle = caseSensitive ? String(query) : String(query).toLowerCase();
       }
 
-      if (query) {
+      const matchName = buildNameMatcher(namePattern, caseSensitive);
+      const searchRoots = getAuthorizedLocalRoots();
+      const virtRootEarly = privacy.toVirtualPath(rootTarget, searchRoots);
+      const shieldOut = (text) => privacy.redactLocalDrivePaths(String(text || ''), searchRoots);
+      const packSearch = ({ style, hitLines, scanned, truncated, scanLimited, note, elapsed }) => {
+        const lines = Array.isArray(hitLines) ? hitLines : [];
+        const head = [];
+        if (style === 'node') {
+          head.push(`Searched ${virtRootEarly} in ${elapsed}ms (engine: node-fallback, scanned ${scanned} files, hits=${lines.length}, truncated=${!!truncated})`);
+        } else {
+          head.push(`Search root: ${virtRootEarly}`);
+          head.push('engine: ripgrep');
+          head.push(`hits: ${lines.length}${truncated ? ' (truncated)' : ''}`);
+          if (scanned > 0) head.push(`scanned ${scanned} files`);
+        }
+        if (note) head.push(note);
+        if (truncated) head.push('truncated: true');
+        if (scanLimited) head.push(SEARCH_SCAN_INCOMPLETE);
+        let text;
+        if (style === 'node') {
+          if (lines.length) text = `${head.join('\n')}\n${lines.join('\n')}`;
+          else if (scanLimited) text = head.join('\n');
+          else text = `${head.join('\n')}\n(无匹配结果)`;
+        } else if (lines.length) {
+          text = `${head.join('\n')}\n\n${lines.join('\n')}`;
+        } else {
+          text = head.join('\n');
+        }
+        return {
+          __mcp_text: shieldOut(text),
+          __mcp_structured: {
+            engine: style === 'node' ? 'node-fallback' : 'ripgrep',
+            hits: lines.length,
+            truncated: !!truncated,
+            scanLimited: !!scanLimited,
+            scanned: Number(scanned) || 0,
+            searchRoot: virtRootEarly,
+          },
+        };
+      };
+
+      if (!includeHeavyDirs && query) {
         const rg = await privacy.runRgSearch({
           rootDir: rootTarget,
           query,
@@ -1628,41 +1773,96 @@ async function executeTool(name, args = {}) {
           includeExts: includeExtsArr,
           maxResults,
           namePattern,
+          roots: searchRoots,
         });
         if (rg.ok) {
-          const virtRoot = privacy.toVirtualPath(rootTarget, getAuthorizedLocalRoots());
+          const filteredHits = (rg.hits || []).filter((hit) => {
+            const rel = String(hit || '').split(':')[0].replace(/\\/g, '/');
+            if (!rel) return false;
+            const baseName = rel.split('/').pop() || rel;
+            // Empty include globs (work/*probe*, code/e2e*.gd) rely on matchName.
+            if (matchName && !matchName(rel, baseName)) return false;
+            if (!pathHasSkippedDir(rel, LOCAL_SEARCH_SKIP_DIRS)) return true;
+            return rel.split('/').filter(Boolean).some((part) => namePatternTargetsDir(namePattern, part));
+          });
           const note = regexNote || rg.note || null;
-          const head = [
-            `Search root: ${virtRoot}`,
-            'engine: ripgrep',
-            `hits: ${rg.hits.length}${rg.truncated ? ' (truncated)' : ''}`,
-          ];
-          if (note) head.push(note);
-          return [...head, '', ...rg.hits].join('\n');
+          const scannedRg = (rg.hits || []).length;
+          return packSearch({
+            style: 'rg',
+            hitLines: filteredHits,
+            scanned: scannedRg,
+            truncated: !!rg.truncated,
+            scanLimited: false,
+            note,
+          });
         }
       }
 
-      const matchName = buildNameMatcher(namePattern, caseSensitive);
+      // Name-only stays on ripgrep when rg returns a list, even if that list
+      // was cut off before any match. Fall through only when rg itself failed.
+      if (!includeHeavyDirs && !query && namePattern) {
+        const listed = await privacy.runRgListFiles({
+          rootDir: rootTarget,
+          maxFiles: searchScanCap(),
+          namePattern,
+          caseSensitive,
+        });
+        if (listed.ok) {
+          const filtered = [];
+          const scanLimited = !!listed.truncated || !!listed.scanLimited;
+          let resultLimited = false;
+          const seen = new Set();
+          const rawList = listed.files || [];
+          for (let i = 0; i < rawList.length; i++) {
+            const rel = String(rawList[i] || '').replace(/\\/g, '/');
+            if (!rel || seen.has(rel)) continue;
+            if (pathHasSkippedDir(rel, LOCAL_NAME_SEARCH_SKIP_DIRS)) {
+              const named = rel.split('/').some((part) => namePatternTargetsDir(namePattern, part));
+              if (!named) continue;
+            }
+            const baseName = rel.split('/').pop() || rel;
+            if (extFilter && !extFilter.has(path.extname(baseName).toLowerCase())) continue;
+            if (matchName && !matchName(rel, baseName)) continue;
+            seen.add(rel);
+            filtered.push(rel);
+            if (filtered.length >= maxResults) {
+              resultLimited = i < rawList.length - 1;
+              break;
+            }
+          }
+          return packSearch({
+            style: 'rg',
+            hitLines: filtered,
+            scanned: rawList.length,
+            truncated: scanLimited || resultLimited,
+            scanLimited,
+            note: null,
+          });
+        }
+      }
+
+      const skipDirs = query ? LOCAL_SEARCH_SKIP_DIRS : LOCAL_NAME_SEARCH_SKIP_DIRS;
 
       const started = Date.now();
-      const maxFilesBudget = 25000;
+      const maxFilesBudget = searchScanCap();
       const maxElapsedMs = 8000;
       let scannedFiles = 0;
       let scannedDirs = 0;
-      let truncated = false;
+      let scanLimited = false;
+      let resultLimited = false;
       const hits = [];
 
       const searchOneFile = (filePath, relPath) => {
-        if (hits.length >= maxResults) { truncated = true; return; }
+        if (hits.length >= maxResults) { resultLimited = true; return; }
+        scannedFiles++;
         const ext = path.extname(filePath).toLowerCase();
         if (extFilter && !extFilter.has(ext)) return;
         const baseName = path.basename(filePath);
         if (matchName && !matchName(relPath, baseName)) return;
 
-        scannedFiles++;
         if (!query) {
-          hits.push(relPath);
-          if (hits.length >= maxResults) truncated = true;
+          hits.push(privacy.redactLocalDrivePaths(relPath, searchRoots));
+          if (hits.length >= maxResults) resultLimited = true;
           return;
         }
         if (LOCAL_SEARCH_SKIP_EXTS.has(ext)) return;
@@ -1682,10 +1882,11 @@ async function executeTool(name, args = {}) {
             ? contentRegex.test(ln)
             : (caseSensitive ? ln.includes(queryNeedle) : ln.toLowerCase().includes(queryNeedle));
           if (ok) {
-            const snippet = ln.trim().slice(0, 220);
-            hits.push(`${relPath}:${i + 1}: ${snippet}`);
+            const relSafe = privacy.redactLocalDrivePaths(relPath, searchRoots);
+            const snippet = privacy.clipSearchSnippet(ln, searchRoots, 220);
+            hits.push(`${relSafe}:${i + 1}: ${snippet}`);
             if (hits.length >= maxResults) {
-              truncated = true;
+              resultLimited = true;
               return;
             }
           }
@@ -1697,9 +1898,9 @@ async function executeTool(name, args = {}) {
         searchOneFile(rootTarget, path.basename(rootTarget));
       } else {
         const stack = [{ dir: rootTarget, rel: '', depth: 0 }];
-        while (stack.length && !truncated) {
+        while (stack.length && !scanLimited && !resultLimited) {
           if (scannedFiles >= maxFilesBudget || Date.now() - started > maxElapsedMs) {
-            truncated = true;
+            scanLimited = true;
             break;
           }
           const cur = stack.pop();
@@ -1710,33 +1911,48 @@ async function executeTool(name, args = {}) {
           let dirents;
           try { dirents = fs.readdirSync(cur.dir, { withFileTypes: true }); } catch { continue; }
           for (const d of dirents) {
-            if (truncated) break;
+            if (scanLimited || resultLimited) break;
             if (scannedFiles >= maxFilesBudget || Date.now() - started > maxElapsedMs) {
-              truncated = true;
+              scanLimited = true;
               break;
             }
+            if (d.isSymbolicLink()) continue;
+            const full = path.join(cur.dir, d.name);
+            let isDir = d.isDirectory();
+            let isFile = d.isFile();
+            if (!isDir && !isFile) {
+              try {
+                const st = fs.statSync(full);
+                isDir = st.isDirectory();
+                isFile = st.isFile();
+              } catch { continue; }
+            }
             const lower = d.name.toLowerCase();
-            if (d.isDirectory()) {
-              if (d.isSymbolicLink()) continue;
-              if (!includeHeavyDirs && (LOCAL_SEARCH_SKIP_DIRS.has(lower) || lower.startsWith('_backup'))) {
+            if (isDir) {
+              const nameTargetsDir = namePatternTargetsDir(namePattern, lower);
+              if (!includeHeavyDirs && !nameTargetsDir && (skipDirs.has(lower) || lower.startsWith('_backup'))) {
                 continue;
               }
               const nextRel = cur.rel ? `${cur.rel}/${d.name}` : d.name;
-              stack.push({ dir: path.join(cur.dir, d.name), rel: nextRel, depth: cur.depth + 1 });
-            } else if (d.isFile()) {
+              stack.push({ dir: full, rel: nextRel, depth: cur.depth + 1 });
+            } else if (isFile) {
               const rel = cur.rel ? `${cur.rel}/${d.name}` : d.name;
-              searchOneFile(path.join(cur.dir, d.name), rel);
+              searchOneFile(full, rel);
             }
           }
         }
       }
       const elapsed = Date.now() - started;
-      const virtRootFb = privacy.toVirtualPath(rootTarget, getAuthorizedLocalRoots());
-      const header = [
-        `Searched ${virtRootFb} in ${elapsed}ms (engine: node-fallback, scanned ${scannedFiles} files, hits=${hits.length}, truncated=${truncated})`,
-        regexNote || null,
-      ].filter(Boolean).join('\n');
-      return hits.length ? `${header}\n${hits.join('\n')}` : `${header}\n(无匹配结果)`;
+      const truncated = scanLimited || resultLimited;
+      return packSearch({
+        style: 'node',
+        hitLines: hits,
+        scanned: scannedFiles,
+        truncated,
+        scanLimited,
+        note: regexNote || null,
+        elapsed,
+      });
     }
 
     case 'local_read_file': {
@@ -2004,10 +2220,23 @@ async function executeTool(name, args = {}) {
 
     case 'local_custom_tool_run': {
       const tool = resolveCustomTool(args.tool_id);
-      const cliArgs = privacy.mapVirtualArgs(
+      let cliArgs = privacy.mapVirtualArgs(
         Array.isArray(args.args) ? args.args.map((x) => String(x)) : [],
         mapCliPathArg
       );
+      if (typeof args.task_file === 'string' && args.task_file.trim()) {
+        const taskPath = resolveAuthorizedLocalPath(args.task_file.trim(), { mustExist: true });
+        if (!taskPath || !fs.existsSync(taskPath)) throw new Error('task_file 不存在或未授权');
+        const task = fs.readFileSync(taskPath, 'utf8').replace(/^\uFEFF/, '').trim();
+        if (!task) throw new Error('task_file 是空的');
+        if (Buffer.byteLength(task, 'utf8') > 24000) throw new Error('task_file 超过 24KB，请缩短任务说明');
+        const stripped = [];
+        for (let i = 0; i < cliArgs.length; i += 1) {
+          if (cliArgs[i] === '--task') { i += 1; continue; }
+          stripped.push(cliArgs[i]);
+        }
+        cliArgs = stripped.concat(['--task', task]);
+      }
       const cwd = resolveAuthorizedCwd(args.cwd || '');
       const timeoutMs = syncToolTimeoutMs(args, 10);
       const res = await runCommand(tool.exe, cliArgs, {
@@ -2024,9 +2253,11 @@ async function executeTool(name, args = {}) {
       if (!/\.(png|jpe?g|webp)$/i.test(ext)) {
         throw new Error('仅支持 png / jpg / jpeg / webp 图片');
       }
-      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1600));
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
       const mime = ext === '.webp' ? 'image/webp' : (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png');
-      const img = await loadScaledImageContent(imgPath, ext === '.webp' ? 0 : maxDim, mime);
+      const img = await loadScaledImageContent(imgPath, ext === '.webp' ? 0 : maxDim, mime, {
+        preferJpegOverBytes: ext === '.png' ? 200 * 1024 : 0,
+      });
       const virt = privacy.toVirtualPath(imgPath, getAuthorizedLocalRoots());
       return {
         __mcp_content: [
@@ -2820,16 +3051,27 @@ async function handleJsonRpc(msg) {
       }
       try {
         const output = await executeTool(toolName, toolArgs);
-        const content = output && typeof output === 'object' && Array.isArray(output.__mcp_content)
-          ? output.__mcp_content.map((c) => (c && c.type === 'text' ? { ...c, text: sanitizeOk(c.text) } : c))
-          : [{ type: 'text', text: sanitizeOk(output) }];
+        let structured = null;
+        let content;
+        if (output && typeof output === 'object' && typeof output.__mcp_text === 'string') {
+          content = [{ type: 'text', text: sanitizeOk(output.__mcp_text) }];
+          if (output.__mcp_structured && typeof output.__mcp_structured === 'object') {
+            structured = { ...output.__mcp_structured };
+            if (typeof structured.searchRoot === 'string') {
+              structured.searchRoot = sanitizeOk(structured.searchRoot);
+            }
+          }
+        } else if (output && typeof output === 'object' && Array.isArray(output.__mcp_content)) {
+          content = output.__mcp_content.map((c) => (c && c.type === 'text' ? { ...c, text: sanitizeOk(c.text) } : c));
+        } else {
+          content = [{ type: 'text', text: sanitizeOk(output) }];
+        }
+        const result = { content, isError: false };
+        if (structured) result.structuredContent = structured;
         return {
           jsonrpc: '2.0',
           id,
-          result: {
-            content,
-            isError: false,
-          },
+          result,
         };
       } catch (err) {
         return {
@@ -3069,6 +3311,7 @@ const VIEWER_HTML = `<!DOCTYPE html>
 </body>
 </html>`;
 
+if (require.main === module) {
 if (process.argv.includes('--stdio')) {
   let buf = '';
   let inFlight = 0;
@@ -3308,6 +3551,24 @@ if (process.argv.includes('--stdio')) {
       return;
     }
 
+    if (urlObj.pathname === '/mcp' && req.method === 'GET') {
+      const msgBuf = Buffer.from('Method Not Allowed', 'utf8');
+      res.writeHead(405, {
+        Allow: 'POST, DELETE, OPTIONS',
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Content-Length': msgBuf.length,
+        Connection: 'close',
+      });
+      res.end(msgBuf);
+      return;
+    }
+
+    if (urlObj.pathname === '/mcp' && req.method === 'DELETE') {
+      res.writeHead(204, { 'Content-Length': 0, Connection: 'close' });
+      res.end();
+      return;
+    }
+
     if ((urlObj.pathname === '/mcp' || urlObj.pathname === '/messages') && req.method === 'POST') {
       const chunks = [];
       req.on('data', (chunk) => { chunks.push(chunk); });
@@ -3328,20 +3589,31 @@ if (process.argv.includes('--stdio')) {
           }
           if (sseEntry && sseEntry.res && resp) {
             sseEntry.res.write(`event: message\ndata: ${JSON.stringify(resp)}\n\n`);
-            res.writeHead(202, { Connection: 'close' });
-            res.end('Accepted');
+            const accBuf = Buffer.from('Accepted', 'utf8');
+            res.writeHead(202, { 'Content-Length': accBuf.length, Connection: 'close' });
+            res.end(accBuf);
             return;
           }
           if (!resp) {
-            res.writeHead(202, { Connection: 'close' });
+            res.writeHead(202, { 'Content-Length': 0, Connection: 'close' });
             res.end();
             return;
           }
-          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', Connection: 'close' });
-          res.end(JSON.stringify(resp));
+          const outBuf = Buffer.from(JSON.stringify(resp), 'utf8');
+          res.writeHead(200, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Length': outBuf.length,
+            Connection: 'close',
+          });
+          res.end(outBuf);
         } catch (err) {
-          res.writeHead(400, { 'Content-Type': 'application/json', Connection: 'close' });
-          res.end(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: err.message } }));
+          const errBuf = Buffer.from(JSON.stringify({ jsonrpc: '2.0', error: { code: -32700, message: err.message } }), 'utf8');
+          res.writeHead(400, {
+            'Content-Type': 'application/json; charset=utf-8',
+            'Content-Length': errBuf.length,
+            Connection: 'close',
+          });
+          res.end(errBuf);
         }
       });
       return;
@@ -3365,6 +3637,7 @@ if (process.argv.includes('--stdio')) {
     startBridgeAndTunnelWatchdog();
   });
 }
+} // require.main === module
 
 async function probeEasyEdaBridgePort(p) {
   const r = await httpRequest(`http://127.0.0.1:${p}/health`, { timeoutMs: 1000 });
@@ -3904,4 +4177,13 @@ function startBridgeAndTunnelWatchdog() {
   }, 5000);
 }
 
+module.exports = {
+  LOCAL_SEARCH_SKIP_DIRS,
+  LOCAL_NAME_SEARCH_SKIP_DIRS,
+  globToRegex,
+  buildNameMatcher,
+  executeTool,
+  handleJsonRpc,
+  callTool: executeTool,
+};
 

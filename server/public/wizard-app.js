@@ -107,7 +107,7 @@ function isDesktopShell(){
   }catch(e){ return false; }
 }
 function workbenchUrl(){
-  return String(location.origin||'http://127.0.0.1:3080').replace(/\/$/,'')+'/?stay=1';
+  return 'http://127.0.0.1:3001/';
 }
 function markFinishOpened(msg){
   try{

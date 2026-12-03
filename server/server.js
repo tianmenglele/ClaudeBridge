@@ -36,8 +36,11 @@ const sshConfigParse = require('./ssh-config-parse');
 const claudeChatsMount = require('./claude-chats-mount');
 const uiPrefs = require('./ui-prefs');
 const claudeUsage = require('./claude-usage');
+const aiToolLimits = require('./ai-tool-limits');
 const vpsSafeBrowser = require('./vps-safe-browser');
 const collabClaudeBridge = require('./collab-claude-bridge');
+const acpBridge = require('./acp-bridge');
+const moduleRegistry = require('./module-registry');
 
 platform.ensureDataDirs();
 
@@ -597,29 +600,10 @@ print(json.dumps({"ok": True, "workDir": work_dir, "mcpUrl": mcp_url, "syncthing
 }
 
 async function ensureChatsReverseTunnel(node, sftpPort) {
-  const sock = platform.sshControlPath(node.id);
-  // Best-effort: add forward on existing master, else open a new master with MCP+chats.
-  const check = await runCmd('ssh', ['-S', sock, '-O', 'check', node.sshHost], 2500);
-  if (check.exitCode === 0) {
-    const fwd = await runCmd('ssh', [
-      '-S', sock, '-O', 'forward',
-      '-R', `${sftpPort}:127.0.0.1:${sftpPort}`,
-      node.sshHost,
-    ], 4000);
-    if (fwd.exitCode === 0) return { ok: true, reused: true };
-  }
-  await runCmd('ssh', ['-S', sock, '-O', 'exit', node.sshHost], 2500);
-  const tunRes = await runCmd('ssh', [
-    '-M', '-S', sock, '-Nf',
-    '-o', 'ConnectTimeout=5',
-    '-o', 'ExitOnForwardFailure=no',
-    '-o', 'ServerAliveInterval=20',
-    '-R', `${cfg.MCP_PORT}:127.0.0.1:${cfg.MCP_PORT}`,
-    '-R', `${cfg.EDA_PORT}:127.0.0.1:${cfg.EDA_PORT}`,
-    '-R', `${sftpPort}:127.0.0.1:${sftpPort}`,
-    node.sshHost,
-  ], 7000);
-  return { ok: tunRes.exitCode === 0, reused: false, detail: tunRes.stderr || tunRes.stdout };
+  // Win32-OpenSSH cannot use ControlMaster + -Nf (getsockname failed: Not a socket).
+  // Delegate to cloudcli-bridge: ssh -N -R 127.0.0.1:port:127.0.0.1:port + ASKPASS (same as MCP 18765).
+  const bridge = require('./cloudcli-bridge');
+  return bridge.ensureChatsReverseTunnel(node, sftpPort);
 }
 
 async function mountClaudeChatsOnNode(node, sftpInfo) {
@@ -627,9 +611,28 @@ async function mountClaudeChatsOnNode(node, sftpInfo) {
   const port = sftpInfo.port || node.chatsSftpPort;
   const tun = await ensureChatsReverseTunnel(node, port);
   if (!tun.ok) {
-    return { ok: false, error: '无法建立对话目录反向隧道', logs: [String(tun.detail || '').slice(0, 300)] };
+    const detail = String(tun.detail || tun.error || '').slice(0, 400);
+    if (detail) logs.push(detail);
+    if (tun.code === 'secret_missing') {
+      return {
+        ok: false,
+        error: tun.error || '需要到云桥台向导/界面解锁 SSH 凭据后再挂载对话目录',
+        code: 'secret_missing',
+        logs,
+      };
+    }
+    return {
+      ok: false,
+      error: '无法建立对话目录反向隧道',
+      code: tun.code || 'tunnel_failed',
+      logs,
+    };
   }
-  logs.push(tun.reused ? '已复用 SSH 主连接并添加对话隧道' : '已建立含对话端口的 SSH 隧道');
+  logs.push(
+    tun.reused || tun.already
+      ? '已复用对话目录反向隧道'
+      : `已建立对话目录反向隧道 (127.0.0.1:${port})`
+  );
 
   const keys = claudeChatsMount.ensureKeyPair();
   const clientKeyB64 = fs.readFileSync(keys.clientKeyPath).toString('base64');
@@ -670,6 +673,13 @@ async function unmountClaudeChatsOnNode(node) {
     `bash -lc 'echo ${b64} | base64 -d | bash'`,
   ], 30000);
   const ok = rem.exitCode === 0 && /UNMOUNT_OK/.test(`${rem.stdout}\n${rem.stderr}`);
+  try {
+    const bridge = require('./cloudcli-bridge');
+    await bridge.stopChatsReverseTunnelAsync(node && node.id, node && node.chatsSftpPort);
+  } catch { /* ignore */ }
+  try {
+    claudeChatsMount.stopLocalSftp(node && node.id);
+  } catch { /* ignore */ }
   return { ok, stdout: rem.stdout, stderr: rem.stderr };
 }
 
@@ -3691,6 +3701,28 @@ function vpsDirectCtx() {
   };
 }
 
+function aionuiRemoteCtx() {
+  return { uiPrefs, vpsWizard, sshExec, cfg };
+}
+
+function buildAcpStatusSnapshot() {
+  const base = acpBridge.detectEnvironment();
+  let aionuiPatch = null;
+  try {
+    const patch = require('./aionui-media-patch');
+    aionuiPatch = {
+      ...patch.getPatchStatus(),
+      guard: patch.getPatchGuardState(),
+      logonTask: patch.getLogonGuardTaskStatus(),
+    };
+  } catch { /* ignore */ }
+  let aionuiRemote = null;
+  try {
+    aionuiRemote = require('./aionui-remote-access').getStatus(aionuiRemoteCtx());
+  } catch { /* ignore */ }
+  return { ...base, aionuiPatch, aionuiRemote };
+}
+
 function parseCloudOnboarding(text) {
   const src = String(text || '');
   const re = /CLOUD_ONBOARDING_JSON\s+(\{.*\})/g;
@@ -3859,6 +3891,15 @@ async function ensureRemoteCloudcliStarted(hints = {}, syncCtx = {}) {
       };
     }
 
+    if (/ENOSPC|No space left on device/i.test(String(first.output || ''))) {
+      return {
+        ok: false,
+        fatal: true,
+        diskFull: true,
+        detail: first.output,
+      };
+    }
+
     if (looksMissing(first.output) || first.exitCode !== 0) {
       const installScript = envDesktop.buildCloudCliInstallScript();
       let inst;
@@ -3924,6 +3965,152 @@ function sendJson(res, status, obj) {
   });
   res.end(JSON.stringify(obj));
 }
+
+/** True unless prefs.modules.cloudcli.enabled is explicitly false. */
+function isCloudcliModuleEnabled(prefs) {
+  const p = prefs || (() => { try { return uiPrefs.load(); } catch { return null; } })();
+  if (!p || !p.modules || !p.modules.cloudcli) return true;
+  return p.modules.cloudcli.enabled !== false;
+}
+
+function resolveActiveSshHost() {
+  try {
+    const nodes = loadNodes();
+    const primary = nodes.find((n) => n && n.enabled && String(n.sshHost || '').trim())
+      || nodes.find((n) => n && n.enabled)
+      || nodes[0]
+      || null;
+    if (primary && String(primary.sshHost || '').trim()) return String(primary.sshHost).trim();
+  } catch { /* ignore */ }
+  try {
+    const st = vpsWizard.loadState() || {};
+    const conn = st.connection || {};
+    if (conn && String(conn.host || '').trim()) {
+      return String(conn.configAlias || conn.alias || conn.host).trim();
+    }
+  } catch { /* ignore */ }
+  return '';
+}
+
+async function stopCloudcliLocalForModule() {
+  const bridge = require('./cloudcli-bridge');
+  try { bridge.stopCloudcliTunnelWatchdog(); } catch { /* ignore */ }
+  try { bridge.stopManagedProcesses(); } catch { /* ignore */ }
+  try {
+    const nodes = loadNodes();
+    for (const node of nodes) {
+      if (!node || !node.id) continue;
+      try { claudeChatsMount.stopLocalSftp(node.id); } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  return { ok: true };
+}
+
+async function runRemoteCloudcliScript({ stopAll, keepPort }) {
+  const envDesktop = require('./env-desktop');
+  let conn = {};
+  try { conn = (vpsWizard.loadState() || {}).connection || {}; } catch { conn = {}; }
+  if (!conn || !String(conn.host || '').trim()) {
+    return { ok: false, skipped: true, error: 'no_active_remote' };
+  }
+  const port = Number(keepPort) > 0
+    ? Number(keepPort)
+    : (envDesktop.TAKT_REMOTE_CLOUDCLI_PORT || 3101);
+  const script = moduleRegistry.buildRemoteCloudcliInspectAndDedupeScript({
+    stopAll: stopAll === true,
+    keepPort: port,
+  });
+  const r = await vpsWizard.runRemoteScript(script, { timeoutMs: 45000 });
+  const parsed = moduleRegistry.parseRemoteCloudcliScriptOutput(r && r.output);
+  return {
+    ok: !!(r && r.ok) && !parsed.error,
+    remoteOk: !!(r && r.ok),
+    keepPort: port,
+    ...parsed,
+  };
+}
+
+const registry = moduleRegistry.createRegistry({
+  getPrefs: () => uiPrefs.load(),
+  savePrefs: (partial) => uiPrefs.save(partial || {}),
+  getCloudcliStatus: async () => {
+    const bridge = require('./cloudcli-bridge');
+    const envDesktop = require('./env-desktop');
+    let conn = {};
+    let route = null;
+    let hints = {};
+    try {
+      const st = vpsWizard.loadState() || {};
+      conn = st.connection || {};
+      route = st.route || null;
+      hints = envDesktop.buildSshForwardHint(conn);
+    } catch {
+      hints = envDesktop.buildSshForwardHint({});
+    }
+    return bridge.status({ ...hints, connection: conn, route });
+  },
+  stopCloudcliLocal: () => stopCloudcliLocalForModule(),
+  stopRemoteCloudcli: () => runRemoteCloudcliScript({ stopAll: true }),
+  dedupeRemoteCloudcli: (opts) => runRemoteCloudcliScript({
+    stopAll: false,
+    keepPort: opts && opts.keepPort,
+  }),
+  getAcpStatus: () => acpBridge.detectEnvironment(),
+  syncAcp: () => {
+    const prefs = uiPrefs.load();
+    const sshHost = resolveActiveSshHost();
+    return acpBridge.syncSandboxConfig({ sshHost, prefs });
+  },
+  getFridayStatus: async () => {
+    const fridayBridge = require('./friday-bridge');
+    return fridayBridge.status({
+      ctx: { uiPrefs, getNodeById, vpsWizard, sshExec },
+    });
+  },
+  stopFriday: () => {
+    const fridayBridge = require('./friday-bridge');
+    return fridayBridge.stopTunnel();
+  },
+  getMcpStatus: async () => {
+    try {
+      const bridge = require('./cloudcli-bridge');
+      return {
+        ok: true,
+        mcpTunnel: bridge.mcpTunnelStatus(),
+        sshBridge: bridge.sshBridgeStatus(),
+      };
+    } catch (e) {
+      return { ok: false, error: e && e.message ? e.message : String(e) };
+    }
+  },
+  getRemoteAccessStatus: () => {
+    const prefs = uiPrefs.load();
+    const ra = uiPrefs.normalizeCloudcliRemoteAccess(prefs.cloudcliRemoteAccess || {});
+    const bridge = require('./cloudcli-bridge');
+    const bindInfo = bridge.getProxyBindInfo();
+    return {
+      enabled: !!ra.enabled,
+      acked: !!ra.acked,
+      listening: !!bindInfo.listening,
+      bindHost: bindInfo.bindHost || '127.0.0.1',
+      proxyPort: bindInfo.proxyPort || 3001,
+    };
+  },
+  getSafeBrowserStatus: () => {
+    try {
+      if (typeof vpsSafeBrowser.getStatus === 'function') {
+        return vpsSafeBrowser.getStatus({ vpsWizard });
+      }
+    } catch { /* ignore */ }
+    return { ok: true };
+  },
+  getTerminalStatus: () => ({
+    ok: true,
+    tabs: typeof docktermTabs !== 'undefined' && docktermTabs && typeof docktermTabs.size === 'number'
+      ? docktermTabs.size
+      : 0,
+  }),
+});
 
 const CLOUDCLI_FW_RULE_NAME = 'TAKT CloudCLI 3001';
 
@@ -4406,9 +4593,10 @@ function buildLocalMcpGuideMarkdown(localSummary) {
     '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（本机归档，增量可查历史）',
     '  - 引擎：`local_tools_list` / `godot_*`（含 `godot_capture_frames` 仅采集游戏 GPU 渲染帧；**同步硬上限 50s**） / `blender_*` / 自定义白名单 CLI',
     '  - 后台长任务：`local_job_start` / `local_job_status` / `local_job_stop`（立即返回 job_id；`wait_sec≤25`；可用 `exclusive_tag:"godot"` 防重复启动）。**凡预计超过 30 秒的本机开发任务（含 Godot 烘焙 / GPU 性能测试 / 多帧采集 / 批量删文件 / 构建 / 测试 / 清理），一律走 `local_job_start(kind=\'dev\'|\'godot_cli\'|\'godot_capture\')` + `local_job_status(wait_sec=20)`**；同步工具（`local_dev_run` / `godot_run_cli` / `godot_check_project` / `local_custom_tool_run` / `godot_capture_frames`）硬上限 50s，超时会优雅返回并提示改用后台任务——**禁止**死等撞上 Claude Code 客户端 60s `The operation timed out.`，也**禁止**盲轮询 `local_read_file` / `local_view_image`。',
-    '  - 视觉验证：`local_view_image` / `local_extract_video_frames`（只读授权目录媒体；自动剥离元数据；**禁止**桌面/系统 UI 截图）',
+    '  - 派单不要把长任务写进 `local_custom_tool_run` 的 args 或 `--task`，否则参数 JSON 会被截断并出现红字 InputValidationError。先用 `local_write_file` 把正文写到 `/workspace/.../work/collab/inbox/` 下的 md，调用时 args 只留 `--cli`、`--project-dir`、`--agent`、`--session`、`--title` 等短参数，并把该虚拟路径放进 `task_file`。',
     '  - 本机开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；同步≤50s；更长任务改 `local_job_start(kind=dev)`；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
     '- **CloudCLI 网页内联预览（100% 留本地）**：当用户想直接在聊天里看到图片/音频/视频/HTML/Markdown/PDF 时，只需把保存在本机授权目录的路径用反引号写出（例如 `` `/workspace/XX/tests/frame.png` `` 或相对路径 `` `tests/.../frame.png` ``）。云桥台本机浏览器会经 loopback 代理自动渲染预览卡片；**媒体字节绝不上传 VPS**，也绝不开放未授权目录或 `.ssh`。',
+    '- **AionUi 聊天内联媒体直发（100% 留本地，桌面与手机均可见）**：在 AionUi 对话中展示本机图片/视频/音频/任意文件时，**直接输出标准 Markdown 虚拟路径**即可——图片用 `![说明](/workspace/相对路径/图.png)` 或 `![说明](/extra/<alias>/相对路径/图.png)`，视频/音频/附件用 `[文件名.mp4](/workspace/.../demo.mp4)`（或文末 `[[AION_FILES]]` 区块逐行写虚拟路径）。云桥台本机 `acp-stdio-proxy` 与 AionUi 增强补丁会自动把虚拟路径改写为本机路径并渲染为可播放/可复制/可下载的内联卡片（手机远程经本机代理流式播放，媒体字节绝不落 VPS 盘）。**严禁**因看不到 Windows 盘符而探测盘符、自建临时 HTML 网页绕行，或把「发图/发视频」转包给本地 Cursor/Antigravity 代发。',
     '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙；图片会剥离 PNG/JPEG 元数据。',
     '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
     '',
@@ -4693,7 +4881,8 @@ async function ensureSavedSchemeAAutoAsync(reason = 'auto') {
 let mcpGuideSyncInFlight = null;
 let mcpGuideSyncLastHash = '';
 let mcpGuideSyncLastAt = 0;
-async function syncLocalMcpGuideOnlyOnVpsAsync() {
+async function syncLocalMcpGuideOnlyOnVpsAsync(opts = {}) {
+  const force = !!(opts && opts.force);
   if ((process.env.CLAUDEBRIDGE_DISABLE_AUTO_BRIDGE || process.env.TAKT_DISABLE_AUTO_BRIDGE) === '1') return { ok: true, skipped: 'env' };
   const bridge = require('./cloudcli-bridge');
   const prefs = uiPrefs.load();
@@ -4706,8 +4895,8 @@ async function syncLocalMcpGuideOnlyOnVpsAsync() {
   const guideBlock = buildLocalMcpGuideMarkdown(collectAuthorizedLocalDirsSummary());
   const guideHash = crypto.createHash('sha1').update(guideBlock).digest('hex');
   const now = Date.now();
-  // Skip identical content within 8s; coalesce concurrent writers into one SSH.
-  if (guideHash === mcpGuideSyncLastHash && (now - mcpGuideSyncLastAt) < 8000) {
+  // Skip identical content within 8s unless forced; coalesce concurrent writers into one SSH.
+  if (!force && guideHash === mcpGuideSyncLastHash && (now - mcpGuideSyncLastAt) < 8000) {
     return { ok: true, skipped: 'debounce', mdSynced: false };
   }
   if (mcpGuideSyncInFlight) return mcpGuideSyncInFlight;
@@ -4763,6 +4952,336 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // --- Module center + ACP stealth bridge (after Host/Origin guards) ---
+    if (req.method === 'GET' && (u.pathname === '/modules' || u.pathname === '/modules.html')) {
+      const modulesPath = path.join(PUBLIC_DIR, 'modules.html');
+      if (!fs.existsSync(modulesPath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('modules.html missing');
+        return;
+      }
+      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+      fs.createReadStream(modulesPath).pipe(res);
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/modules') {
+      try {
+        const listed = await registry.listWithStatus();
+        const acp = buildAcpStatusSnapshot();
+        sendJson(res, 200, { ...listed, acp });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && /^\/api\/modules\/[^/]+\/toggle$/.test(u.pathname)) {
+      const id = decodeURIComponent(u.pathname.split('/')[3] || '');
+      if (!id || id === 'unknown') {
+        sendJson(res, 400, { ok: false, error: 'unknown_module' });
+        return;
+      }
+      try {
+        const body = await readJsonBody(req);
+        const out = await registry.toggleModule(id, {
+          enabled: !!(body && body.enabled),
+          stopRemote: !!(body && body.stopRemote),
+        });
+        sendJson(res, 200, out);
+      } catch (e) {
+        const code = e && e.code === 'UNKNOWN_MODULE' ? 400 : 500;
+        sendJson(res, code, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/modules/cloudcli/dedupe') {
+      try {
+        const envDesktop = require('./env-desktop');
+        const keepPort = envDesktop.TAKT_REMOTE_CLOUDCLI_PORT || 3101;
+        const out = await runRemoteCloudcliScript({ stopAll: false, keepPort });
+        sendJson(res, out.ok || out.skipped ? 200 : 500, out);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/acp/status') {
+      try {
+        sendJson(res, 200, buildAcpStatusSnapshot());
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/sync-mounts') {
+      try {
+        const prefs = uiPrefs.load();
+        const sshHost = resolveActiveSshHost();
+        sendJson(res, 200, acpBridge.syncSandboxConfig({ sshHost, prefs }));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/sync-aionui') {
+      try {
+        const body = await readJsonBody(req);
+        const prefs = uiPrefs.load();
+        const sshHost = resolveActiveSshHost();
+        const allowRestart = !!(body && body.allowRestart);
+        const out = acpBridge.syncToAionUi({
+          sshHost,
+          prefs,
+          allowRestart,
+        });
+        if (out && out.ok) {
+          if (!(body && body.installMediaPatch === false)) {
+            try {
+              const patch = require('./aionui-media-patch');
+              const st = patch.getPatchStatus();
+              if (st.exists && !st.upToDate) {
+                out.mediaPatch = await patch.installPatch({ allowRestart });
+              } else {
+                out.mediaPatch = { ok: true, skipped: st.upToDate ? 'up_to_date' : 'not_installed', ...st };
+              }
+            } catch (ep) {
+              out.mediaPatch = { ok: false, error: ep && ep.message ? ep.message : String(ep) };
+            }
+          }
+          if (!(body && body.syncVpsGuide === false) && process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1') {
+            try {
+              out.vpsGuideSync = await Promise.race([
+                syncLocalMcpGuideOnlyOnVpsAsync({ force: true }),
+                new Promise((r) => setTimeout(() => r({ ok: false, skipped: 'timeout' }), 10000)),
+              ]);
+            } catch (eg) {
+              out.vpsGuideSync = { ok: false, error: eg && eg.message ? eg.message : String(eg) };
+            }
+          }
+        }
+        sendJson(res, 200, out);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/open-aionui') {
+      try {
+        sendJson(res, 200, acpBridge.openAionUi());
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/acp/export') {
+      try {
+        const client = String(u.searchParams.get('client') || 'generic').trim().toLowerCase();
+        const sshHost = resolveActiveSshHost();
+        sendJson(res, 200, acpBridge.exportClientConfig(client, { sshHost }));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-media-patch/status') {
+      try {
+        const patch = require('./aionui-media-patch');
+        sendJson(res, 200, {
+          ...patch.getPatchStatus(),
+          guard: patch.getPatchGuardState(),
+          logonTask: patch.getLogonGuardTaskStatus(),
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/check') {
+      try {
+        const patch = require('./aionui-media-patch');
+        const guard = patch.startAionUiPatchGuard({
+          log: (msg) => {
+            try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
+          },
+        });
+        const out = await guard.checkNow('api');
+        sendJson(res, 200, out);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/features') {
+      try {
+        const body = await readJsonBody(req);
+        const patch = require('./aionui-media-patch');
+        const rawFeat = body && body.features && typeof body.features === 'object' ? body.features : {};
+        uiPrefs.save({ aionuiPatchFeatures: rawFeat });
+        sendJson(res, 200, {
+          ...patch.getPatchStatus(),
+          guard: patch.getPatchGuardState(),
+          logonTask: patch.getLogonGuardTaskStatus(),
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/install') {
+      try {
+        const body = await readJsonBody(req);
+        const patch = require('./aionui-media-patch');
+        const allowRestart = !!(body && body.allowRestart);
+        const hasFeatures = !!(body && body.features && typeof body.features === 'object');
+        if (hasFeatures) {
+          uiPrefs.save({ aionuiPatchFeatures: body.features });
+        }
+        const rawDelay = Number(body && body.delayMs);
+        const delayMs = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(30000, Math.floor(rawDelay)) : 0;
+        if (delayMs > 0) {
+          const logFile = path.join(__dirname, '..', 'work', 'aionui-quota-patch-apply.log');
+          setTimeout(() => {
+            patch.installPatch({ allowRestart, ...(hasFeatures ? { features: body.features } : {}) }).then((r) => {
+              try {
+                fs.mkdirSync(path.dirname(logFile), { recursive: true });
+                fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ...r }, null, 2), 'utf8');
+              } catch { /* ignore */ }
+            }).catch((err) => {
+              try {
+                fs.mkdirSync(path.dirname(logFile), { recursive: true });
+                fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ok: false, error: err && err.message ? err.message : String(err) }, null, 2), 'utf8');
+              } catch { /* ignore */ }
+            });
+          }, delayMs);
+          sendJson(res, 202, { ok: true, scheduled: true, delayMs, allowRestart });
+          return;
+        }
+        const out = await patch.installPatch({ allowRestart, ...(hasFeatures ? { features: body.features } : {}) });
+        sendJson(res, 200, {
+          ...out,
+          status: patch.getPatchStatus(),
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/register-guard') {
+      try {
+        const patch = require('./aionui-media-patch');
+        sendJson(res, 200, patch.registerLogonGuardTask());
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/uninstall') {
+      try {
+        const body = await readJsonBody(req);
+        const patch = require('./aionui-media-patch');
+        sendJson(res, 200, await patch.uninstallPatch({ allowRestart: !!(body && body.allowRestart) }));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/sync-vps-guide') {
+      try {
+        if (process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS === '1') {
+          sendJson(res, 200, { ok: true, skipped: 'env' });
+          return;
+        }
+        sendJson(res, 200, await syncLocalMcpGuideOnlyOnVpsAsync({ force: true }));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-remote/status') {
+      try {
+        const remote = require('./aionui-remote-access');
+        const ctx = aionuiRemoteCtx();
+        if (u.searchParams.get('probe') === '1') {
+          await remote.probeRemoteStatus(ctx);
+        }
+        sendJson(res, 200, remote.getStatus(ctx));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/setup') {
+      try {
+        const body = await readJsonBody(req);
+        const remote = require('./aionui-remote-access');
+        sendJson(res, 200, await remote.setupRemote(aionuiRemoteCtx(), body || {}));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/toggle') {
+      try {
+        const body = await readJsonBody(req);
+        const remote = require('./aionui-remote-access');
+        sendJson(res, 200, await remote.setEnabled(aionuiRemoteCtx(), body || {}));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/rotate-cert') {
+      try {
+        const remote = require('./aionui-remote-access');
+        sendJson(res, 200, await remote.rotateClientCert(aionuiRemoteCtx()));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-remote/download') {
+      try {
+        const remote = require('./aionui-remote-access');
+        const variant = String(u.searchParams.get('variant') || 'modern').trim().toLowerCase();
+        const info = remote.getP12FilePath(aionuiRemoteCtx(), variant);
+        if (!info.ok || !info.exists) {
+          sendJson(res, 404, { ok: false, error: '尚未生成客户端 .p12 证书，请先执行一次一键部署或轮换证书' });
+          return;
+        }
+        const buf = fs.readFileSync(info.filePath);
+        res.writeHead(200, {
+          'Content-Type': 'application/x-pkcs12',
+          'Content-Length': buf.length,
+          'Content-Disposition': `attachment; filename="${info.filename}"`,
+          'Cache-Control': 'no-store',
+        });
+        res.end(buf);
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/audit') {
+      try {
+        const remote = require('./aionui-remote-access');
+        sendJson(res, 200, await remote.runLeakAudit(aionuiRemoteCtx()));
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
+    if (u.pathname === '/api/friday' || u.pathname.startsWith('/api/friday/')) {
+      const fridayBridge = require('./friday-bridge');
+      await fridayBridge.handleHttp(req, res, {
+        port: PORT,
+        uiPrefs,
+        getNodeById,
+        vpsWizard,
+        sshExec,
+      });
+      return;
+    }
+
     // AIDeck collab: loopback + Bearer only (Origin 可空；仍强制 verifyCollabAuth)。
     if (
       (req.method === 'GET' && u.pathname === '/api/collab/status')
@@ -4813,8 +5332,73 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    // Local media player page (loopback peer only; Host already validated above).
+    if (req.method === 'GET' && u.pathname === '/media-player') {
+      const mediaAuth = require('./media-auth');
+      const localMedia = require('./local-media-serve');
+      if (!mediaAuth.isLoopbackIp(mediaAuth.peerAddress(req))) {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        res.end('<!DOCTYPE html><html><body><p>Forbidden</p></body></html>');
+        return;
+      }
+      const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+      const dest = String(req.headers['sec-fetch-dest'] || '').toLowerCase();
+      const mode = String(req.headers['sec-fetch-mode'] || '').toLowerCase();
+      const isTopLevelDocument = dest === 'document' && (mode === 'navigate' || mode === '');
+      if (site === 'cross-site' && !isTopLevelDocument) {
+        res.writeHead(403, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+        res.end('<!DOCTYPE html><html><body><p>Forbidden</p></body></html>');
+        return;
+      }
+      const mediaPath = u.searchParams.get('path');
+      if (mediaPath != null && String(mediaPath).trim() !== '') {
+        const resolved = localMedia.resolveLocalMediaPath(mediaPath);
+        if (!resolved || resolved.ok !== true) {
+          const status = (resolved && resolved.status) || 404;
+          const safeStatus = status === 403 ? 403 : (status === 400 ? 400 : 404);
+          const msg = safeStatus === 403
+            ? '无权访问该路径'
+            : (safeStatus === 400 ? '路径无效' : '文件不存在');
+          res.writeHead(safeStatus, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+          res.end(`<!DOCTYPE html><html><body><p>${msg}</p></body></html>`);
+          return;
+        }
+      }
+      try {
+        const htmlPath = path.join(PUBLIC_DIR, 'media-player.html');
+        const html = await fsp.readFile(htmlPath, 'utf8');
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end(html);
+      } catch (e) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('media-player unavailable');
+      }
+      return;
+    }
+
     // VPS media/quota bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
     // Allow loopback peers, or requests with a valid X-Takt-Media-Bridge-Token.
+    if (req.method === 'OPTIONS' && u.pathname === '/__takt/ai-limits') {
+      const mediaAuth = require('./media-auth');
+      const peer = mediaAuth.peerAddress(req);
+      if (!mediaAuth.isLoopbackIp(peer)) {
+        sendJson(res, 403, { ok: false, error: 'loopback required' });
+        return;
+      }
+      res.writeHead(204, {
+        'Access-Control-Allow-Origin': '*',
+        'Access-Control-Allow-Methods': 'GET, OPTIONS',
+        'Access-Control-Allow-Headers': 'Content-Type, X-Takt-Media-Bridge-Token',
+        'Cross-Origin-Resource-Policy': 'cross-origin',
+        'Cache-Control': 'no-store',
+      });
+      res.end();
+      return;
+    }
+
     if (
       (
         (req.method === 'GET' || req.method === 'HEAD')
@@ -4823,6 +5407,7 @@ const server = http.createServer(async (req, res) => {
           || u.pathname === '/__takt_local_media_ui.js'
           || u.pathname === '/__takt/quota-widget.js'
           || u.pathname === '/__takt/claude-usage'
+          || u.pathname === '/__takt/ai-limits'
           || u.pathname === '/__takt/reset-cards'
           || u.pathname === '/__takt/check-reset-cards'
           || u.pathname === '/__takt/claude-models-prefs')
@@ -4832,13 +5417,39 @@ const server = http.createServer(async (req, res) => {
       const mediaAuth = require('./media-auth');
       const localMedia = require('./local-media-serve');
       const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-      if (site === 'cross-site') {
+      const peer = mediaAuth.peerAddress(req);
+      const mediaPathEarly = u.searchParams.get('path') || '';
+      const modeEarly = String(u.searchParams.get('mode') || 'meta').toLowerCase();
+      let aionuiStreamBypass = false;
+      let aionuiQuotaBypass = false;
+      if (
+        site === 'cross-site'
+        && u.pathname === '/__takt_local_media__'
+        && modeEarly === 'raw'
+        && mediaAuth.isLoopbackIp(peer)
+        && mediaAuth.verifyAionUiMediaToken(u.searchParams.get('tok'))
+      ) {
+        const resolvedEarly = localMedia.resolveLocalMediaPath(mediaPathEarly);
+        const streamKind = resolvedEarly && resolvedEarly.ok
+          && (resolvedEarly.kind === 'audio' || resolvedEarly.kind === 'video');
+        if (streamKind) {
+          aionuiStreamBypass = true;
+        }
+      }
+      if (
+        site === 'cross-site'
+        && u.pathname === '/__takt/ai-limits'
+        && mediaAuth.isLoopbackIp(peer)
+        && mediaAuth.verifyAionUiMediaToken(u.searchParams.get('tok'))
+      ) {
+        aionuiQuotaBypass = true;
+      }
+      if (site === 'cross-site' && !aionuiStreamBypass && !aionuiQuotaBypass) {
         sendJson(res, 403, { ok: false, exists: false, error: 'cross-site media denied' });
         return;
       }
       let bridgeToken = null;
       try { bridgeToken = require('./vps-public-direct').getActiveBridgeToken(); } catch { bridgeToken = null; }
-      const peer = mediaAuth.peerAddress(req);
       const allow = mediaAuth.isLoopbackIp(peer)
         || (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken));
       if (!allow) {
@@ -4947,6 +5558,41 @@ const server = http.createServer(async (req, res) => {
         }
         return;
       }
+      if (u.pathname === '/__takt/ai-limits') {
+        const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
+          || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
+        const setCors = () => {
+          if (aionuiQuotaBypass || mediaAuth.isLoopbackIp(peer)) {
+            try {
+              res.setHeader('Access-Control-Allow-Origin', '*');
+              res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+            } catch { /* */ }
+          }
+        };
+        try {
+          const { scrubSecrets } = require('./cloudcli-quota-proxy');
+          const result = await aiToolLimits.fetchAllToolLimits(
+            {
+              claudeUsage,
+              vpsWizard,
+              getChatsRoot: () => claudeChatsMount.getChatsRoot(),
+            },
+            { force }
+          );
+          const safe = scrubSecrets(result || {}, 0) || { ok: true, fetchedAt: new Date().toISOString(), tools: [] };
+          setCors();
+          sendJson(res, 200, safe);
+        } catch (e) {
+          setCors();
+          sendJson(res, 500, {
+            ok: false,
+            fetchedAt: new Date().toISOString(),
+            error: e && e.message ? e.message : String(e),
+            tools: [],
+          });
+        }
+        return;
+      }
       if (u.pathname === '/__takt/reset-cards' || u.pathname === '/__takt/check-reset-cards') {
         const mode = String(u.searchParams.get('mode') || 'api').toLowerCase();
         try {
@@ -4994,6 +5640,9 @@ const server = http.createServer(async (req, res) => {
       const mediaPath = u.searchParams.get('path') || '';
       const mode = String(u.searchParams.get('mode') || 'meta').toLowerCase();
       if (mode === 'raw') {
+        if (aionuiStreamBypass) {
+          try { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); } catch { /* */ }
+        }
         await localMedia.sendMediaRaw(req, res, mediaPath);
       } else {
         localMedia.sendMediaMeta(res, mediaPath);
@@ -5016,8 +5665,27 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Serve main UI
+    // Root: CloudCLI online → 302; offline → minimal Chinese diagnostic page (no DockTerm UI).
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
+      try {
+        const bridge = require('./cloudcli-bridge');
+        let conn = {};
+        let route = null;
+        try {
+          const st = vpsWizard.loadState() || {};
+          conn = st.connection || {};
+          route = st.route || null;
+        } catch { /* ignore */ }
+        const st = await bridge.status({ connection: conn, route });
+        if (st && st.up && st.url) {
+          res.writeHead(302, {
+            Location: String(st.url),
+            'Cache-Control': 'no-store',
+          });
+          res.end();
+          return;
+        }
+      } catch { /* fall through to diagnostic page */ }
       const htmlPath = path.join(PUBLIC_DIR, 'index.html');
       const html = await fsp.readFile(htmlPath, 'utf8');
       res.writeHead(200, {
@@ -5768,7 +6436,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/api/open-url') {
       const body = await readJsonBody(req);
       let raw = String(body.url || '').trim();
-      if (!raw) raw = `http://127.0.0.1:${PORT}/?stay=1`;
+      if (!raw) raw = require('./cloudcli-bridge').CLOUDCLI_URL;
       let parsed;
       try { parsed = new URL(raw); }
       catch {
@@ -6706,7 +7374,6 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       const sshExec = require('./ssh-exec');
       const body = await readJsonBody(req).catch(() => ({}));
       const openBrowser = body && body.openBrowser !== false;
-      const allowDocktermFallback = !!(body && body.allowDocktermFallback);
       let conn = {};
       let route = null;
       try {
@@ -6741,22 +7408,31 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         });
       } catch (_e) { /* ignore */ }
 
-      const ensured = await bridge.ensureReady({
-        connection: conn,
-        route,
-        sshExec,
-        workDir,
-        chatsDir,
-        remoteWorkDir,
-        extraDirs,
-        addDirShell: addDir.shell,
-        remoteExtraMap: addDir.remoteExtraMap,
-        remoteStartCmd: () => ensureRemoteCloudcliStarted(hints, { conn, remoteWorkDir, addDir }),
-      });
+      let ensured;
+      try {
+        ensured = await bridge.ensureReady({
+          connection: conn,
+          route,
+          sshExec,
+          workDir,
+          chatsDir,
+          remoteWorkDir,
+          extraDirs,
+          addDirShell: addDir.shell,
+          remoteExtraMap: addDir.remoteExtraMap,
+          remoteStartCmd: () => ensureRemoteCloudcliStarted(hints, { conn, remoteWorkDir, addDir }),
+        });
+      } catch (e) {
+        const msg = e && e.message ? e.message : String(e);
+        ensured = bridge.attachEnsureDiagnostics({
+          ok: false,
+          error: /timeout|ETIMEDOUT|超时/i.test(msg) ? 'ensure 超时：' + msg : msg,
+          steps: ['ensure_threw'],
+        }, { timeout: /timeout|ETIMEDOUT|超时/i.test(msg), sshFailed: /SSH|secret_missing|认证/i.test(msg) });
+      }
 
       let opened = false;
       let openError = null;
-      const docktermUrl = `http://127.0.0.1:${PORT}/?stay=1&dockterm=1`;
       if (ensured.ok) {
         if (openBrowser) {
           const openSpec = platform.openUrl(ensured.url || bridge.CLOUDCLI_URL);
@@ -6798,44 +7474,105 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           schemeABridge,
           note: ensured.mode === 'vps-tunnel' || ensured.mode === 'tunnel'
             ? `当前经 SSH 隧道连接 VPS 远端独立 CloudCLI（${readyUrl} → 远端 127.0.0.1:${remotePort}）。`
-            : '工作台主交互为 CloudCLI（AGPL 独立进程）。DockTerm 仅作深层兜底。',
+            : '工作台主交互为 CloudCLI（AGPL 独立进程）。',
         });
         return;
       }
 
-      if (allowDocktermFallback) {
-        if (openBrowser) {
-          const openSpec = platform.openUrl(docktermUrl);
-          const r = await runCmd(openSpec.cmd, openSpec.args, 8000);
-          opened = r.exitCode === 0;
-          if (!opened) openError = String(r.stderr || '').trim() || '无法打开系统浏览器';
+      // Enrich failure with remote df / local 3001 owner when possible (no secrets).
+      // Skip slow remote df when the failure is already a local fast-fail code.
+      let diskFull = false;
+      let diskEvidence = '';
+      const skipRemoteDf = ensured.errorCode === 'LOCAL_PORT_3001_OCCUPIED'
+        || ensured.errorCode === 'LOCAL_DISK_LOW';
+      try {
+        if (!skipRemoteDf && conn && conn.host && bridge.wantsVpsConnection(conn, route)) {
+          const df = await vpsWizard.runRemoteScript(
+            'df -P -k ~ /tmp 2>/dev/null; df -h ~ /tmp 2>/dev/null',
+            { timeoutMs: 12000 }
+          );
+          const out = String((df && df.output) || '');
+          diskEvidence = out.slice(0, 800);
+          const lines = out.split(/\r?\n/);
+          for (const ln of lines) {
+            const m = /^\S+\s+\d+\s+\d+\s+\d+\s+(\d+)%\s+(\S+)/.exec(ln.trim());
+            if (m && Number(m[1]) >= 95) { diskFull = true; break; }
+          }
+          if (/ENOSPC|No space left on device/i.test(out)) diskFull = true;
         }
-        sendJson(res, 200, {
-          ok: true,
-          primary: 'dockterm-fallback',
-          url: docktermUrl,
-          cloudcliError: ensured.error,
-          opened,
-          openError: openError || undefined,
-          fallbackDockterm: true,
-          guide: 'CloudCLI 暂不可用，已打开云桥台 DockTerm 兜底页。修好 3001/隧道后请再点「启动工作台」。',
-          steps: ensured.steps,
-          workDir,
-          chatsDir,
-        });
-        return;
+      } catch { /* ignore df probe */ }
+
+      let blocked3001 = null;
+      try {
+        const owners = await bridge.listListenersOn3001();
+        if (Array.isArray(owners) && owners.length) {
+          // Only report unknown (non-ssh / non-managed) holders as occupied evidence — never kill here.
+          blocked3001 = owners.filter((o) => o && o.pid);
+        }
+      } catch { /* ignore */ }
+
+      const failBlob = `${ensured.error || ''}\n${ensured.remoteNote || ''}\n${ensured.logTail || ''}`;
+      const classified = bridge.attachEnsureDiagnostics({
+        ok: false,
+        error: ensured.error || 'CloudCLI 未就绪',
+        steps: ensured.steps,
+        localError: ensured.localError,
+        remoteNote: ensured.remoteNote,
+        logTail: ensured.logTail,
+        cloudOnboarding: ensured.cloudOnboarding || null,
+        preferTunnel: ensured.preferTunnel,
+        errorCode: ensured.errorCode,
+        reason: ensured.reason,
+        fixSteps: ensured.fixSteps,
+        evidence: ensured.evidence,
+      }, {
+        diskFull: diskFull || ensured.errorCode === 'VPS_DISK_FULL',
+        port3001Occupied: !!(blocked3001 && blocked3001.length)
+          && /3001|EADDRINUSE|already in use|被占用/i.test(failBlob),
+        blocked3001: blocked3001 || undefined,
+        sshFailed: ensured.errorCode === 'SSH_CONNECT_OR_AUTH_FAILED',
+        notInstalled: ensured.errorCode === 'CLOUDCLI_NOT_INSTALLED',
+        remotePortDown: ensured.errorCode === 'REMOTE_PORT_NOT_LISTENING',
+        timeout: ensured.errorCode === 'ENSURE_TIMEOUT',
+      });
+      if (diskEvidence && classified.evidence === '—') {
+        classified.evidence = bridge.classifyCloudcliEnsureFailure({ evidence: diskEvidence }).evidence;
+      } else if (diskEvidence) {
+        classified.evidence = String(classified.evidence || '') + '\n' + diskEvidence.slice(0, 400);
+        try {
+          const creds = require('./ssh-credentials');
+          classified.evidence = creds.redact(classified.evidence).slice(0, 1200);
+        } catch { /* ignore */ }
       }
+
+      try {
+        if (typeof bridge.setLastEnsureDiag === 'function') {
+          bridge.setLastEnsureDiag({
+            errorCode: classified.errorCode || 'REMOTE_PORT_NOT_LISTENING',
+            reason: classified.reason || classified.error || 'CloudCLI 未就绪',
+            fixSteps: Array.isArray(classified.fixSteps) ? classified.fixSteps : [],
+            evidence: classified.evidence || '—',
+            diskFull: !!diskFull,
+            blocked3001: blocked3001 || undefined,
+            at: new Date().toISOString(),
+            source: 'api/cloudcli/ensure',
+          });
+        }
+      } catch { /* ignore */ }
 
       sendJson(res, 503, {
         ok: false,
         primary: 'cloudcli',
-        error: ensured.error || 'CloudCLI 未就绪',
+        error: classified.reason || classified.error || 'CloudCLI 未就绪',
+        errorCode: classified.errorCode || 'REMOTE_PORT_NOT_LISTENING',
+        reason: classified.reason || classified.error || 'CloudCLI 未就绪',
+        fixSteps: Array.isArray(classified.fixSteps) ? classified.fixSteps : [],
+        evidence: classified.evidence || '—',
         steps: ensured.steps,
         localError: ensured.localError,
         remoteNote: ensured.remoteNote,
         cloudOnboarding: ensured.cloudOnboarding || null,
         preferTunnel: ensured.preferTunnel,
-        fallbackDocktermUrl: docktermUrl,
         workDir,
         chatsDir,
         hints,
@@ -8891,6 +9628,213 @@ wss.on('connection', (ws, _req, u) => {
   }).catch((err) => { try { ws.send(JSON.stringify({ type: 'output', data: '\r\n[TAKT] 无法打开终端：' + ((err && err.message) || err) })); } catch {}; try { ws.close(); } catch {} });
 });
 
+function buildCloudcliEnsureCtx() {
+  const bridge = require('./cloudcli-bridge');
+  const envDesktop = require('./env-desktop');
+  const sshExec = require('./ssh-exec');
+  let conn = {};
+  let route = null;
+  let stage = '';
+  try {
+    const st = vpsWizard.loadState() || {};
+    conn = st.connection || {};
+    route = st.route || null;
+    stage = String(st.stage || '');
+  } catch {
+    return { ok: false, skipped: true, reason: 'no_wizard_state', bridge };
+  }
+  if (!(stage === 'done' && bridge.wantsVpsConnection(conn, route))) {
+    return { ok: false, skipped: true, reason: 'vps_not_ready', bridge, connection: conn, route, stage };
+  }
+  const hints = envDesktop.buildSshForwardHint(conn);
+  const prefs = uiPrefs.load();
+  const nodes = loadNodes();
+  const primary = nodes.find((n) => n && n.enabled && String(n.sshHost || '').trim())
+    || nodes.find((n) => n && n.enabled)
+    || nodes[0]
+    || null;
+  const workDir = prefs.workDir || (primary && primary.localWorkDir) || LOCAL_WORK_DIR;
+  const chatsDir = claudeChatsMount.getChatsRoot();
+  const remoteWorkDir = (primary && primary.remoteWorkDir) || '';
+  const extraDirs = uiPrefs.normalizeExtraDirs(prefs.extraDirs || []);
+  const addDir = uiPrefs.resolveAddDirs(extraDirs, {
+    forRemote: true,
+    localWorkDir: workDir,
+    remoteWorkDir,
+  });
+  return {
+    ok: true,
+    bridge,
+    connection: conn,
+    route,
+    stage,
+    sshExec,
+    workDir,
+    chatsDir,
+    remoteWorkDir,
+    extraDirs,
+    addDirShell: addDir.shell,
+    remoteExtraMap: addDir.remoteExtraMap,
+    remoteStartCmd: () => ensureRemoteCloudcliStarted(hints, { conn, remoteWorkDir, addDir }),
+  };
+}
+
+async function bootAutoEnsureCloudcli(reason = 'boot') {
+  if (!isCloudcliModuleEnabled()) {
+    try {
+      const bridge = require('./cloudcli-bridge');
+      bridge.stopCloudcliTunnelWatchdog();
+    } catch { /* ignore */ }
+    return { ok: false, skipped: true, reason: 'module_cloudcli_disabled' };
+  }
+  const ctx = buildCloudcliEnsureCtx();
+  const bridge = ctx.bridge || require('./cloudcli-bridge');
+  if (!ctx.ok) {
+    return { ok: false, skipped: true, reason: ctx.reason || 'vps_not_ready' };
+  }
+  const ensureOpts = {
+    connection: ctx.connection,
+    route: ctx.route,
+    sshExec: ctx.sshExec,
+    workDir: ctx.workDir,
+    chatsDir: ctx.chatsDir,
+    remoteWorkDir: ctx.remoteWorkDir,
+    extraDirs: ctx.extraDirs,
+    addDirShell: ctx.addDirShell,
+    remoteExtraMap: ctx.remoteExtraMap,
+    remoteStartCmd: ctx.remoteStartCmd,
+  };
+  const ensured = await bridge.ensureReady(ensureOpts);
+  // Always arm watchdog when VPS stage is done — even if first ensure failed.
+  try {
+    bridge.startCloudcliTunnelWatchdog(ensureOpts);
+  } catch { /* ignore */ }
+  if (!(ensured && ensured.ok) && typeof bridge.setLastEnsureDiag === 'function') {
+    try {
+      bridge.setLastEnsureDiag({
+        errorCode: ensured && ensured.errorCode,
+        reason: ensured && (ensured.reason || ensured.error),
+        fixSteps: ensured && ensured.fixSteps,
+        evidence: ensured && ensured.evidence,
+        at: new Date().toISOString(),
+        source: 'bootAutoEnsureCloudcli',
+      });
+    } catch { /* ignore */ }
+  }
+  return { ok: !!(ensured && ensured.ok), reason, errorCode: ensured && ensured.errorCode, error: ensured && ensured.error };
+}
+
+/**
+ * After reboot, heal remote dead sshfs (18770) in background: local SFTP + reverse tunnel + remount.
+ * Non-blocking; never throws to caller. Skips when SSH/wizard not ready.
+ */
+async function bootAutoEnsureChatsMount(reason = 'boot') {
+  const out = { ok: false, reason, healed: [] };
+  try {
+    if (!isCloudcliModuleEnabled()) {
+      return { ...out, skipped: true, reason: 'module_cloudcli_disabled' };
+    }
+    let stage = '';
+    let conn = {};
+    try {
+      const st = vpsWizard.loadState() || {};
+      stage = String(st.stage || '');
+      conn = st.connection || {};
+    } catch {
+      return { ...out, skipped: true, reason: 'no_wizard_state' };
+    }
+    const bridge = require('./cloudcli-bridge');
+    if (!(stage === 'done' && bridge.wantsVpsConnection(conn))) {
+      return { ...out, skipped: true, reason: 'vps_not_ready' };
+    }
+    const nodes = loadNodes();
+    for (const node of nodes) {
+      if (!node || !node.enabled) continue;
+      if (node.claudeChatsMount === false) continue;
+      ensureNodeChatsFields(node);
+      if (!node.chatsSftpPort || Number(node.chatsSftpPort) < 1024) continue;
+      // Prefer existing node.sshHost; if missing, bind from wizard connection (primary only).
+      if (!String(node.sshHost || '').trim() && conn && conn.host) {
+        try {
+          const bind = vpsWizard.prepareWorkbenchSshBind(conn, node.id);
+          node.sshHost = bind.sshHost;
+          node.sshUser = bind.sshUser;
+          node.sshPort = bind.sshPort;
+          node.hostName = bind.hostName;
+          node.authMethod = bind.authMethod;
+          if (bind.identityFile) node.identityFile = bind.identityFile;
+          node.configAlias = bind.configAlias;
+        } catch { /* ignore */ }
+      }
+      if (!String(node.sshHost || '').trim()) continue;
+      try {
+        const chatsSftp = await claudeChatsMount.ensureLocalSftp(node.id, node.chatsSftpPort);
+        node.chatsSftpPort = chatsSftp.port;
+        const mountOut = await mountClaudeChatsOnNode(node, chatsSftp);
+        node.claudeChatsMounted = !!(mountOut && mountOut.ok);
+        node.claudeChatsLastError = (mountOut && mountOut.ok) ? null : ((mountOut && mountOut.error) || 'mount failed');
+        out.healed.push({
+          id: node.id,
+          ok: !!(mountOut && mountOut.ok),
+          port: node.chatsSftpPort,
+          error: node.claudeChatsLastError,
+        });
+      } catch (e) {
+        out.healed.push({
+          id: node.id,
+          ok: false,
+          error: e && e.message ? e.message : String(e),
+        });
+      }
+    }
+    out.ok = out.healed.some((h) => h && h.ok);
+    try { saveNodes(nodes); } catch { /* ignore */ }
+    return out;
+  } catch (e) {
+    return { ...out, error: e && e.message ? e.message : String(e) };
+  }
+}
+
+// A dropped sshfs leaves CloudCLI with empty history / 404 sessions until someone remounts.
+const CHATS_WATCHDOG_MS = 3 * 60 * 1000;
+let _chatsWatchdogBusy = false;
+async function chatsMountWatchdogTick() {
+  if (_chatsWatchdogBusy) return;
+  _chatsWatchdogBusy = true;
+  try {
+    if (!isCloudcliModuleEnabled()) return;
+    const nodes = loadNodes();
+    let needHeal = '';
+    for (const node of nodes) {
+      if (!node || !node.enabled || node.claudeChatsMount === false || !node.claudeChatsMounted) continue;
+      if (!String(node.sshHost || '').trim()) continue;
+      const h = await healthClaudeChatsOnNode(node);
+      if (!h.remote.raw) continue;
+      if (!h.remote.mounted || h.remote.broken || !h.sftpRunning || !h.remote.ours) {
+        needHeal = `${node.id} mounted=${h.remote.mounted} broken=${h.remote.broken} sftp=${h.sftpRunning}`;
+        break;
+      }
+    }
+    try {
+      const slimRes = await require('./chats-jsonl-slim').slimChatsRootIfNeeded(claudeChatsMount.getChatsRoot());
+      if (slimRes && slimRes.slimmedCount > 0) {
+        const mbDetail = slimRes.results
+          .filter((r) => r && r.slimmed)
+          .map((r) => `${path.basename(r.filePath)}:${(r.origBytes / 1048576).toFixed(1)}->${(r.newBytes / 1048576).toFixed(1)}MB`)
+          .join(', ');
+        const sline = `[${new Date().toISOString()}] chats-jsonl-slim slimmed=${slimRes.slimmedCount} (${mbDetail})\n`;
+        try { fs.appendFileSync(DSH_WEB_LOG, sline, 'utf8'); } catch { /* */ }
+      }
+    } catch { /* non-blocking maintenance */ }
+    if (!needHeal) return;
+    const out = await bootAutoEnsureChatsMount('watchdog');
+    const line = `[${new Date().toISOString()}] chats-mount watchdog healed (${needHeal}) ok=${!!(out && out.ok)}\n`;
+    try { fs.appendFileSync(DSH_WEB_LOG, line, 'utf8'); } catch { /* */ }
+  } finally {
+    _chatsWatchdogBusy = false;
+  }
+}
+
 server.listen(PORT, '127.0.0.1', () => {
   const url = `http://127.0.0.1:${PORT}`;
   const logLine = `[${new Date().toISOString()}] TAKT Multi-Node Workbench listening on ${url} mcp=${mcpHttpUrl('')} version=LAYOUT-20261118-redesign-v3\n`;
@@ -8900,9 +9844,51 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log(logLine.trim());
   const schemeABootTimer = setTimeout(() => { ensureSavedSchemeAAutoAsync('boot').catch(() => {}); }, 1500);
   if (schemeABootTimer && typeof schemeABootTimer.unref === 'function') schemeABootTimer.unref();
+  // Auto-build CloudCLI :3001 tunnel after boot when VPS/SSH already ready (fixes silent up=false).
+  const cloudcliBootTimer = setTimeout(() => {
+    bootAutoEnsureCloudcli('boot').catch(() => {});
+  }, 2800);
+  if (cloudcliBootTimer && typeof cloudcliBootTimer.unref === 'function') cloudcliBootTimer.unref();
+  try { require('./friday-bridge').installShutdownHooks(); } catch { /* ignore */ }
+  const fridayBootTimer = setTimeout(() => {
+    try {
+      const fridayBridge = require('./friday-bridge');
+      fridayBridge.bootAutoStart({ uiPrefs, getNodeById, vpsWizard, sshExec }).catch(() => {});
+    } catch { /* ignore */ }
+  }, 3600);
+  if (fridayBootTimer && typeof fridayBootTimer.unref === 'function') fridayBootTimer.unref();
+  // Heal remote 18770 sshfs after reboot (dead FUSE can pin all CloudCLI libuv workers).
+  const chatsBootTimer = setTimeout(() => {
+    bootAutoEnsureChatsMount('boot').catch(() => {});
+  }, 4500);
+  if (chatsBootTimer && typeof chatsBootTimer.unref === 'function') chatsBootTimer.unref();
+  const chatsWatchdog = setInterval(() => { chatsMountWatchdogTick().catch(() => {}); }, CHATS_WATCHDOG_MS);
+  if (chatsWatchdog && typeof chatsWatchdog.unref === 'function') chatsWatchdog.unref();
   const vpsDirectBootTimer = setTimeout(() => {
     try { require('./vps-public-direct').resumeIfEnabled(vpsDirectCtx()).catch(() => {}); } catch { /* */ }
   }, 20000);
   if (vpsDirectBootTimer && typeof vpsDirectBootTimer.unref === 'function') vpsDirectBootTimer.unref();
   try { require('./app-updater').startAutoCheckLoop(); } catch { /* */ }
+  if (
+    process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1'
+    && process.env.CLAUDEBRIDGE_DISABLE_AIONUI_PATCH_GUARD !== '1'
+  ) {
+    const aionPatchGuardTimer = setTimeout(() => {
+      try {
+        const patch = require('./aionui-media-patch');
+        patch.startAionUiPatchGuard({
+          log: (msg) => {
+            try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
+          },
+        });
+      } catch { /* ignore */ }
+    }, 6000);
+    if (aionPatchGuardTimer && typeof aionPatchGuardTimer.unref === 'function') aionPatchGuardTimer.unref();
+  }
+  if (process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1') {
+    const aionRemoteBootTimer = setTimeout(() => {
+      try { require('./aionui-remote-access').resumeIfEnabled(aionuiRemoteCtx()).catch(() => {}); } catch { /* ignore */ }
+    }, 8500);
+    if (aionRemoteBootTimer && typeof aionRemoteBootTimer.unref === 'function') aionRemoteBootTimer.unref();
+  }
 });

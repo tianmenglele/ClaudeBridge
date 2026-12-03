@@ -41,6 +41,15 @@ static class AppI18n
 
     public static string T(string zh, string en) => IsEn ? en : zh;
 
+    /// <summary>Tray popup and tray menu, parallel to「打开 CloudCLI 工作台」.</summary>
+    public static string TrayOpenFriday => T("打开 Friday 工作台", "Open Friday Workbench");
+
+    public static string TrayFridayOpened => T("已打开 Friday 工作台", "Opened Friday Workbench");
+
+    public static string TrayFridayNeedPair => T(
+        "Friday 未安装或未配对，已打开概览主页",
+        "Friday is not installed or paired. Overview is open.");
+
     public static void SetLocale(string locale)
     {
         _locale = Normalize(locale);

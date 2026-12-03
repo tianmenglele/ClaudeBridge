@@ -58,10 +58,13 @@ async function main() {
   assert.equal(inj2, true);
   report.checks.urlAllowlist = true;
 
-  // wizard source no longer ends at needs_manual for node/claude execute
+  // Remote node/claude execute installs from the pinned script.
+  // Local route may set needs_manual so the wizard does not modify the Windows host.
   const wiz = fs.readFileSync(path.join(__dirname, '../server/vps-wizard.js'), 'utf8');
   assert.match(wiz, /buildNodeInstallScript/);
-  assert.doesNotMatch(wiz, /item\.id === 'node' \|\| item\.id === 'claude'[\s\S]{0,80}needs_manual/);
+  assert.match(wiz, /buildClaudeInstallScript/);
+  assert.match(wiz, /state\.route === 'local' && \(item\.id === 'node' \|\| item\.id === 'claude'\)/);
+  assert.doesNotMatch(wiz, /if \(item\.id === 'node' \|\| item\.id === 'claude'\) \{[\s\S]{0,220}needs_manual/);
   report.checks.wizardWired = true;
 
   console.log(JSON.stringify(report, null, 2));

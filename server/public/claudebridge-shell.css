@@ -1,6 +1,6 @@
-/* TAKT shell — 黑曜石极简暗色设计系统（Linear / Cursor 质感）。桌面壳内隐藏网页顶栏，避免双重导航。 */
+/* TAKT shell — 黑曜石电光钴蓝统一设计系统（Obsidian Cobalt）。桌面壳内隐藏网页顶栏，避免双重导航。 */
 
-/* ——— 全局滚动条（彻底消除默认纯白刺眼滚动条） ——— */
+/* ——— 全局滚动条与渲染基础 ——— */
 *{scrollbar-width:thin;scrollbar-color:rgba(148,163,184,.22) transparent}
 ::-webkit-scrollbar{width:6px;height:6px}
 ::-webkit-scrollbar-track{background:transparent}
@@ -10,25 +10,27 @@
 /* ——— 色阶（全站统一黑曜石体系） ——— */
 :root{
   --takt-bg:#090b10;
-  --takt-surface:#0f131c;
-  --takt-card:#111621;
-  --takt-elev:#161c2a;
+  --takt-surface:#0d111a;
+  --takt-card:#111622;
+  --takt-elev:#161d2c;
   --takt-line:rgba(255,255,255,.075);
-  --takt-line-solid:#1e2534;
-  --takt-fg:#ecf0f6;
+  --takt-line-hi:rgba(91,157,255,.32);
+  --takt-line-solid:#1d2535;
+  --takt-fg:#eef2f8;
   --takt-muted:#8c98ad;
   --takt-hint:#5d687c;
   --takt-acc:#5b9dff;
-  --takt-acc-hi:#94c4ff;
-  --takt-acc-soft:rgba(91,157,255,.12);
+  --takt-acc-hi:#98c8ff;
+  --takt-acc-soft:rgba(91,157,255,.13);
   --takt-ok:#6bcf8e;
   --takt-warn:#f0c14d;
   --takt-bad:#ff8e8e;
-  --takt-radius:10px;
+  --takt-radius:11px;
   --takt-radius-sm:7px;
   --takt-pad:10px;
   --takt-gap:10px;
-  --takt-focus:0 0 0 2px rgba(91,157,255,.28);
+  --takt-focus:0 0 0 2px rgba(91,157,255,.3);
+  --takt-ease:cubic-bezier(.2,.8,.2,1);
   --bg:var(--takt-bg);
   --card:var(--takt-card);
   --panel:var(--takt-surface);
@@ -38,6 +40,9 @@
   --hint:var(--takt-hint);
   --acc:var(--takt-acc);
 }
+
+html{-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.stat-big,.kv-v,.qm-pct,.disk-snap,.rk-val,.ver-row,.stat-pill{font-variant-numeric:tabular-nums}
 
 /* Shared zone chrome (external browser only) */
 .appnav .zone-pill{
@@ -132,8 +137,8 @@ body.takt-compact{
 }
 
 /* ——— 非主页日常子页统一排版 ——— */
-body:not(.takt-dashboard) main{padding:18px 22px 22px !important}
-body:not(.takt-dashboard) .shell{gap:14px !important;max-width:1180px !important}
+body:not(.takt-dashboard) main{padding:14px 20px 18px !important}
+body:not(.takt-dashboard) .shell{gap:12px !important;max-width:1180px !important}
 
 body:not(.takt-dashboard) .card,
 body:not(.takt-dashboard) .panel,
@@ -142,16 +147,28 @@ body:not(.takt-dashboard) section.hero,
 body:not(.takt-dashboard) section.panel{
   border:1px solid rgba(255,255,255,.075) !important;
   border-radius:12px !important;
-  padding:16px 18px !important;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.03) !important;
-  background:var(--takt-card) !important;
+  padding:14px 16px !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04) !important;
+  background:linear-gradient(180deg,#131926 0%,var(--takt-card) 100%) !important;
   margin-bottom:0;
   filter:none !important;
 }
+body:not(.takt-dashboard) .page-hd,
+body:not(.takt-dashboard) .page-top.page-hd,
+body:not(.takt-dashboard) .hero,
+body:not(.takt-dashboard) .card.hero{
+  background:
+    radial-gradient(ellipse 60% 130% at 0% 0%, rgba(72,132,245,.15), transparent 62%),
+    linear-gradient(175deg,#151d2e 0%,var(--takt-card) 100%) !important;
+  border:1px solid rgba(91,157,255,.24) !important;
+  border-radius:12px !important;
+  padding:12px 16px !important;
+  box-shadow:inset 0 1px 0 rgba(160,200,255,.08) !important;
+}
 body:not(.takt-dashboard) #diskGuardPanel .dg-card{
-  padding:14px 15px !important;
+  padding:13px 14px !important;
   background:#0d111a !important;
-  border-radius:9px !important;
+  border-radius:10px !important;
 }
 details.takt-fold{
   border:1px solid var(--takt-line);
@@ -171,22 +188,17 @@ details.takt-fold[open] > summary::after{content:"收起 ▴"}
 html[lang="en"] details.takt-fold > summary::after{content:"Expand ▾"}
 html[lang="en"] details.takt-fold[open] > summary::after{content:"Collapse ▴"}
 details.takt-fold[open] > summary{margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.06)}
-body:not(.takt-dashboard) .hero,
-body:not(.takt-dashboard) .card.hero{
-  background:linear-gradient(175deg,#151d2d 0%,var(--takt-card) 100%) !important;
-  border-color:rgba(91,157,255,.22) !important;
-}
 body:not(.takt-dashboard) .hero-actions,
 body:not(.takt-dashboard) .row,
 body:not(.takt-dashboard) .actions{
   gap:8px !important;
   margin-top:8px !important;
 }
-body:not(.takt-dashboard) h1{font-size:18.5px !important;font-weight:750 !important;margin:0 0 4px !important;background:none !important;-webkit-text-fill-color:unset !important;color:var(--takt-fg) !important}
+body:not(.takt-dashboard) h1{font-size:17.5px !important;font-weight:750 !important;margin:0 0 2px !important;background:none !important;-webkit-text-fill-color:unset !important;color:var(--takt-fg) !important;letter-spacing:-.2px}
 body:not(.takt-dashboard) h2{font-size:13.5px !important;font-weight:700 !important;margin:0 0 8px !important}
 body:not(.takt-dashboard) .lead,body:not(.takt-dashboard) .lead p,body:not(.takt-dashboard) .one-job{
   font-size:12px !important;
-  line-height:1.48 !important;
+  line-height:1.45 !important;
   color:var(--takt-muted) !important;
   max-width:none !important;
 }
@@ -198,15 +210,18 @@ body:not(.takt-dashboard) button,body:not(.takt-dashboard) a.btn,body:not(.takt-
   padding:6px 12px !important;
   font-size:12px !important;
   min-width:0 !important;
-  box-shadow:none !important;
   filter:none !important;
-  transition:background .12s,border-color .12s;
+  transition:background .14s var(--takt-ease),border-color .14s var(--takt-ease),transform .1s var(--takt-ease);
 }
 body:not(.takt-dashboard) button.primary,body:not(.takt-dashboard) a.primary,body:not(.takt-dashboard) .btn.primary{
-  background:linear-gradient(180deg,#305aa4 0%,#234582 100%) !important;
-  border:1px solid #4c82d6 !important;
-  color:#f0f6ff !important;
+  background:linear-gradient(180deg,#3978ed 0%,#2658c2 100%) !important;
+  border:1px solid #5f98f5 !important;
+  color:#ffffff !important;
   font-weight:700 !important;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 3px 12px rgba(38,94,200,.24) !important;
+}
+body:not(.takt-dashboard) button.primary:hover:not(:disabled),body:not(.takt-dashboard) a.primary:hover,body:not(.takt-dashboard) .btn.primary:hover{
+  background:linear-gradient(180deg,#4886fa 0%,#2d63d4 100%) !important;
 }
 button.browse,.btn.browse{
   white-space:nowrap;min-width:4.5em;
@@ -366,13 +381,51 @@ body.takt-welcome .secondary{
   background:var(--takt-elev) !important;border:1px solid var(--takt-line) !important;
 }
 
-.hero,.card.hero,.primary,button.primary,a.primary,.sec,.sec-title,.kicker i{
+.sec,.sec-title,.kicker i{
   box-shadow:none !important;
   filter:none !important;
 }
+/* 概览主页工作台基础对齐（详细紧凑布局由 home.html 控制，避免覆盖零滚动规则） */
+.wb-pref{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.wb-pref-label{font-size:11.5px;color:var(--takt-muted);margin-right:2px}
+.wb-pref-btn,.wb-mode-btn{
+  padding:3px 9px;font-size:11.5px;border-radius:999px;line-height:1.25;
+}
+.wb-pref-btn[aria-pressed="true"],.wb-mode-btn[aria-pressed="true"]{
+  background:var(--takt-acc-soft) !important;border-color:rgba(91,157,255,.55) !important;color:#fff !important;
+}
+.wb-grid{display:grid;gap:10px;align-items:stretch}
+.wb-card{
+  background:linear-gradient(180deg,rgba(20,27,42,.72) 0%,rgba(11,15,24,.78) 100%);
+  border:1px solid rgba(255,255,255,.075);border-radius:11px;
+  min-width:0;display:flex;flex-direction:column;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+.hero-split{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;min-width:0}
+.wb-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.wb-card-title{margin:0;font-size:14.5px;font-weight:750;color:var(--takt-fg)}
+.wb-lead{margin:0}
+.wb-badges{display:grid;gap:5px}
+.wb-badge-row{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0}
+.wb-k{font-size:11px;color:var(--takt-hint);min-width:0}
+.wb-actions,.wb-open-mode{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.wb-note{
+  margin:0;padding:5px 8px;border-radius:7px;
+  background:rgba(240,193,77,.08);border:1px solid rgba(240,193,77,.28);color:#f0d59a;
+  white-space:pre-wrap;font-size:11px;
+}
+.wb-note[hidden]{display:none}
+.wb-note button{margin-top:4px}
+.wb-note.soft{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.08);color:var(--takt-muted)}
+.wb-note.ok{background:rgba(107,207,142,.08);border-color:rgba(107,207,142,.32);color:#8fd99f}
+.wb-note.err{background:rgba(255,142,142,.08);border-color:rgba(255,142,142,.32);color:#ffb4b4}
+.wb-note.info{background:rgba(91,157,255,.08);border-color:rgba(91,157,255,.28);color:#a8cbff}
+
+dialog.takt-dialog::backdrop{background:rgba(4,6,12,.78);backdrop-filter:blur(4px)}
+
 input:not([type=checkbox]):not([type=radio]),select,textarea{
   border:1px solid var(--takt-line) !important;
-  background:#0b0f17 !important;
+  background:#0a0e16 !important;
   border-radius:var(--takt-radius-sm) !important;
   color:var(--takt-fg) !important;
 }

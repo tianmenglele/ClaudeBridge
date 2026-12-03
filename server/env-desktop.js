@@ -284,6 +284,7 @@ export PORT="$_port"
 export CLOUDCLI_HOST="127.0.0.1"
 export CLOUDCLI_PORT="$_port"
 export NODE_ENV="production"
+export MCP_TIMEOUT="\${MCP_TIMEOUT:-60000}"
 
 PIN="$_here/database-path.txt"
 DB=""
@@ -776,26 +777,34 @@ fi
 
 _http_probe_ok() {
   local port="$1"
+  # Probe BOTH /api/auth/status (sync SQLite) and / (full HTTP stack).
+  # When all libuv workers are stuck on FUSE, /api/auth/status can still 200 while GET / hangs.
   if command -v python3 >/dev/null 2>&1; then
     python3 - "$port" <<'PY'
 import sys, urllib.request, urllib.error
 port = sys.argv[1]
-url = f"http://127.0.0.1:{port}/api/auth/status"
-try:
-    with urllib.request.urlopen(url, timeout=1.5) as r:
-        sys.exit(0 if r.status < 500 else 1)
-except urllib.error.HTTPError as e:
-    sys.exit(0 if e.code < 500 else 1)
-except Exception:
-    sys.exit(1)
+for path in ("/api/auth/status", "/"):
+    url = f"http://127.0.0.1:{port}{path}"
+    try:
+        with urllib.request.urlopen(url, timeout=1.5) as r:
+            if int(getattr(r, "status", 200) or 200) >= 500:
+                sys.exit(1)
+    except urllib.error.HTTPError as e:
+        if int(getattr(e, "code", 500) or 500) >= 500:
+            sys.exit(1)
+    except Exception:
+        sys.exit(1)
+sys.exit(0)
 PY
     return $?
   fi
   if command -v curl >/dev/null 2>&1; then
-    local code
-    code="$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/api/auth/status" || echo 000)"
-    [ "$code" != "000" ] && [ "$code" -lt 500 ] 2>/dev/null
-    return $?
+    local code path
+    for path in /api/auth/status /; do
+      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 1.5 "http://127.0.0.1:$port$path" || echo 000)"
+      [ "$code" != "000" ] && [ "$code" -lt 500 ] 2>/dev/null || return 1
+    done
+    return 0
   fi
   return 1
 }

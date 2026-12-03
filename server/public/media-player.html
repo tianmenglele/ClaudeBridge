@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>云桥台 · 本机媒体播放器</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f4f5f7;
+      --bg-elev: #ffffff;
+      --text: #1a1d23;
+      --muted: #5c6470;
+      --line: rgba(20, 24, 32, 0.12);
+      --accent: #2f6fed;
+      --accent-text: #fff;
+      --shadow: 0 10px 28px rgba(20, 24, 32, 0.08);
+      --danger: #b42318;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #101216;
+        --bg-elev: #1a1e25;
+        --text: #e8eaed;
+        --muted: #9aa3af;
+        --line: rgba(255, 255, 255, 0.12);
+        --accent: #6b9aff;
+        --accent-text: #101216;
+        --shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+        --danger: #ff7a70;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font: 14px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+    body { display: flex; flex-direction: column; min-height: 100%; }
+    header.topbar {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      justify-content: space-between;
+      padding: 10px 16px;
+      background: var(--bg-elev);
+      border-bottom: 1px solid var(--line);
+      flex-shrink: 0;
+    }
+    .meta { min-width: 0; }
+    .meta h1 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 650;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .meta .sub {
+      color: var(--muted);
+      font-size: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .actions { display: flex; gap: 8px; flex-shrink: 0; align-items: center; }
+    button, a.btn {
+      appearance: none;
+      border: 1px solid var(--line);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, a.btn:hover { border-color: var(--accent); }
+    button.primary, a.btn.primary {
+      background: var(--accent);
+      color: var(--accent-text);
+      border-color: transparent;
+    }
+    button.active { outline: 2px solid var(--accent); }
+    main {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px;
+    }
+    .stage {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg-elev);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: var(--shadow);
+      overflow: auto;
+      position: relative;
+    }
+    .message {
+      max-width: 36rem;
+      padding: 24px;
+      color: var(--muted);
+      text-align: center;
+    }
+    .message.error { color: var(--danger); }
+    video.player {
+      width: 100%;
+      height: 100%;
+      max-height: calc(100vh - 150px);
+      background: #000;
+      display: block;
+    }
+    .audio-card {
+      width: min(560px, 92%);
+      padding: 28px 24px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .audio-card .glyph {
+      width: 72px;
+      height: 72px;
+      border-radius: 18px;
+      display: grid;
+      place-items: center;
+      font-size: 32px;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      margin: 0 auto;
+    }
+    .audio-card h2 { margin: 0; text-align: center; font-size: 16px; }
+    audio.player { width: 100%; }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: center;
+      padding: 10px 0 0;
+    }
+    img.photo {
+      max-width: 100%;
+      max-height: calc(100vh - 140px);
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      cursor: zoom-in;
+      display: block;
+    }
+    img.photo.native {
+      max-width: none;
+      max-height: none;
+      cursor: zoom-out;
+    }
+    iframe.frame {
+      width: 100%;
+      height: 100%;
+      min-height: calc(100vh - 120px);
+      border: 0;
+      background: #fff;
+    }
+    pre.md, .md-view {
+      width: 100%;
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 24px 28px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      font-size: 13px;
+    }
+    .md-view {
+      font-family: ui-sans-serif, system-ui, sans-serif;
+      font-size: 14px;
+      line-height: 1.65;
+      white-space: normal;
+    }
+    .md-view h1, .md-view h2, .md-view h3 { margin: 1.1em 0 0.4em; }
+    .md-view pre, .md-view code {
+      font-family: ui-monospace, Consolas, monospace;
+      background: var(--bg);
+      border-radius: 6px;
+    }
+    .md-view pre { padding: 12px; overflow: auto; }
+    .md-view code { padding: 0.1em 0.35em; }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0,0,0,0);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="meta">
+      <h1 id="fileName">本机媒体播放器</h1>
+      <div class="sub">
+        <span id="mediaKind">—</span>
+        <span id="mediaSize">—</span>
+      </div>
+    </div>
+    <div class="actions" id="actions">
+      <a class="btn primary" id="downloadLink" hidden href="#" download>下载原文件</a>
+      <a class="btn" id="openTabBtn" hidden href="#" target="_blank" rel="noopener">新标签打开</a>
+    </div>
+  </header>
+  <main>
+    <div class="stage" id="stage">
+      <div class="message" id="status">正在加载…</div>
+    </div>
+  </main>
+  <script>
+    (function () {
+      'use strict';
+
+      var stage = document.getElementById('stage');
+      var statusEl = document.getElementById('status');
+      var fileNameEl = document.getElementById('fileName');
+      var kindEl = document.getElementById('mediaKind');
+      var sizeEl = document.getElementById('mediaSize');
+      var downloadLink = document.getElementById('downloadLink');
+      var openTabBtn = document.getElementById('openTabBtn');
+
+      function qs(name) {
+        try {
+          return new URLSearchParams(window.location.search).get(name) || '';
+        } catch (e) {
+          return '';
+        }
+      }
+
+      function escapeHtml(s) {
+        return String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatSize(n) {
+        var num = Number(n);
+        if (!Number.isFinite(num) || num < 0) return '未知大小';
+        if (num < 1024) return num + ' B';
+        if (num < 1048576) return (num / 1024).toFixed(1) + ' KB';
+        if (num < 1073741824) return (num / 1048576).toFixed(1) + ' MB';
+        return (num / 1073741824).toFixed(2) + ' GB';
+      }
+
+      function kindLabel(kind, mime) {
+        var map = {
+          video: '视频',
+          audio: '音频',
+          image: '图片',
+          html: 'HTML',
+          markdown: 'Markdown',
+          pdf: 'PDF'
+        };
+        return (map[kind] || kind || '媒体') + (mime ? ' · ' + mime : '');
+      }
+
+      function showError(msg) {
+        stage.innerHTML = '';
+        var p = document.createElement('div');
+        p.className = 'message error';
+        p.textContent = msg;
+        stage.appendChild(p);
+      }
+
+      function mediaUrl(mode, filePath) {
+        return '/__takt_local_media__?mode=' + encodeURIComponent(mode)
+          + '&path=' + encodeURIComponent(filePath);
+      }
+
+      function addSpeedAndLoop(media, host) {
+        var bar = document.createElement('div');
+        bar.className = 'controls';
+        var rates = [0.75, 1, 1.25, 1.5, 2];
+        rates.forEach(function (rate) {
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = rate + 'x';
+          if (rate === 1) btn.className = 'active';
+          btn.addEventListener('click', function () {
+            media.playbackRate = rate;
+            Array.prototype.forEach.call(bar.querySelectorAll('button[data-rate]'), function (b) {
+              b.classList.toggle('active', b.getAttribute('data-rate') === String(rate));
+            });
+          });
+          btn.setAttribute('data-rate', String(rate));
+          bar.appendChild(btn);
+        });
+        var loopBtn = document.createElement('button');
+        loopBtn.type = 'button';
+        loopBtn.textContent = '循环：关';
+        loopBtn.addEventListener('click', function () {
+          media.loop = !media.loop;
+          loopBtn.textContent = media.loop ? '循环：开' : '循环：关';
+          loopBtn.classList.toggle('active', media.loop);
+        });
+        bar.appendChild(loopBtn);
+        host.appendChild(bar);
+      }
+
+      function renderMarkdownSafe(text) {
+        var escaped = escapeHtml(text).replace(/\r\n/g, '\n');
+        var parts = escaped.split(/```/);
+        var html = [];
+        for (var i = 0; i < parts.length; i += 1) {
+          if (i % 2 === 1) {
+            var block = parts[i];
+            var nl = block.indexOf('\n');
+            var body = nl >= 0 ? block.slice(nl + 1) : block;
+            html.push('<pre><code>' + body.replace(/^\n/, '') + '</code></pre>');
+            continue;
+          }
+          var chunk = parts[i]
+            .replace(/`([^`]+)`/g, '<code>$1</code>')
+            .replace(/^### (.+)$/gm, '<h3>$1</h3>')
+            .replace(/^## (.+)$/gm, '<h2>$1</h2>')
+            .replace(/^# (.+)$/gm, '<h1>$1</h1>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+            .replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>')
+            .replace(/(<li>[\s\S]*?<\/li>)/g, '<ul>$1</ul>')
+            .replace(/\n{2,}/g, '</p><p>')
+            .replace(/\n/g, '<br>');
+          html.push('<p>' + chunk + '</p>');
+        }
+        var wrap = document.createElement('div');
+        wrap.className = 'md-view';
+        wrap.innerHTML = html.join('');
+        return wrap;
+      }
+
+      var filePath = qs('path');
+      if (!filePath) {
+        fileNameEl.textContent = '未指定文件';
+        showError('缺少 path 参数。请通过 /media-player?path=本地文件路径 打开。');
+        return;
+      }
+
+      fetch(mediaUrl('meta', filePath), { credentials: 'same-origin' })
+        .then(function (res) {
+          return res.json().then(function (meta) {
+            return { res: res, meta: meta };
+          });
+        })
+        .then(function (pack) {
+          var meta = pack.meta || {};
+          if (!meta.exists) {
+            var status = pack.res && pack.res.status;
+            var msg = '无法打开该文件。';
+            if (status === 403 || meta.error === 'forbidden path' || meta.error === 'outside sandbox') {
+              msg = '无权访问该文件。';
+            } else if (status === 400) {
+              msg = '请求无效。';
+            } else if (status === 404 || meta.error === 'not found') {
+              msg = '文件不存在。';
+            }
+            fileNameEl.textContent = '无法预览';
+            kindEl.textContent = '错误';
+            sizeEl.textContent = '';
+            showError(msg);
+            return;
+          }
+
+          fileNameEl.textContent = meta.name || '未命名';
+          document.title = (meta.name || '媒体') + ' · 云桥台播放器';
+          kindEl.textContent = kindLabel(meta.kind, meta.mime);
+          sizeEl.textContent = formatSize(meta.size);
+
+          var raw = mediaUrl('raw', filePath);
+          downloadLink.hidden = false;
+          downloadLink.href = raw;
+          downloadLink.setAttribute('download', meta.name || 'download');
+
+          stage.innerHTML = '';
+          var kind = meta.kind;
+
+          if (kind === 'video') {
+            var video = document.createElement('video');
+            video.className = 'player';
+            video.setAttribute('controls', '');
+            video.setAttribute('autoplay', '');
+            video.setAttribute('playsinline', '');
+            video.setAttribute('preload', 'metadata');
+            video.src = raw;
+            var videoBox = document.createElement('div');
+            videoBox.style.cssText = 'width:100%;height:100%;display:flex;flex-direction:column;';
+            videoBox.appendChild(video);
+            addSpeedAndLoop(video, videoBox);
+            stage.appendChild(videoBox);
+            return;
+          }
+
+          if (kind === 'audio') {
+            var card = document.createElement('div');
+            card.className = 'audio-card';
+            var glyph = document.createElement('div');
+            glyph.className = 'glyph';
+            glyph.textContent = '🔊';
+            var title = document.createElement('h2');
+            title.textContent = meta.name || '音频';
+            var audio = document.createElement('audio');
+            audio.className = 'player';
+            audio.setAttribute('controls', '');
+            audio.setAttribute('autoplay', '');
+            audio.setAttribute('preload', 'metadata');
+            audio.src = raw;
+            card.appendChild(glyph);
+            card.appendChild(title);
+            card.appendChild(audio);
+            addSpeedAndLoop(audio, card);
+            stage.appendChild(card);
+            return;
+          }
+
+          if (kind === 'image') {
+            var img = document.createElement('img');
+            img.className = 'photo';
+            img.alt = meta.name || 'image';
+            img.src = raw;
+            img.addEventListener('click', function () {
+              img.classList.toggle('native');
+            });
+            stage.appendChild(img);
+            return;
+          }
+
+          if (kind === 'html') {
+            openTabBtn.hidden = false;
+            openTabBtn.href = raw;
+            var iframe = document.createElement('iframe');
+            iframe.className = 'frame';
+            iframe.setAttribute('sandbox', 'allow-scripts');
+            iframe.setAttribute('title', meta.name || 'html');
+            iframe.src = raw;
+            stage.appendChild(iframe);
+            return;
+          }
+
+          if (kind === 'pdf') {
+            var pdf = document.createElement('iframe');
+            pdf.className = 'frame';
+            pdf.setAttribute('title', meta.name || 'pdf');
+            pdf.src = raw;
+            stage.appendChild(pdf);
+            return;
+          }
+
+          if (kind === 'markdown') {
+            fetch(raw, { credentials: 'same-origin' })
+              .then(function (r) {
+                if (!r.ok) throw new Error('fetch markdown failed');
+                return r.text();
+              })
+              .then(function (text) {
+                stage.innerHTML = '';
+                stage.appendChild(renderMarkdownSafe(text));
+              })
+              .catch(function () {
+                showError('无法读取 Markdown 文本。');
+              });
+            return;
+          }
+
+          showError('暂不支持在此预览该类型，请使用“下载原文件”。');
+        })
+        .catch(function () {
+          showError('无法连接本机媒体服务。');
+        });
+    })();
+  </script>
+</body>
+</html>

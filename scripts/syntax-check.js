@@ -11,7 +11,15 @@ const root = path.join(__dirname, '..');
 const jsFiles = [
   'config.js',
   'server/server.js',
+  'server/claude-usage.js',
+  'server/ai-tool-limits.js',
+  'server/aionui-media-patch.js',
+  'server/aionui-remote-access.js',
+  'server/friday-bridge.js',
   'server/collab-claude-bridge.js',
+  'server/acp-bridge.js',
+  'server/module-registry.js',
+  'server/ui-prefs.js',
   'mcp-server/server.js',
 ];
 

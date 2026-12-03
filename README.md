@@ -17,7 +17,7 @@
 
 ## 一图看懂云桥台
 
-**云桥台（ClaudeBridge）**是一款**本地优先、隐私隔离**的远程 Claude Code & CloudCLI 桌面工作台与 SSH 桥接管家：**源代码与历史对话全部留在本机磁盘，大模型推理算力与公网出口完全运行在远端 Linux VPS**，让本地开发工具与远端算力兼得。
+**云桥台（ClaudeBridge）**是一款**本地优先、隐私隔离**的远程 Claude Code、**AionUi** 与 CloudCLI 模块化桌面工作台与 SSH 桥接管家：**源代码、媒体素材与历史对话全部留在本机磁盘，大模型推理算力与公网出口完全运行在远端 Linux VPS**，让本地创作工具、AionUi 多 AI 桌面/手机端与远端算力兼得。
 
 <div align="center">
   <img src="docs/assets/demo-tour.gif" alt="云桥台实机功能演示动图" width="94%" />
@@ -40,12 +40,14 @@
 flowchart LR
   subgraph PC["本机工作站（Windows / macOS）"]
     EXE["ClaudeBridge.exe / 浏览器\n（WinForms + WebView2 · 中/英双语）"]
-    WB["工作台后端 :3080\nnode-pty · SQLite · 额度代理"]
+    WB["工作台后端 :3080\n多客户端中心 · 媒体流 · 额度代理"]
+    AION["AionUi 桌面/WebUI :25808\n（ACP 隐身桥 · 7 项自由勾选补丁 + 开机自愈）"]
     CLIPROXY["CloudCLI 桥接代理 :3001\n（默认 127.0.0.1；按需开跨端与二维码）"]
     MCP["本机 MCP 服务 :18765\nPrivacy Shield · Godot · Blender"]
     SOCKS["临时 SOCKS5 重置卡浏览器\n（Fail-Closed 隔离 Chrome/Edge）"]
-    LOCAL[("本机项目与聊天归档\n~/.claudebridge · _extra_dirs")]
+    LOCAL[("本机项目、媒体与聊天归档\n~/.claudebridge · _extra_dirs")]
     EXE <--> WB
+    WB <--> AION
     WB <--> CLIPROXY
     WB --- LOCAL
     MCP --- LOCAL
@@ -53,13 +55,16 @@ flowchart LR
   end
 
   subgraph VPS["远端 Linux VPS（计算与公网出口）"]
+    NS["5 层隔离网络命名空间 aion_ns\n（cBPF + TUN · Caddy mTLS 零日志）"]
     CCLI["用户隔离 CloudCLI :3101..3115\n（外部 AGPL-3.0 独立进程）"]
-    TMUX["tmux + Claude Code"]
+    TMUX["tmux + Claude Code\n（含媒体直发规则同步）"]
     EG(("VPS 固定出口\nOAuth 额度 · claude.ai"))
     CCLI --> TMUX
     TMUX --> EG
   end
 
+  PHONE["手机 5G / 外网浏览器\n（现代/兼容双版 .p12 双向认证）"] -- "HTTPS + mTLS" --> NS
+  AION <-- "受限 Unix Socket\nssh -R" --> NS
   CLIPROXY -- "ssh -L（加密本地转发）" --> CCLI
   WB -- "ssh -tt / SFTP" --> TMUX
   MCP -. "ssh -R 18765（反向 MCP 隧道）" .-> TMUX
@@ -138,10 +143,30 @@ bash scripts/start.sh # 浏览器访问 http://127.0.0.1:3080/
 
 ---
 
+## 进阶：AionUi 自由定制补丁与手机 5G 安全远程
+
+如果你同时使用 **AionUi**，云桥台已将所有本地增强与零泄露手机远程方案产品化，他人取用开箱即用：
+
+1. **AionUi 增强补丁 · 7 项功能自由勾选（主页「自定义增强补丁…」或 `模块管理` 页）**：
+   - 支持自由勾选/取消勾选以下 7 项能力：**聊天内联视频/音频与 B 站式垂直悬浮倍速菜单（0.5x–2.0x）**、**图片原生灯箱**、**图片一键复制与下载**、**全格式文件任意粘贴（`Ctrl+V` / 右键直贴视频、音频、压缩包、大图）**、**原生中文右键菜单**、**多 AI 实时额度胶囊**、**路径兼容与历史图片修复**。
+   - **四重抗更新保障**：支持保存个性化开关清单并注册 **开机计划任务自愈（`AionUi-Patch-Guard`）**、10 秒轮询看门狗、跨版本 ESM/CJS 兼容降级，以及应用升级前的脏补丁保护（也可一键「全不选 / 还原原版」）。
+2. **手机 5G 安全远程访问（`模块管理 → 手机 5G 安全远程访问`）**：
+   - 点击 **一键部署到 VPS** 即可在任意用户的 Linux VPS 自动创建受限隧道账号、独立网络命名空间（`aion_ns` + cBPF/TUN）、宿主机端口双 DROP、低权限 Caddy（零访问日志 + 自动 Let's Encrypt HTTPS + mTLS），并按人现签双版 `.p12` 客户端证书：
+     - **现代版 `aion-client-modern.p12`**：适配 iOS 15+、Android 11+；
+     - **兼容版 `aion-client-legacy.p12`**：采用 legacy 加密兜底老旧 Android 机型。
+   - 页面提供 **一键下载 `.p12`**、**复制导入密码**、**轮换手机证书**（秒级作废旧证书）与 **防泄露自检**。
+   - 导入指引：iPhone 存至「文件」点击后在 `设置 → 通用 → VPN 与设备管理` 安装描述文件并使用 **Safari** 打开；Android 在 `设置 → 安全 → 加密与凭据 / 安装用户证书` 导入后使用 **Chrome** 打开。
+
+---
+
 ## 核心能力速览
 
 | 模块 | 核心价值 | 关键机制 |
 |---|---|---|
+| **模块化多客户端中心 (`/modules`)** | 按需开关或并行协同多种客户端 | 统一管理 **AionUi (ACP 隐身桥)**、**CloudCLI**、**Friday**、**原生 SSH 终端**，提供场景预设；停用模块重启不自启 |
+| **AionUi 自由增强补丁 & 抗更新** | 解决看图、粘贴、倍速与升级丢功能 | 7 项功能可按需勾选并随 `app.asar` 注入，配合开机计划任务自愈、轮询守护、跨版本降级与干净还原原版 |
+| **手机 5G 安全远程（5 层内核隔离）** | 5G 免 VPN 直连，VPS 普通账号零感知 | 独立 `aion_ns` + cBPF/TUN 桥接 + 宿主机双 DROP + Caddy mTLS 零日志 + 受限 Unix Socket 隧道 + 独立双版 `.p12` 分发与轮换 |
+| **本地富媒体播放器 & 规则同步** | 聊天里直接流畅播大视频/看大图 | 本地 `/api/__cb/local-media` 支持 HTTP Range `206` 秒拖播放，一键同步 VPS `CLAUDE.md` AionUi 媒体直发规范 |
 | **Privacy Shield 隐私盾** | 代码、聊天与系统指纹不裸奔上云 | `mcp-server/privacy-shield.js` 将真实路径映射为 `/workspace`、`/extra/<alias>` 与 `/chats`，屏蔽本机盘符、用户名、主机名并拦截 `.ssh` 越权访问 |
 | **方案 A 反向 MCP 桥接** | 远端 Claude 联动本地创作引擎 | 经 `ssh -R 18765` 与 Bearer Token 鉴权暴露授权文件读写及 **Godot / Blender** / 白名单工具（`local_custom_tool_run`），禁用任意本机 Shell |
 | **CloudCLI 实时额度浮窗** | 会话页面直接看额度与切换推理强度 | 向代理页面（`:3001`）注入 `claudebridge-quota.js`，仅借 VPS 出口拉取 `5h / 7d / Sonnet / Opus / Extra Usage`（60 秒缓存），内建 Codex 风格模型/强度选择器 |
@@ -172,7 +197,7 @@ bash scripts/start.sh # 浏览器访问 http://127.0.0.1:3080/
 | **OpenAI Codex 界面交互灵感** | 设计参考 | 设置/浮窗中紧凑直观的「模型 + 推理强度（Effort）」双联切换交互样式 | 纯前端自研实现，适配 Claude `--model` 与 `--effort` 参数 |
 | **FAswitch 运维思路参考** | 闭源工具 | 本机代理状态与出口网络一致性检查视角 | 仅启发「环境监测 / 网络急救」中的只读代理探测，绝不做多账号档案或登录劫持 |
 
-同时感谢支撑本项目的底层开源生态组件：**[xterm.js](https://github.com/xtermjs/xterm.js)**（MIT）、**[node-pty](https://github.com/microsoft/node-pty)**（MIT）、**[ssh2](https://github.com/mscdex/ssh2)**（MIT）、**[ws](https://github.com/websockets/ws)**（MIT）、**[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)**（MIT）、**[tmux](https://github.com/tmux/tmux)**（ISC）、**[Syncthing](https://syncthing.net)**（MPL-2.0）与 **Microsoft Edge WebView2**。完整第三方许可与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+同时感谢支撑本项目的底层开源生态组件：**[AionUi](https://github.com/iOfficeAI/AionUi)**（Apache-2.0 · 支持通过 ACP 隐身桥接入多 AI 协作）、**[Caddy](https://github.com/caddyserver/caddy)**（Apache-2.0）、**[xterm.js](https://github.com/xtermjs/xterm.js)**（MIT）、**[node-pty](https://github.com/microsoft/node-pty)**（MIT）、**[ssh2](https://github.com/mscdex/ssh2)**（MIT）、**[ws](https://github.com/websockets/ws)**（MIT）、**[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)**（MIT）、**[tmux](https://github.com/tmux/tmux)**（ISC）、**[Syncthing](https://syncthing.net)**（MPL-2.0）与 **Microsoft Edge WebView2**。完整第三方许可与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ---
 

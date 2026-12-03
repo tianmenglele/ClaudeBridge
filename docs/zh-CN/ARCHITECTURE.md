@@ -2,7 +2,7 @@
 
 > English: [ARCHITECTURE.md](../ARCHITECTURE.md)
 
-云桥台（ClaudeBridge `v1.1.0`）采用「**源码与媒体留本机 + 算力与出口在 VPS + 手机 5G 内核隔离直连**」架构，架构全景图见根目录 [README.md](../../README.md) 与 [architecture-visual.png](../assets/architecture-visual.png)。
+云桥台（ClaudeBridge `v1.1.0`）采用「**源码与媒体留本机 + 算力与出口在 VPS + 手机 5G 内核隔离直连**」架构，架构全景图见根目录 [README.md](../../README.md) 与 [architecture-visual-v11.png](../assets/architecture-visual-v11.png)。
 
 ## 0. v1.1.0 核心新增模块
 

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.png" alt="云桥台 ClaudeBridge 顶部主视觉" width="100%" />
+<img src="docs/assets/hero-banner-v11.png" alt="云桥台 ClaudeBridge 顶部主视觉" width="100%" />
 
 <br/><br/>
 
@@ -20,9 +20,9 @@
 **云桥台（ClaudeBridge）**是一款**本地优先、隐私隔离**的远程 Claude Code、**AionUi** 与 CloudCLI 模块化桌面工作台与 SSH 桥接管家：**源代码、媒体素材与历史对话全部留在本机磁盘，大模型推理算力与公网出口完全运行在远端 Linux VPS**，让本地创作工具、AionUi 多 AI 桌面/手机端与远端算力兼得。
 
 <div align="center">
-  <img src="docs/assets/demo-tour.gif" alt="云桥台 v1.1.0 实机功能演示动图" width="94%" />
+  <img src="docs/assets/demo-tour-v11.gif" alt="云桥台 v1.1.0 实机功能演示动图" width="94%" />
   <br/>
-  <sub>实机演示（v1.1.0 脱敏示例）：概览主页多客户端入口 → 模块中心 AionUi 7 项补丁自由勾选 → 手机 5G 5 层隔离 mTLS 与 .p12 证书 → 目录与聊天归档 → 隐私盾本机桥接 → GitHub 自动更新</sub>
+  <sub>实机演示（v1.1.0 真实界面脱敏录制）：概览主页 → 模块中心 AionUi 7 项补丁自由勾选 → 手机 5G 5 层隔离 mTLS 与 .p12 证书 → 目录与聊天归档 → 隐私盾本机桥接 → 组件更新</sub>
 </div>
 
 ---
@@ -30,7 +30,7 @@
 ## 工作原理
 
 <div align="center">
-  <img src="docs/assets/architecture-visual.png" alt="云桥台架构与 SSH 加密隧道原理图" width="100%" />
+  <img src="docs/assets/architecture-visual-v11.png" alt="云桥台架构与 SSH 加密隧道原理图" width="100%" />
 </div>
 
 <details>
@@ -80,32 +80,32 @@ flowchart LR
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-home.png" alt="概览主页与多客户端切换" width="100%" />
-      <br/><b>概览主页与多客户端入口</b>：同屏一键切换 AionUi / CloudCLI / Friday / SSH 终端，实时掌控 VPS 状态（IP 默认遮罩）、5h/7d 额度与磁盘清理。
+      <img src="docs/assets/screen-home-v11.png" alt="概览主页与多客户端切换" width="100%" />
+      <br/><b>概览主页</b>：VPS 连通状态（IP 默认遮罩）、Claude 5h/7d 实时额度、扩展客户端状态（AionUi 就绪 / Friday 停用）、VPS 磁盘清理与当前工作区一屏掌控。
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-modules.png" alt="模块中心与 AionUi 7 项补丁自由勾选" width="100%" />
-      <br/><b>模块中心 · AionUi 7 项补丁自由勾选</b>：自由开关聊天内联视频/B 站式垂直倍速、灯箱、复制下载、全格式粘贴、中文右键、额度胶囊与路径兼容，支持一键开机自愈与还原原版。
+      <img src="docs/assets/screen-modules-v11.png" alt="模块中心与 AionUi 7 项补丁自由勾选" width="100%" />
+      <br/><b>模块中心 · AionUi 7 项补丁自由勾选</b>：自由开关聊天内联视频/B 站式倍速、画廊灯箱、复制下载、全格式粘贴、中文右键、额度插件与路径兼容，支持一键开机自愈与还原原版。
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-remote.png" alt="手机 5G 安全远程与双版 .p12 证书" width="100%" />
-      <br/><b>手机 5G 安全远程（5 层隔离 + mTLS）</b>：零硬编码一键部署到任意 VPS，网页下载现代/兼容双版 <code>.p12</code>、秒级轮换作废旧证书，并附带 5 层防泄露自检。
+      <img src="docs/assets/screen-remote-v11.png" alt="手机 5G 安全远程与双版 .p12 证书" width="100%" />
+      <br/><b>手机 5G 安全远程（5 层隔离 + mTLS）</b>：零硬编码一键部署到任意 VPS，网页下载现代/兼容双版 <code>.p12</code>、秒级轮换作废旧证书，并附带一键防泄露自检。
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-settings.png" alt="目录与设置" width="100%" />
+      <img src="docs/assets/screen-settings-v11.png" alt="目录与设置" width="100%" />
       <br/><b>目录与设置</b>：支持 <code>1 主目录 + 多关联子目录</code> 跨目录授权（<code>_extra_dirs</code>），对话历史按节点挂载归档在本机，源码绝不上传。
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-bridge.png" alt="本机桥接" width="100%" />
-      <br/><b>本机桥接</b>：推荐启用方案 A（反向 MCP <code>:18765</code> + Privacy Shield 隐私盾），让远端 Claude 零本机 Shell 直联本地 <b>Godot / Blender</b> 与本地富媒体流。
+      <img src="docs/assets/screen-bridge-v11.png" alt="本机桥接" width="100%" />
+      <br/><b>本机桥接</b>：推荐启用方案 A（反向 MCP <code>:18765</code> + Privacy Shield 隐私盾），让远端 Claude 零本机 Shell 直联本地 <b>Godot / Blender</b> 与自定义白名单工具。
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-updates.png" alt="组件更新" width="100%" />
-      <br/><b>组件更新</b>：内置 GitHub Releases 自动检测与 SHA-256 一键热更新，并集成 AionUi 开机守卫状态与 VPS 媒体直发规则一键同步。
+      <img src="docs/assets/screen-updates-v11.png" alt="组件更新" width="100%" />
+      <br/><b>组件更新</b>：内置 GitHub Releases 自动检测与 SHA-256 一键热更新，集中管理 VPS Claude / CloudCLI 与上游安全规则同步。
     </td>
   </tr>
 </table>
@@ -115,7 +115,7 @@ flowchart LR
 ## 三步快速上手
 
 <div align="center">
-  <img src="docs/assets/workflow-3steps.png" alt="三步开启云桥台流程图" width="100%" />
+  <img src="docs/assets/workflow-3steps-v11.png" alt="三步开启云桥台流程图" width="100%" />
 </div>
 
 ### 方式一：下载便携包直接运行（推荐 · 零环境依赖）

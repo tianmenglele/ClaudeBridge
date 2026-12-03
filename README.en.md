@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner.png" alt="ClaudeBridge Hero Banner" width="100%" />
+<img src="docs/assets/hero-banner-v11.png" alt="ClaudeBridge Hero Banner" width="100%" />
 
 <br/><br/>
 
@@ -20,9 +20,9 @@
 **ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** modular workbench and SSH bridge hub for remote **Claude Code**, **AionUi**, and **CloudCLI**: **your source code, media assets, and chat archives stay on your local disk, while model compute and network egress run strictly inside your Linux VPS**.
 
 <div align="center">
-  <img src="docs/assets/demo-tour.gif" alt="ClaudeBridge v1.1.0 Interactive Tour GIF" width="94%" />
+  <img src="docs/assets/demo-tour-v11.gif" alt="ClaudeBridge v1.1.0 Interactive Tour GIF" width="94%" />
   <br/>
-  <sub>Live Tour (v1.1.0 sanitized demo): Home Client Switcher → Modular AionUi 7-Feature Patch Toggles → 5-Layer 5G mTLS & Dual .p12 Certs → Local Dirs & Chats → Privacy Shield Bridge → GitHub Auto-Update</sub>
+  <sub>Live Tour (v1.1.0 real UI capture, sanitized): Overview → Modular AionUi 7-Feature Patch Toggles → 5-Layer 5G mTLS & Dual .p12 Certs → Local Dirs & Chats → Privacy Shield Bridge → Updates</sub>
 </div>
 
 ---
@@ -30,7 +30,7 @@
 ## How It Works
 
 <div align="center">
-  <img src="docs/assets/architecture-visual.png" alt="ClaudeBridge Architecture & SSH Tunnels" width="100%" />
+  <img src="docs/assets/architecture-visual-v11.png" alt="ClaudeBridge Architecture & SSH Tunnels" width="100%" />
 </div>
 
 <details>
@@ -80,32 +80,32 @@ flowchart LR
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-home.png" alt="Overview Dashboard & Multi-Client Switcher" width="100%" />
-      <br/><b>Overview & Multi-Client Bar</b>: Switch AionUi / CloudCLI / Friday / SSH Terminal from one screen with masked VPS status, live 5h/7d OAuth quota, and disk cleanup.
+      <img src="docs/assets/screen-home-v11.png" alt="Overview Dashboard & Multi-Client Switcher" width="100%" />
+      <br/><b>Overview Dashboard</b>: Masked VPS status, live 5h/7d OAuth quota, extension client pills (AionUi / Friday), VPS disk cleanup, and workspace summary on one screen.
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-modules.png" alt="Modules Hub & Customizable 7-Feature AionUi Patch" width="100%" />
-      <br/><b>Modules Hub · 7-Feature AionUi Patch</b>: Toggle inline video + Bilibili-style vertical speed menu, lightbox, copy/download, universal file paste, localized context menu, quota pill & path compat, plus logon auto-heal.
+      <img src="docs/assets/screen-modules-v11.png" alt="Modules Hub & Customizable 7-Feature AionUi Patch" width="100%" />
+      <br/><b>Modules Hub · 7-Feature AionUi Patch</b>: Toggle inline video + Bilibili-style speed menu, lightbox, copy/download, universal file paste, localized context menu, quota bar & path compat, plus logon auto-heal.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-remote.png" alt="5-Layer Isolated 5G Mobile mTLS Access" width="100%" />
-      <br/><b>5G Mobile Remote (5-Layer mTLS)</b>: Zero-hardcoded one-click deploy to any VPS, download modern & legacy <code>.p12</code> bundles, rotate/revoke client CAs in seconds, and run an automated leak audit.
+      <img src="docs/assets/screen-remote-v11.png" alt="5-Layer Isolated 5G Mobile mTLS Access" width="100%" />
+      <br/><b>5G Mobile Remote (5-Layer mTLS)</b>: Zero-hardcoded one-click deploy to any VPS, download modern & legacy <code>.p12</code> bundles, rotate/revoke client CAs, and run an automated leak audit.
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-settings.png" alt="Directories & Settings" width="100%" />
+      <img src="docs/assets/screen-settings-v11.png" alt="Directories & Settings" width="100%" />
       <br/><b>Directories & Settings</b>: Per-project <code>1 main dir + multi extra subdirs</code> (<code>_extra_dirs</code>) and local SFTP chat archives kept off the VPS.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-bridge.png" alt="Local Bridge" width="100%" />
-      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield, allowlisted <b>Godot / Blender</b> tools, and HTTP Range 206 media streaming.
+      <img src="docs/assets/screen-bridge-v11.png" alt="Local Bridge" width="100%" />
+      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield and allowlisted <b>Godot / Blender / custom CLI</b> tools — zero arbitrary host shell.
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-updates.png" alt="Updates & Auto-Upgrade" width="100%" />
-      <br/><b>Updates & Rule Sync</b>: GitHub Releases SHA-256 self-update alongside AionUi logon guard status and one-click VPS <code>CLAUDE.md</code> media guide sync.
+      <img src="docs/assets/screen-updates-v11.png" alt="Updates & Auto-Upgrade" width="100%" />
+      <br/><b>Updates & Rule Sync</b>: GitHub Releases SHA-256 self-update alongside VPS Claude / CloudCLI upgrades and upstream rule sync.
     </td>
   </tr>
 </table>
@@ -115,7 +115,7 @@ flowchart LR
 ## 3-Step Quick Start
 
 <div align="center">
-  <img src="docs/assets/workflow-3steps.png" alt="3-Step Quick Start Workflow" width="100%" />
+  <img src="docs/assets/workflow-3steps-v11.png" alt="3-Step Quick Start Workflow" width="100%" />
 </div>
 
 ### Option A: Ready-to-Run Portable ZIP (Recommended — Zero Preinstall)

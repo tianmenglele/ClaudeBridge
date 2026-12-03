@@ -2,7 +2,7 @@
 
 > 简体中文版: [zh-CN/ARCHITECTURE.md](zh-CN/ARCHITECTURE.md)
 
-ClaudeBridge `v1.1.0` combines a **local-first desktop hub**, **customizable AionUi ACP stealth bridge**, and a **5-layer kernel-isolated 5G mobile mTLS tunnel** alongside the multi-node SSH workbench described below (see also [architecture-visual.png](assets/architecture-visual.png)).
+ClaudeBridge `v1.1.0` combines a **local-first desktop hub**, **customizable AionUi ACP stealth bridge**, and a **5-layer kernel-isolated 5G mobile mTLS tunnel** alongside the multi-node SSH workbench described below (see also [architecture-visual-v11.png](assets/architecture-visual-v11.png)).
 
 ## 0. v1.1.0 Modular & Isolation Extensions
 

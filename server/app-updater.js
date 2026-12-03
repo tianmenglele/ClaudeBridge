@@ -10,7 +10,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const https = require('node:https');
 const crypto = require('node:crypto');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const cfg = require('../config');
 
 const DEFAULT_UPDATE_REPO = 'tianmenglele/ClaudeBridge';
@@ -57,7 +57,7 @@ function getCurrentVersion() {
     const v = String(pkg && pkg.version ? pkg.version : '').trim();
     if (v) return v.replace(/^v/i, '');
   } catch { /* ignore */ }
-  return '1.0.1';
+  return '1.1.0';
 }
 
 function stateFilePath() {
@@ -620,7 +620,7 @@ async function runApplyWorker(summary) {
   }
 }
 
-async function applyAppUpdate({ confirm = false } = {}) {
+async function applyAppUpdate({ confirm = false, forceOverwriteLocal = false } = {}) {
   if (confirm !== true) {
     const err = new Error('需要确认 confirm=true 才允许执行自动更新');
     err.statusCode = 400;
@@ -630,6 +630,30 @@ async function applyAppUpdate({ confirm = false } = {}) {
     const err = new Error('当前自动覆盖升级仅支持 Windows；请前往 GitHub Releases 手动更新');
     err.statusCode = 400;
     throw err;
+  }
+  if (forceOverwriteLocal !== true && fs.existsSync(path.join(cfg.REPO_ROOT, '.git'))) {
+    try {
+      const r = spawnSync('git', [
+        'status',
+        '--porcelain',
+        '--',
+        'server/aionui-media-patch.js',
+        'server/public/aionui-media-enhance.js',
+        'server/acp-stdio-proxy.js',
+      ], {
+        cwd: cfg.REPO_ROOT,
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 4000,
+      });
+      if (r && r.status === 0 && String(r.stdout || '').trim()) {
+        const err = new Error('检测到本地存在未提交的 AionUi 增强定制改动，为防止更新覆盖丢失已中止；请先提交/备份后再更新，或传入 forceOverwriteLocal=true 强制覆盖');
+        err.statusCode = 409;
+        throw err;
+      }
+    } catch (e) {
+      if (e && e.statusCode === 409) throw e;
+    }
   }
   if (_applyJob.running) {
     const err = new Error('已有更新任务正在进行中');

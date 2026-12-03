@@ -1,7 +1,7 @@
 {
   "name": "claudebridge",
-  "version": "1.0.1",
-  "description": "ClaudeBridge / 云桥台: local-first workbench for VPS Claude Code and CloudCLI with privacy shield, live quota, cross-device LAN QR and fail-closed reset browser",
+  "version": "1.1.0",
+  "description": "ClaudeBridge / 云桥台: local-first modular workbench for VPS Claude Code, AionUi (ACP stealth bridge + customizable patches + 5-layer 5G mTLS remote) and CloudCLI with privacy shield & live quota",
   "license": "MIT",
   "private": false,
   "repository": {
@@ -38,10 +38,15 @@
     "test:mcp-no-curl": "node tests/mcp-no-curl-flash.js",
     "test:windows-hide": "node tests/windows-hide-spawn.js",
     "test:claude-chats": "node tests/claude-chats-sftp.js",
+    "test:cloudcli-diag": "node tests/cloudcli-ensure-diag.js",
+    "test:friday": "node tests/run-with-isolated-env.js tests/friday-bridge.js",
+    "test:mcp-search": "node tests/mcp-local-search.js",
+    "test:mcp-search-d19": "node tests/mcp-local-search-d19.js",
+    "test:mcp-search-p1": "node tests/mcp-local-search-p1.js",
     "test:selfcheck": "node work/ui-dashboard-selfcheck.js",
     "build:win": "winapp\\build.cmd",
     "pack:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-release.ps1",
-    "test:win-all": "node tests/wizard-mock.js && node tests/wizard-negative.js && node tests/wizard-env-liveness.js && node tests/wizard-env-desktop.js && node tests/wizard-routes.js && node tests/wizard-env-rescue.js && node tests/mcp-no-curl-flash.js && node tests/windows-hide-spawn.js && node tests/windows-smoke.js && node tests/claude-chats-sftp.js && node tests/collab-claude-bridge.js && node tests/app-updater.js"
+    "test:win-all": "node tests/run-with-isolated-env.js tests/wizard-mock.js tests/wizard-negative.js tests/wizard-env-liveness.js tests/wizard-env-desktop.js tests/wizard-routes.js tests/wizard-env-rescue.js tests/mcp-no-curl-flash.js tests/windows-hide-spawn.js tests/windows-smoke.js tests/claude-chats-sftp.js tests/collab-claude-bridge.js tests/app-updater.js tests/cloudcli-ensure-diag.js tests/cloudcli-tunnel-stability.js tests/mcp-local-search.js tests/mcp-local-search-d19.js tests/mcp-local-search-p1.js tests/claude-usage-timeout.js tests/cloudcli-display-transform.js tests/cloudcli-live-stream-patch.js tests/cloudcli-live-guard.js tests/cloudcli-sidebar-layout.js tests/open-workbench-url.js tests/friday-bridge.js tests/acp-bridge.js tests/module-registry.js tests/modules-api.js tests/acp-stdio-proxy.js tests/media-player.js tests/aionui-media-patch.js tests/aionui-remote-access.js tests/ai-tool-limits.js"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

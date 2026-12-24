@@ -3692,6 +3692,36 @@ async function testPreWorkCouncilAndUiEnhancements() {
       assert.ok(trSrc.includes("!paneTgt.tid && cls.kind === 'window_quota_limit'"), 'card-based quota auto-resume must be solo-only');
       assert.ok(trSrc.includes('getCurrentTeamMemberModelId'), 'switch_model must skip redundant PATCH when model already matches');
       assert.ok(trSrc.includes('疑似命令卡住 '), 'syncFlowLiveStatus must warn when tool runs >= 10 min');
+      // VM 验证：computeStallWarnMinutes 5 场景防误报（思考态/activeAct.at/并发推进/长运行）
+      {
+        const fnStall = extractErrFn(trSrc, /  function computeStallWarnMinutes\(opts\) \{[\s\S]*?\n  \}/);
+        const stallCtx = { Date, Number, String, Array, Math };
+        vm.runInNewContext(fnStall, stallCtx);
+        const baseNow = 1800000000000;
+        assert.equal(stallCtx.computeStallWarnMinutes({
+          now: baseNow, phase: 'thinking', activeAct: null,
+          runningNonMate: [{ startedAt: baseNow - 22 * 60000, updatedAt: baseNow - 22 * 60000 }],
+          actions: [{ at: baseNow - 5000 }], turnStartedAt: baseNow - 5 * 60000, phaseStartedAt: baseNow - 5000,
+        }), 0, 'thinking phase must not warn about 22m stale bg task');
+        assert.equal(stallCtx.computeStallWarnMinutes({
+          now: baseNow, phase: 'executing', activeAct: { at: baseNow - 5000 },
+          runningNonMate: [], actions: [], turnStartedAt: baseNow - 20 * 60000, phaseStartedAt: baseNow - 5000,
+        }), 0, 'activeAct with only .at running 5s must not warn even if turn is 20m old');
+        assert.equal(stallCtx.computeStallWarnMinutes({
+          now: baseNow, phase: 'executing', activeAct: { at: baseNow - 12 * 60000 },
+          runningNonMate: [], actions: [], turnStartedAt: baseNow - 15 * 60000, phaseStartedAt: baseNow - 12 * 60000,
+        }), 12, 'activeAct with only .at running 12m must return 12');
+        assert.equal(stallCtx.computeStallWarnMinutes({
+          now: baseNow, phase: 'executing', activeAct: null,
+          runningNonMate: [{ startedAt: baseNow - 15 * 60000, updatedAt: baseNow - 15 * 60000 }],
+          actions: [{ at: baseNow - 10000, verb: '改文件' }], turnStartedAt: baseNow - 16 * 60000, phaseStartedAt: baseNow - 10000,
+        }), 0, 'active progress 10s ago must suppress bg-task stall warning');
+        assert.equal(stallCtx.computeStallWarnMinutes({
+          now: baseNow, phase: 'executing', activeAct: null,
+          runningNonMate: [{ startedAt: baseNow - 14 * 60000, updatedAt: baseNow - 14 * 60000 }],
+          actions: [{ at: baseNow - 14 * 60000 }], turnStartedAt: baseNow - 14 * 60000, phaseStartedAt: baseNow - 14 * 60000,
+        }), 14, 'silent 14m current-turn bg task with no newer steps must return 14');
+      }
       assert.ok(trSrc.includes('data-cb-err-recovery'), 'error recovery nodes must be whitelisted in MutationObserver');
       assert.ok(trSrc.includes('data-cb-raw-fp'), 'error card clean fingerprint caching missing');
       assert.ok(trSrc.includes('function readCleanErrorCardText('), 'readCleanErrorCardText helper missing');

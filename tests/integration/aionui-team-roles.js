@@ -4836,6 +4836,41 @@ for node in ast.walk(tree):
     assert.equal(cancelIdle.tag, '已手动停止');
     assert.ok(cancelIdle.text.includes('断点续跑'));
 
+    // 3d. 直发打断后台等待：展开态按指纹隔离 + 精简按钮 + 取消补发按钮 + shouldAutoRetryInterruptedSend 11 道防线 VM 测试
+    assert.ok(trUiSrc.includes('expandedKeysByConv'), 'expanded state must be isolated per conv+fingerprint');
+    assert.ok(trUiSrc.includes('!cardCls.isInfo'), 'isInfo cards must hide redundant leader-notify and auto-resume toggle buttons');
+    assert.ok(trUiSrc.includes('data-cb-err-bg-retry-cancel'), 'folded countdown bar must expose cancel auto-resend button');
+    assert.ok(trUiSrc.includes('取消补发'), 'cancel auto-resend button label missing');
+    const fnBgRetry = trUiSrc.match(/function shouldAutoRetryInterruptedSend\(params\) \{[\s\S]*?\n  \}/);
+    assert.ok(fnBgRetry, 'missing shouldAutoRetryInterruptedSend helper');
+    const bgRetryCtx = { Date, Number, String, Boolean, Math, RegExp };
+    vm.runInNewContext(fnBgRetry[0], bgRetryCtx);
+    const bgNow = 1800000000000;
+    const baseBg = {
+      cls: { kind: 'bg_wait_interrupted', isInfo: true },
+      autoEnabled: true,
+      isHistorical: false,
+      seenBeforeSend: false,
+      alreadyHandled: false,
+      isLatest: true,
+      isBusy: false,
+      hasDraft: false,
+      recentSend: { text: '不用测试那么多次', at: bgNow - 5000, retried: false },
+      ctxText: '用户：不用测试那么多次',
+      nowTs: bgNow,
+    };
+    assert.deepEqual(JSON.parse(JSON.stringify(bgRetryCtx.shouldAutoRetryInterruptedSend(baseBg))), { allow: true, reason: 'ok', text: '不用测试那么多次' });
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, isLatest: false }).reason, 'not_latest');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, isBusy: true }).reason, 'conversation_busy');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, hasDraft: true }).reason, 'draft_active');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, ctxText: '完全无关的前文' }).reason, 'preceding_mismatch');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, recentSend: { text: '不用测试那么多次', at: bgNow - 26000, retried: false } }).reason, 'send_expired');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, recentSend: { text: '不用测试那么多次', at: bgNow - 5000, retried: true } }).reason, 'no_recent_send');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, recentSend: { text: '/compact', at: bgNow - 5000, retried: false }, ctxText: '/compact' }).reason, 'slash_command');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, seenBeforeSend: true }).reason, 'historical_card');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, isHistorical: true }).reason, 'historical_card');
+    assert.equal(bgRetryCtx.shouldAutoRetryInterruptedSend({ ...baseBg, autoEnabled: false }).reason, 'auto_disabled');
+
     // 4. getMemberStateMeta 防串台：冲突标签回退，合法细粒度标签保留
     const metaConflictErr = tabSandbox.getMemberStateMeta('error', '待命', false);
     assert.equal(metaConflictErr.label, '异常');

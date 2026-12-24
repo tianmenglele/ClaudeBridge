@@ -278,6 +278,19 @@ function buildRemoteUsagePy(opts = {}) {
   return `
 import json, os, time, sys, base64, re, atexit
 from datetime import datetime, timezone
+for _s_name in ('stdout', 'stderr'):
+    _s = getattr(sys, _s_name, None)
+    if not _s:
+        continue
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        try:
+            import io
+            if getattr(_s, 'buffer', None) is not None:
+                setattr(sys, _s_name, io.TextIOWrapper(_s.buffer, encoding='utf-8', errors='replace', line_buffering=True))
+        except Exception:
+            pass
 
 _printed = False
 def out(obj):

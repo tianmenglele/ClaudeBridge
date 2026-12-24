@@ -619,6 +619,19 @@ function buildRemotePythonSource(payloadB64) {
   // Keep pure ASCII in the outer shell; payload is UTF-8 JSON via base64.
   return `
 import base64, json, os, shutil, subprocess, sys, uuid
+for _s_name in ('stdout', 'stderr'):
+    _s = getattr(sys, _s_name, None)
+    if not _s:
+        continue
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        try:
+            import io
+            if getattr(_s, 'buffer', None) is not None:
+                setattr(sys, _s_name, io.TextIOWrapper(_s.buffer, encoding='utf-8', errors='replace', line_buffering=True))
+        except Exception:
+            pass
 payload = json.loads(base64.b64decode('${payloadB64}').decode('utf-8'))
 prompt = payload.get('prompt') or ''
 model = (payload.get('model') or '').strip()
@@ -1547,6 +1560,19 @@ function buildRemoteSyncClaudeMdScript({ action, block }) {
   const payloadB64 = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64');
   const py = `
 import base64, json, os, re, sys
+for _s_name in ('stdout', 'stderr'):
+    _s = getattr(sys, _s_name, None)
+    if not _s:
+        continue
+    try:
+        _s.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        try:
+            import io
+            if getattr(_s, 'buffer', None) is not None:
+                setattr(sys, _s_name, io.TextIOWrapper(_s.buffer, encoding='utf-8', errors='replace', line_buffering=True))
+        except Exception:
+            pass
 payload = json.loads(base64.b64decode('${payloadB64}').decode('utf-8'))
 action = (payload.get('action') or 'upsert').strip().lower()
 block = payload.get('block') or ''

@@ -1,4 +1,5 @@
 ﻿. "$PSScriptRoot\_common.ps1"
+$env:CLAUDEBRIDGE_INSTALL_ROOT = $RepoRoot
 Write-Host '== Starting ClaudeBridge (Windows) ==' -ForegroundColor Green
 $node = Find-NodeExe
 if (-not $node) { Fail 'Node.js not found. Install Node.js LTS or bundle runtime\node\node.exe, then re-run.'; exit 2 }
@@ -52,10 +53,27 @@ function Test-OurService([string]$Name, [int]$Port) {
   $pidFile = Join-Path $RunDir "$Name.pid"
   $metaFile = Join-Path $RunDir "$Name.pid.json"
   if (-not (Test-Path -LiteralPath $pidFile)) { return $false }
+  $rawPid = Get-Content -LiteralPath $pidFile -Raw -ErrorAction SilentlyContinue
+  if ([string]::IsNullOrWhiteSpace($rawPid)) {
+    Remove-Item -LiteralPath $pidFile,$metaFile -Force -ErrorAction SilentlyContinue
+    return $false
+  }
   $procId = 0
-  [void][int]::TryParse(((Get-Content -LiteralPath $pidFile -Raw).Trim()), [ref]$procId)
-  if ($procId -le 0) { return $false }
-  try { $null = Get-Process -Id $procId -ErrorAction Stop } catch { return $false }
+  [void][int]::TryParse($rawPid.Trim(), [ref]$procId)
+  if ($procId -le 0) {
+    Remove-Item -LiteralPath $pidFile,$metaFile -Force -ErrorAction SilentlyContinue
+    return $false
+  }
+  try {
+    $proc = Get-Process -Id $procId -ErrorAction Stop
+    if ($proc.ProcessName -notmatch '^(node|nodejs)$') {
+      Remove-Item -LiteralPath $pidFile,$metaFile -Force -ErrorAction SilentlyContinue
+      return $false
+    }
+  } catch {
+    Remove-Item -LiteralPath $pidFile,$metaFile -Force -ErrorAction SilentlyContinue
+    return $false
+  }
   $listeners = Get-ListenerPids $Port
   if ($listeners -notcontains $procId) { return $false }
   if (Test-Path -LiteralPath $metaFile) {
@@ -78,17 +96,15 @@ function Get-Cmdline([int]$ProcId) {
 }
 
 function Test-OurRepoCmd([string]$Cmd, [string]$Name) {
-  if (-not $Cmd) { return $false }
-  $rootNeedle = $RepoRoot.Replace('\','\\')
-  if ($Cmd -notlike ("*" + $RepoRoot + "*") -and $Cmd -notlike ("*" + ($RepoRoot -replace '\\','/') + "*")) {
-    # also accept forward-slash style
-    if ($Cmd -notmatch [regex]::Escape(($RepoRoot -replace '\\','/'))) { return $false }
-  }
+  if ([string]::IsNullOrWhiteSpace($Cmd)) { return $false }
+  $norm = $Cmd.Replace('/', '\')
+  $rootNorm = $RepoRoot.Replace('/', '\').TrimEnd('\') + '\'
+  if ($norm.IndexOf($rootNorm, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
   if ($Name -eq 'mcp-server') {
-    return ($Cmd -match 'mcp-server[\\/]+server\.js')
+    return ($norm -like ("*" + $rootNorm + "mcp-server\server.js*"))
   }
   if ($Name -eq 'workbench') {
-    return ($Cmd -match '(^|[\\/])server[\\/]+server\.js' -and $Cmd -notmatch 'mcp-server')
+    return ($norm -like ("*" + $rootNorm + "server\server.js*") -and $norm -notlike '*\mcp-server\server.js*')
   }
   return $false
 }

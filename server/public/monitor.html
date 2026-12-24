@@ -99,7 +99,7 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
 .mono{
   font-family:ui-monospace,Consolas,monospace;font-size:12px;white-space:pre-wrap;
   background:#090d14;border:1px solid var(--line);border-radius:8px;padding:12px 13px;
-  color:#c5d0de;min-height:175px;max-height:240px;overflow:auto;line-height:1.5;
+  color:#c5d0de;min-height:96px;max-height:240px;overflow:auto;line-height:1.5;
 }
 .msg{padding:8px 11px;border-radius:7px;font-size:12px;display:none}
 .msg.on{display:block}
@@ -123,15 +123,17 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
 <script src="/claudebridge-i18n.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a class="on" href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a class="on" href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -140,11 +142,13 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
   <div class="shell">
     <section class="page-hd">
       <div>
-        <h1>环境监测 <span id="statusChip" class="chip idle">尚未监测</span></h1>
+        <h1>环境检测 <span id="statusChip" class="chip idle">尚未检测</span></h1>
+        <p>检查本机杀软拦截、网卡与系统代理设置，不自动关闭任何软件。</p>
       </div>
       <div class="hd-actions">
-        <button type="button" class="primary" id="btnScan">一键监测</button>
-        <button type="button" class="fixall" id="btnFixAll" disabled>一键修复全部</button>
+        <a class="btn" href="/rescue.html">网络修复</a>
+        <button type="button" class="primary" id="btnScan">开始检测</button>
+        <button type="button" class="fixall" id="btnFixAll" disabled>修复全部</button>
       </div>
     </section>
 
@@ -177,14 +181,14 @@ button.fix-one:hover:not(:disabled){background:#3d2b15}
       <section class="panel">
         <div class="panel-h">
           <h2>安全侧详情</h2>
-          <span class="tag sec">Security</span>
+          <span class="tag sec">安全检测</span>
         </div>
         <div class="mono" id="secDetail">监测后显示杀软与系统信息</div>
       </section>
       <section class="panel">
         <div class="panel-h">
           <h2>网络侧详情</h2>
-          <span class="tag net">Network</span>
+          <span class="tag net">网络通道</span>
         </div>
         <div class="mono" id="netDetail">监测后显示系统代理 / WinHTTP / 相关进程</div>
       </section>

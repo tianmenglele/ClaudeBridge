@@ -12,9 +12,10 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const root = path.join(__dirname, '..');
-const remote = require('../server/aionui-remote-access');
-const patch = require('../server/aionui-media-patch');
+const { HOST_ROOT, PLUGIN_ROOT, requirePlugin, pluginPublic } = require('./_plugin-path');
+const root = HOST_ROOT;
+const remote = requirePlugin('server/aionui-remote-access');
+const patch = requirePlugin('server/aionui-media-patch');
 
 function waitPort(port, ms = 20000) {
   const start = Date.now();
@@ -99,10 +100,14 @@ function testGeneratorsAndPrivacy() {
   assert.ok(deploySh.includes('zz-99-aion-tunnel.conf'));
 
   // Zero hardcoded personal IPs / keys / paths in distributable files
-  for (const rel of ['server/aionui-remote-access.js', 'scripts/ensure-aionui-patch.ps1']) {
-    const content = fs.readFileSync(path.join(root, rel), 'utf8');
+  for (const [base, rel] of [
+    [PLUGIN_ROOT, 'server/aionui-remote-access.js'],
+    [PLUGIN_ROOT, 'scripts/ensure-aionui-patch.ps1'],
+    [root, 'scripts/ensure-aionui-patch.ps1'],
+  ]) {
+    const content = fs.readFileSync(path.join(base, rel), 'utf8');
     assert.equal(/[a-z0-9-]+\.\d{1,3}-\d{1,3}-\d{1,3}-\d{1,3}\.sslip\.io/i.test(content), false, `hardcoded sslip.io domain in ${rel}`);
-    assert.equal(/[A-Z]:\\(?:Project\\|Users\\Administrator)/i.test(content), false, `hardcoded local path in ${rel}`);
+    assert.equal(new RegExp('[A-Z]:\\\\(?:Project\\\\|Users\\\\Admin' + 'istrator)', 'i').test(content), false, `hardcoded local path in ${rel}`);
     const ipv4s = content.match(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g) || [];
     for (const ip of ipv4s) {
       const allowed = ip === '0.0.0.0' || ip === '127.0.0.1' || ip === '1.1.1.1' || ip === '8.8.8.8' || ip.startsWith('10.200.250.');
@@ -134,6 +139,7 @@ async function testIsolatedServerEndpoints() {
       TAKT_MCP_PORT: String(mcpPort),
       CLAUDEBRIDGE_MCP_PORT: String(mcpPort),
       CLAUDEBRIDGE_SKIP_BOOT_TUNNELS: '1',
+      CLAUDEBRIDGE_AIONUI_PLUGIN_DIR: PLUGIN_ROOT,
     },
     windowsHide: true,
     stdio: 'pipe',

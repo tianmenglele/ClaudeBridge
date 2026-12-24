@@ -142,15 +142,17 @@ button:disabled{opacity:.55;cursor:not-allowed}
 <script src="/claudebridge-shell.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a class="on" href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a class="on" href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -159,7 +161,8 @@ button:disabled{opacity:.55;cursor:not-allowed}
   <div class="shell">
     <section class="page-hd">
       <div style="min-width:0;flex:1">
-        <h1>组件更新 <span class="tag" id="upSummaryBadge">检测中…</span></h1>
+        <h1>更新 <span class="tag" id="upSummaryBadge">检测中…</span></h1>
+        <p>检查并升级云桥台桌面端、VPS 端程序与安全规则。</p>
         <div class="batch-progress" id="batchProgress" aria-live="polite">
           <div class="bp-label" id="batchLabel">准备中…</div>
           <div class="bp-bar"><i id="batchFill"></i></div>
@@ -175,7 +178,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
     <section class="panel" id="appUpdatePanel">
       <div class="panel-hd">
-        <h2>云桥台客户端 <span class="tag" id="appUpdateBadge">检测中…</span></h2>
+        <h2>云桥台桌面端 <span class="tag" id="appUpdateBadge">检测中…</span></h2>
         <span id="appRepoHint">GitHub Releases 自动检查与一键升级</span>
       </div>
       <div class="tool-card" id="appUpdateCard">
@@ -214,7 +217,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
       </div>
       <div class="tools-wrap" id="fridayToolsWrap">
         <div class="tools-grid" id="toolsGrid"></div>
-        <article class="tool-card" id="cardFridayUpdates" aria-label="Friday 远端节点与队长补丁">
+        <article class="tool-card" id="cardFridayUpdates" aria-label="Friday 远端节点与队长补丁" hidden>
           <div class="tool-main">
             <div class="tool-info">
               <div class="tool-title">
@@ -244,7 +247,7 @@ button:disabled{opacity:.55;cursor:not-allowed}
 
     <section class="panel" id="upstreamPanel">
       <div class="panel-hd">
-        <h2>上游参考项目 <span class="tag" id="upstreamCountTag">—</span></h2>
+        <h2>依赖与参考仓库 <span class="tag" id="upstreamCountTag">—</span></h2>
         <button type="button" id="btnSyncAllRules">同步全部规则</button>
       </div>
       <details class="takt-fold" id="upstreamFold" open>
@@ -574,25 +577,36 @@ function renderAppUpdate(app, jobOverride){
   }
 }
 
+async function pollAppApplyOnce(){
+  try {
+    var st = await api('/api/updates/app/status');
+    renderAppUpdate(st.app, st.job);
+    if (st.job && !st.job.running) {
+      stopAppApplyPoll();
+      if (st.job.relaunchScheduled) {
+        showMsg('ok', tt('更新包已校验并启动后台替换，云桥台即将自动重启到最新版本…', 'Update verified; ClaudeBridge is restarting with the new version…'));
+      } else if (st.job.phase === 'error') {
+        showMsg('err', tt('客户端自动更新失败：', 'Client auto-update failed: ') + (st.job.error || ''));
+      }
+    }
+  } catch (_e) {
+    /* Service is restarting during replacement — expected once updater stops Node */
+  }
+}
+
 function startAppApplyPoll(){
   stopAppApplyPoll();
-  appApplyPollTimer = setInterval(async function(){
-    try {
-      var st = await api('/api/updates/app/status');
-      renderAppUpdate(st.app, st.job);
-      if (st.job && !st.job.running) {
-        stopAppApplyPoll();
-        if (st.job.relaunchScheduled) {
-          showMsg('ok', tt('更新包已校验并启动后台替换，云桥台即将自动重启到最新版本…', 'Update verified; ClaudeBridge is restarting with the new version…'));
-        } else if (st.job.phase === 'error') {
-          showMsg('err', tt('客户端自动更新失败：', 'Client auto-update failed: ') + (st.job.error || ''));
-        }
-      }
-    } catch (_e) {
-      /* Service is restarting during replacement — expected once updater stops Node */
-    }
+  appApplyPollTimer = setInterval(function(){
+    if (document.hidden) return;
+    pollAppApplyOnce();
   }, 500);
 }
+
+document.addEventListener('visibilitychange', function(){
+  if (!document.hidden && appApplyPollTimer) {
+    pollAppApplyOnce();
+  }
+});
 
 function renderOverview(data){
   lastOverview = data || {};
@@ -626,14 +640,16 @@ function renderOverview(data){
       : (isClaude ? tt('重装/检查升级', 'Reinstall / check upgrade') : tt('安装/升级到最新', 'Install / upgrade to latest'));
     ensureState(key, 'tool', idleLabel);
     return '<article class="tool-card' + (t.hasUpdate ? ' has-up' : '') + '" data-item-key="' + esc(key) + '"' + (t.runtimeKind ? (' title="' + esc(tt('运行路径模式：', 'Runtime path mode: ') + t.runtimeKind) + '"') : '') + '>'
-      + '<div class="tool-main">'
+      + '<div class="tool-main" style="align-items:flex-start">'
       + '<div class="tool-info">'
-      + '<div class="tool-title"><b>' + esc(t.label) + '</b><span class="tag ' + badgeCls + '">' + esc(t.statusLabel) + '</span></div>'
+      + '<div class="tool-title"><b>' + esc(t.label.replace(/\s*\([^)]+\)\s*$/, '')) + '</b><span class="tag ' + badgeCls + '">' + esc(t.statusLabel) + '</span></div>'
       + '<div class="ver-row">'
       + '<span>' + tt('已装：', 'Installed: ') + '<strong>' + esc(t.installed || tt('未探测（点检查更新）', 'Not probed (Check for updates)')) + '</strong></span>'
       + '<span>' + tt('最新：', 'Latest: ') + '<strong>' + esc(t.latest || tt('未知', 'Unknown')) + '</strong></span>'
       + '</div>'
       + '</div>'
+      + '</div>'
+      + '<div class="friday-up-actions" style="margin-top:auto">'
       + '<button type="button" class="' + (t.hasUpdate ? 'warn-btn' : '') + '" data-item-btn="' + esc(key) + '" data-tool-id="' + esc(t.id) + '">' + idleLabel + '</button>'
       + '</div>'
       + progressHtml()
@@ -681,7 +697,7 @@ function renderOverview(data){
   }).join('');
 
   if (up.localNote) {
-    rows += '<div class="up-row is-wide"' + (up.localNote.policyNote ? (' title="' + esc(up.localNote.policyNote) + '"') : '') + '>'
+    rows += '<div class="up-row"' + (up.localNote.policyNote ? (' title="' + esc(up.localNote.policyNote) + '"') : '') + '>'
       + '<div class="up-main"><div class="up-body">'
       + '<div class="up-title"><span>' + esc(up.localNote.label) + '</span>' + statusTag(up.localNote.status, up.localNote.statusLabel) + '</div>'
       + '</div></div></div>';
@@ -1060,6 +1076,8 @@ function renderFridayUpdates(st){
   }
 }
 async function refreshFridayUpdates(force){
+  var fCard = $('cardFridayUpdates');
+  if (!fCard || fCard.hidden) return;
   if (fridayUpBusy && !force) return;
   var j = await fridayApi('/api/friday/status?deep=1');
   var st = asFridayUpStatus(j);

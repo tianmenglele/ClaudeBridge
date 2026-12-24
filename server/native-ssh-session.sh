@@ -26,7 +26,7 @@ export LC_ALL="en_US.UTF-8"
 export TERM="xterm-256color"
 export COLORTERM="truecolor"
 
-REMOTE_SCRIPT="export PATH=\"\$HOME/.local/bin:\$HOME/.npm-global/bin:/usr/local/bin:\$PATH\"; CWD='${TARGET_CWD_Q}'; if ! mkdir -p \"\$CWD\" 2>/dev/null || ! cd \"\$CWD\" 2>/dev/null; then if [ -d \"\$HOME/Documents/work\" ]; then CWD=\"\$HOME/Documents/work\"; else CWD=\"\$HOME/work\"; mkdir -p \"\$CWD\" 2>/dev/null || CWD=\"\$HOME\"; fi; cd \"\$CWD\" 2>/dev/null || cd \"\$HOME\"; fi; if command -v tmux >/dev/null 2>&1; then tmux has-session -t '${TMUX_SESS}' 2>/dev/null || tmux new-session -d -s '${TMUX_SESS}' -c \"\$CWD\" 'bash -l'; tmux set-option -t '${TMUX_SESS}' status off >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' mouse on >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' escape-time 10 >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' history-limit 50000 >/dev/null 2>&1; exec tmux attach-session -t '${TMUX_SESS}'; else exec bash -l; fi"
+REMOTE_SCRIPT="export PATH=\"\$HOME/.local/bin:\$HOME/.npm-global/bin:/usr/local/bin:\$PATH\"; export ENABLE_TOOL_SEARCH=\"\${ENABLE_TOOL_SEARCH:-auto:5}\"; CWD='${TARGET_CWD_Q}'; case \"\$CWD\" in \"~\") CWD=\"\$HOME\" ;; \"~/\"*) CWD=\"\$HOME/\${CWD#~/}\" ;; esac; if ! mkdir -p \"\$CWD\" 2>/dev/null || ! cd \"\$CWD\" 2>/dev/null; then if [ -d \"\$HOME/Documents/work\" ]; then CWD=\"\$HOME/Documents/work\"; else CWD=\"\$HOME/work\"; mkdir -p \"\$CWD\" 2>/dev/null || CWD=\"\$HOME\"; fi; cd \"\$CWD\" 2>/dev/null || cd \"\$HOME\"; fi; if command -v tmux >/dev/null 2>&1; then tmux set-environment -g ENABLE_TOOL_SEARCH \"\$ENABLE_TOOL_SEARCH\" 2>/dev/null || true; tmux has-session -t '${TMUX_SESS}' 2>/dev/null || tmux new-session -d -s '${TMUX_SESS}' -c \"\$CWD\" 'bash -l'; tmux set-option -t '${TMUX_SESS}' status off >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' mouse on >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' escape-time 10 >/dev/null 2>&1; tmux set-option -t '${TMUX_SESS}' history-limit 50000 >/dev/null 2>&1; exec tmux attach-session -t '${TMUX_SESS}'; else exec bash -l; fi"
 
 QUICK_FAILS=0
 while true; do
@@ -39,7 +39,7 @@ while true; do
     -o ServerAliveCountMax=6 \
     -o TCPKeepAlive=yes \
     -o ConnectTimeout=8 \
-    "$SSH_HOST" "$REMOTE_SCRIPT"
+    -- "$SSH_HOST" "$REMOTE_SCRIPT"
   EXIT_CODE=$?
 
   # Exit code 255 means the SSH transport failed or dropped. Reconnect automatically after a network blip,

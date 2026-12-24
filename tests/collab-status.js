@@ -36,7 +36,7 @@ fs.writeFileSync(path.join(hub, 'pending_worker_watches.json'), JSON.stringify([
   { watch_id: 'w1', state: 'watching', caller_conversation_id: 'S6', dispatched_utc_ticks: ticks(4), worker_agent_name: 'Grok', expected_deliverable_rel_path: 'work/collab/inbox/dispatch_spec.md' },
 ]));
 
-const { getCollabStatus, getCollabStatusAsync } = require('../server/collab-status');
+const { getCollabStatus, getCollabStatusAsync } = require('../integrations/collab/collab-status');
 
 async function main() {
   const s = getCollabStatus().sessions;

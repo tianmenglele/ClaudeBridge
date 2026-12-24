@@ -1244,6 +1244,59 @@ rm -rf "$HOME/.npm/_cacache" "$HOME/.npm/_logs" 2>/dev/null || true
 `.trim();
 }
 
+/**
+ * Safe bash snippet: prune expired tool-results under ~/.claude/projects.
+ * - Inactive sessions (not running and idle > 15 min): clear tool-results files.
+ * - Active/recent sessions: clear tool-results files older than 24h.
+ * Never touches chat transcript files, memory/, or subagents/.
+ */
+function buildPruneExpiredToolResultsSnippet() {
+  return `
+python3 - <<'TAKT_TR_PRUNE_PY'
+import glob, os, re, subprocess, time
+now = time.time()
+active_ids = set()
+try:
+    ps_out = subprocess.check_output(["ps", "-eww", "-o", "pid,user,args"], text=True, stderr=subprocess.DEVNULL, timeout=8)
+    uuid_re = re.compile(r"--(?:resume|session-id)=([0-9a-fA-F-]{36})")
+    for ln in ps_out.splitlines():
+        if "claude" in ln:
+            for m in uuid_re.findall(ln):
+                active_ids.add(m.lower())
+except Exception:
+    pass
+base = os.path.join(os.path.expanduser("~"), ".claude", "projects")
+for tr_dir in glob.glob(os.path.join(base, "*", "*", "tool-results")):
+    if not os.path.isdir(tr_dir) or os.path.islink(tr_dir):
+        continue
+    sess_id = os.path.basename(os.path.dirname(tr_dir)).lower()
+    files = []
+    newest = 0.0
+    for root, _dirs, fns in os.walk(tr_dir, followlinks=False):
+        for fn in fns:
+            fp = os.path.join(root, fn)
+            try:
+                st = os.lstat(fp)
+                if not os.path.isfile(fp) or os.path.islink(fp):
+                    continue
+                files.append((fp, st.st_mtime))
+                if st.st_mtime > newest:
+                    newest = st.st_mtime
+            except Exception:
+                pass
+    if not files:
+        continue
+    is_active = (sess_id in active_ids) or ((now - newest) <= 900)
+    for fp, mt in files:
+        if (not is_active) or ((now - mt) > 86400):
+            try:
+                os.unlink(fp)
+            except Exception:
+                pass
+TAKT_TR_PRUNE_PY
+`.trim();
+}
+
 /** Lightweight read-only disk probe for `/`; emits TAKT_VPS_DISK_JSON:{...}. */
 function buildVpsDiskProbeScript() {
   return unixScript(`
@@ -1261,30 +1314,408 @@ printf 'TAKT_VPS_DISK_JSON:{"totalMb":%s,"usedMb":%s,"availMb":%s,"usePct":%s}\\
 }
 
 /**
- * Safe cache cleanup: prune old Claude versions + npm cache, vacuum journal,
- * apt-get clean (sudo -n only). Emits TAKT_VPS_DISK_CLEANUP_JSON:{...}.
+ * Safe cache cleanup across 6 verified categories (Claude old versions/pkg caches,
+ * Chrome caches & old extensions/components, expired Claude tool-results, old /tmp,
+ * Snap/APT orphan caches, and rotated/journal logs). Never touches credentials,
+ * active sessions (.jsonl), or active Chrome profile state.
+ * Emits TAKT_VPS_DISK_CLEANUP_JSON:{...}.
  */
 function buildVpsSafeCacheCleanupScript() {
   return unixScript(`
 set +e
-BEFORE_AVAIL="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $4+0}')"
-BEFORE_AVAIL="\${BEFORE_AVAIL:-0}"
-REMOVED_VERSIONS=0
-${buildPruneOldClaudeVersionsSnippet()}
-sudo -n journalctl --vacuum-size=80M 2>/dev/null || true
-sudo -n apt-get clean 2>/dev/null || true
-DF_LINE="$(df -Pm / 2>/dev/null | awk 'NR==2 {print $2" "$3" "$4" "$5}')"
-TOTAL_MB=0; USED_MB=0; AFTER_AVAIL=0; USE_PCT=0
-if [ -n "$DF_LINE" ]; then
-  TOTAL_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $1+0}')"
-  USED_MB="$(printf '%s\\n' "$DF_LINE" | awk '{print $2+0}')"
-  AFTER_AVAIL="$(printf '%s\\n' "$DF_LINE" | awk '{print $3+0}')"
-  USE_PCT="$(printf '%s\\n' "$DF_LINE" | awk '{gsub(/%/,"",$4); print $4+0}')"
-fi
-FREED_MB=$((AFTER_AVAIL - BEFORE_AVAIL))
-if [ "$FREED_MB" -lt 0 ] 2>/dev/null; then FREED_MB=0; fi
-printf 'TAKT_VPS_DISK_CLEANUP_JSON:{"beforeAvailMb":%s,"afterAvailMb":%s,"freedMb":%s,"totalMb":%s,"usedMb":%s,"usePct":%s,"removedVersions":%s}\\n' \\
-  "$BEFORE_AVAIL" "$AFTER_AVAIL" "$FREED_MB" "$TOTAL_MB" "$USED_MB" "$USE_PCT" "$REMOVED_VERSIONS"
+export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:\${PATH:-}"
+python3 - <<'PY'
+import glob
+import json
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import time
+
+NOW = time.time()
+MY_UID = os.getuid()
+HOME = os.path.expanduser("~")
+
+def sh_out(cmd, timeout=12):
+    try:
+        return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=timeout).strip()
+    except Exception:
+        return ""
+
+def sh_run(cmd, timeout=30):
+    try:
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=timeout).returncode == 0
+    except Exception:
+        return False
+
+def df_root():
+    out = sh_out(["df", "-Pm", "/"], timeout=6)
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    if len(lines) >= 2:
+        parts = lines[1].split()
+        if len(parts) >= 5:
+            try:
+                return {
+                    "totalMb": int(float(parts[1])),
+                    "usedMb": int(float(parts[2])),
+                    "availMb": int(float(parts[3])),
+                    "usePct": int(float(str(parts[4]).replace("%", "") or 0)),
+                }
+            except Exception:
+                pass
+    return {"totalMb": 0, "usedMb": 0, "availMb": 0, "usePct": 0}
+
+def dir_kb(paths, use_sudo=False):
+    existing = [p for p in paths if p]
+    if not existing:
+        return 0
+    cmd = (["sudo", "-n"] if use_sudo else []) + ["du", "-sk"] + existing
+    out = sh_out(cmd, timeout=15)
+    total = 0
+    for ln in out.splitlines():
+        parts = ln.split(None, 1)
+        if parts and parts[0].isdigit():
+            total += int(parts[0])
+    return total
+
+def safe_tree_size(path_str):
+    p = pathlib.Path(path_str)
+    try:
+        if p.is_symlink() or p.is_file():
+            return p.lstat().st_size
+        if not p.is_dir():
+            return 0
+        total = 0
+        for root, dirs, files in os.walk(path_str, followlinks=False):
+            for f in files:
+                fp = os.path.join(root, f)
+                try:
+                    total += os.lstat(fp).st_size
+                except Exception:
+                    pass
+        return total
+    except Exception:
+        return 0
+
+def rm_path_and_measure(path_str):
+    sz = safe_tree_size(path_str)
+    try:
+        p = pathlib.Path(path_str)
+        if p.is_symlink() or p.is_file():
+            p.unlink()
+        elif p.is_dir():
+            shutil.rmtree(path_str, ignore_errors=False)
+        else:
+            return 0
+        return sz
+    except Exception:
+        return 0
+
+def clear_dir_children(dir_path):
+    if not os.path.isdir(dir_path) or os.path.islink(dir_path):
+        return 0
+    freed = 0
+    try:
+        entries = list(os.scandir(dir_path))
+    except Exception:
+        return 0
+    for ent in entries:
+        freed += rm_path_and_measure(ent.path)
+    return freed
+
+def ver_key(name):
+    nums = [int(x) for x in re.findall(r"\\d+", str(name or ""))]
+    return tuple(nums)
+
+before = df_root()
+has_sudo = sh_run(["sudo", "-n", "true"], timeout=4)
+stats = {}
+removed_versions = 0
+
+def add_bytes(cat_id, label, nbytes):
+    if cat_id not in stats:
+        stats[cat_id] = {"id": cat_id, "label": label, "bytes": 0}
+    if nbytes and nbytes > 0:
+        stats[cat_id]["bytes"] += int(nbytes)
+
+# 1. claude_versions: old Claude CLI binaries across users + user package manager caches
+cat_label = "旧版 CLI/包缓存"
+user_homes = [HOME]
+if has_sudo:
+    if os.path.isdir("/root"):
+        user_homes.append("/root")
+    for h in sorted(glob.glob("/home/*")):
+        if os.path.isdir(h) and os.path.realpath(h) != os.path.realpath(HOME):
+            user_homes.append(h)
+
+seen_homes = set()
+for uh in user_homes:
+    rh = os.path.realpath(uh) if os.path.exists(uh) else uh
+    if rh in seen_homes:
+        continue
+    seen_homes.add(rh)
+    use_s = (os.path.realpath(uh) != os.path.realpath(HOME)) and has_sudo
+    ver_dir = os.path.join(uh, ".local", "share", "claude", "versions")
+    bin_link = os.path.join(uh, ".local", "bin", "claude")
+    if use_s:
+        if not sh_run(["sudo", "-n", "test", "-d", ver_dir], timeout=5):
+            continue
+        active = sh_out(["sudo", "-n", "readlink", "-f", bin_link], timeout=5)
+        if active and not sh_run(["sudo", "-n", "test", "-x", active], timeout=5):
+            active = ""
+        entries_raw = sh_out(["sudo", "-n", "find", ver_dir, "-mindepth", "1", "-maxdepth", "1"], timeout=8)
+        for ent in [x.strip() for x in entries_raw.splitlines() if x.strip()]:
+            if not ent.startswith(ver_dir.rstrip("/") + "/"):
+                continue
+            bname = os.path.basename(ent)
+            is_tmp = ".tmp." in bname
+            rp = sh_out(["sudo", "-n", "readlink", "-f", ent], timeout=5)
+            should_del = is_tmp or (bool(active) and bool(rp) and rp != active)
+            if not should_del:
+                continue
+            kb = dir_kb([ent], use_sudo=True)
+            if sh_run(["sudo", "-n", "rm", "-rf", "--", ent], timeout=15):
+                removed_versions += 1
+                add_bytes("claude_versions", cat_label, kb * 1024)
+    else:
+        if os.path.isdir(ver_dir):
+            active = os.path.realpath(bin_link) if os.path.exists(bin_link) else ""
+            if active and not (os.path.isfile(active) and os.access(active, os.X_OK)):
+                active = ""
+            try:
+                for ent in os.scandir(ver_dir):
+                    is_tmp = ".tmp." in ent.name
+                    rp = os.path.realpath(ent.path)
+                    if is_tmp or (active and rp and rp != active):
+                        freed = rm_path_and_measure(ent.path)
+                        if freed > 0 or not os.path.exists(ent.path):
+                            removed_versions += 1
+                            add_bytes("claude_versions", cat_label, freed)
+            except Exception:
+                pass
+
+for pkg_cache in (
+    os.path.join(HOME, ".npm", "_cacache"),
+    os.path.join(HOME, ".npm", "_logs"),
+    os.path.join(HOME, ".cache", "pip"),
+    os.path.join(HOME, ".cache", "uv"),
+    os.path.join(HOME, ".cache", "yarn"),
+    os.path.join(HOME, ".cache", "mesa_shader_cache"),
+):
+    if os.path.isdir(pkg_cache):
+        add_bytes("claude_versions", cat_label, clear_dir_children(pkg_cache))
+
+# 2. chrome_cache: HTTP/Code/CRX caches, old component versions, inactive extension dirs
+chrome_label = "Chrome 缓存/旧扩展"
+chrome_cache_patterns = [
+    os.path.join(HOME, ".cache", "google-chrome", "*", "Cache", "Cache_Data"),
+    os.path.join(HOME, ".cache", "google-chrome", "*", "Code Cache"),
+    os.path.join(HOME, ".cache", "google-chrome", "*", "GPUCache"),
+    os.path.join(HOME, ".cache", "google-chrome", "*", "DawnGraphiteCache"),
+    os.path.join(HOME, ".cache", "google-chrome", "*", "DawnWebGPUCache"),
+    os.path.join(HOME, ".config", "google-chrome", "extensions_crx_cache"),
+    os.path.join(HOME, ".config", "google-chrome", "component_crx_cache"),
+    os.path.join(HOME, ".config", "google-chrome", "Crash Reports"),
+    os.path.join(HOME, ".config", "google-chrome", "ShaderCache"),
+    os.path.join(HOME, ".config", "google-chrome", "GrShaderCache"),
+]
+for pat in chrome_cache_patterns:
+    for d in glob.glob(pat):
+        add_bytes("chrome_cache", chrome_label, clear_dir_children(d))
+
+chrome_cfg_root = os.path.join(HOME, ".config", "google-chrome")
+for comp_name in ("CertificateRevocation", "WasmTtsEngine", "OnDeviceHeadSuggestModel", "Crowd Deny", "Subresource Filter"):
+    comp_dir = os.path.join(chrome_cfg_root, comp_name)
+    if not os.path.isdir(comp_dir):
+        continue
+    try:
+        vers = []
+        for ent in os.scandir(comp_dir):
+            if ent.is_dir(follow_symlinks=False) and re.match(r"^[0-9][0-9._-]*$", ent.name):
+                try:
+                    mt = ent.stat(follow_symlinks=False).st_mtime
+                except Exception:
+                    mt = 0
+                vers.append((ver_key(ent.name), mt, ent.path))
+        if len(vers) >= 2:
+            vers.sort(reverse=True)
+            for _vk, _mt, old_path in vers[1:]:
+                add_bytes("chrome_cache", chrome_label, rm_path_and_measure(old_path))
+    except Exception:
+        pass
+
+for prof_dir in glob.glob(os.path.join(chrome_cfg_root, "*")):
+    ext_root = os.path.join(prof_dir, "Extensions")
+    pref_file = os.path.join(prof_dir, "Preferences")
+    if not (os.path.isdir(ext_root) and os.path.isfile(pref_file)):
+        continue
+    try:
+        pref_data = json.loads(pathlib.Path(pref_file).read_text(encoding="utf-8", errors="ignore"))
+        ext_settings = ((pref_data.get("extensions") or {}).get("settings") or {})
+    except Exception:
+        ext_settings = {}
+    if not isinstance(ext_settings, dict):
+        continue
+    for ext_id, meta in ext_settings.items():
+        if not ext_id or ext_id == "Temp" or not isinstance(meta, dict):
+            continue
+        rel_path = str(meta.get("path") or "").replace("\\\\", "/").strip("/")
+        if not rel_path:
+            continue
+        active_ver = os.path.basename(rel_path)
+        ext_dir = os.path.join(ext_root, ext_id)
+        if not active_ver or not os.path.isdir(os.path.join(ext_dir, active_ver)):
+            continue
+        try:
+            subdirs = [e for e in os.scandir(ext_dir) if e.is_dir(follow_symlinks=False)]
+        except Exception:
+            subdirs = []
+        if len(subdirs) < 2:
+            continue
+        for sub in subdirs:
+            if sub.name != active_ver:
+                add_bytes("chrome_cache", chrome_label, rm_path_and_measure(sub.path))
+
+# 3. claude_overflow: expired tool-results (inactive > 15m / active > 24h; fallback cap 3d) & cli cache (> 2d); never touch transcripts or memory/
+ovf_label = "过期工具缓存"
+_fallback_tr_ttl = 3 * 86400
+_active_sids = set()
+try:
+    _ps_out = sh_out(["ps", "-eww", "-o", "pid,user,args"], timeout=8)
+    _uuid_re = re.compile(r"--(?:resume|session-id)=([0-9a-fA-F-]{36})")
+    for _ln in _ps_out.splitlines():
+        if "claude" in _ln:
+            for _m in _uuid_re.findall(_ln):
+                _active_sids.add(_m.lower())
+except Exception:
+    pass
+for tr_dir in glob.glob(os.path.join(HOME, ".claude", "projects", "*", "*", "tool-results")):
+    if not os.path.isdir(tr_dir) or os.path.islink(tr_dir):
+        continue
+    _sid = os.path.basename(os.path.dirname(tr_dir)).lower()
+    _tr_files = []
+    _newest = 0.0
+    for root, _dirs, files in os.walk(tr_dir, followlinks=False):
+        for fn in files:
+            fp = os.path.join(root, fn)
+            try:
+                st = os.lstat(fp)
+                if not os.path.isfile(fp) or os.path.islink(fp):
+                    continue
+                _tr_files.append((fp, st.st_size, st.st_mtime))
+                if st.st_mtime > _newest:
+                    _newest = st.st_mtime
+            except Exception:
+                pass
+    if not _tr_files:
+        continue
+    _is_act = (_sid in _active_sids) or (NOW - _newest <= 900)
+    _ttl = min(86400, _fallback_tr_ttl)
+    for fp, fsz, fmt in _tr_files:
+        if (not _is_act) or (NOW - fmt > _ttl):
+            try:
+                os.unlink(fp)
+                add_bytes("claude_overflow", ovf_label, fsz)
+            except Exception:
+                pass
+
+cli_cache_dir = os.path.join(HOME, ".cache", "claude-cli-nodejs")
+if os.path.isdir(cli_cache_dir):
+    for root, _dirs, files in os.walk(cli_cache_dir, followlinks=False):
+        for fn in files:
+            fp = os.path.join(root, fn)
+            try:
+                st = os.lstat(fp)
+                if not os.path.isfile(fp) or os.path.islink(fp):
+                    continue
+                if NOW - st.st_mtime > 2 * 86400:
+                    os.unlink(fp)
+                    add_bytes("claude_overflow", ovf_label, st.st_size)
+            except Exception:
+                pass
+
+# 4. tmp_junk: owned /tmp/claude-* /tmp/tsx-* /tmp/node-compile-cache files > 24h
+tmp_label = "临时文件"
+tmp_roots = glob.glob("/tmp/claude-*") + glob.glob("/tmp/tsx-*") + ["/tmp/node-compile-cache"]
+for tr in tmp_roots:
+    if not os.path.isdir(tr) or os.path.islink(tr):
+        continue
+    try:
+        if os.lstat(tr).st_uid != MY_UID:
+            continue
+    except Exception:
+        continue
+    for root, dirs, files in os.walk(tr, topdown=False, followlinks=False):
+        for fn in files:
+            fp = os.path.join(root, fn)
+            try:
+                st = os.lstat(fp)
+                if st.st_uid == MY_UID and not os.path.islink(fp) and (NOW - st.st_mtime > 86400):
+                    os.unlink(fp)
+                    add_bytes("tmp_junk", tmp_label, st.st_size)
+            except Exception:
+                pass
+        for dn in dirs:
+            dp = os.path.join(root, dn)
+            try:
+                st = os.lstat(dp)
+                if st.st_uid == MY_UID and not os.path.islink(dp) and (NOW - st.st_mtime > 86400):
+                    if not os.listdir(dp):
+                        os.rmdir(dp)
+            except Exception:
+                pass
+
+# 5. snap_apt: apt cache, orphan snapd cache (-links 1), fwupd cache
+if has_sudo:
+    sa_targets = [p for p in ("/var/cache/apt/archives", "/var/lib/snapd/cache", "/var/cache/fwupd") if os.path.isdir(p)]
+    sa_before = dir_kb(sa_targets, use_sudo=True)
+    sh_run(["sudo", "-n", "apt-get", "clean"], timeout=25)
+    if os.path.isdir("/var/lib/snapd/cache"):
+        sh_run(["sudo", "-n", "find", "/var/lib/snapd/cache", "-maxdepth", "1", "-type", "f", "-links", "1", "-delete"], timeout=20)
+    if os.path.isdir("/var/cache/fwupd"):
+        sh_run(["sudo", "-n", "find", "/var/cache/fwupd", "-type", "f", "-delete"], timeout=15)
+    sa_after = dir_kb(sa_targets, use_sudo=True)
+    add_bytes("snap_apt", "Snap/APT 缓存", max(0, sa_before - sa_after) * 1024)
+
+# 6. system_logs: journald vacuum + rotated archived logs (> 2h old)
+if has_sudo:
+    log_before = dir_kb(["/var/log"], use_sudo=True) if os.path.isdir("/var/log") else 0
+    sh_run(["sudo", "-n", "journalctl", "--vacuum-size=40M"], timeout=20)
+    if os.path.isdir("/var/log"):
+        sh_run([
+            "sudo", "-n", "find", "/var/log", "-maxdepth", "3", "-type", "f",
+            "(", "-name", "*.gz", "-o", "-name", "*.1", "-o", "-name", "*.old", ")",
+            "-mmin", "+120", "-delete",
+        ], timeout=20)
+    log_after = dir_kb(["/var/log"], use_sudo=True) if os.path.isdir("/var/log") else 0
+    add_bytes("system_logs", "系统日志", max(0, log_before - log_after) * 1024)
+
+after = df_root()
+freed_mb = max(0, int(after["availMb"]) - int(before["availMb"]))
+items = []
+for v in stats.values():
+    mb = round(v["bytes"] / 1048576.0)
+    if mb >= 1:
+        items.append({"id": v["id"], "label": v["label"], "freedMb": int(mb)})
+items.sort(key=lambda x: x["freedMb"], reverse=True)
+
+payload = {
+    "beforeAvailMb": before["availMb"],
+    "afterAvailMb": after["availMb"],
+    "beforeUsedMb": before["usedMb"],
+    "beforePct": before["usePct"],
+    "freedMb": freed_mb,
+    "totalMb": after["totalMb"],
+    "usedMb": after["usedMb"],
+    "usePct": after["usePct"],
+    "removedVersions": removed_versions,
+    "items": items,
+    "sudoUsed": bool(has_sudo),
+}
+print("TAKT_VPS_DISK_CLEANUP_JSON:" + json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
+PY
 `);
 }
 
@@ -1517,6 +1948,7 @@ set +e
 export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:/usr/bin:/bin:\${PATH:-}"
 REMOVED_VERSIONS=0
 ${buildPruneOldClaudeVersionsSnippet()}
+${buildPruneExpiredToolResultsSnippet()}
 exit 0
 PRUNEEOF
   chmod +x "$HOME/.takt/bin/prune-claude-old-versions.sh" 2>/dev/null || true
@@ -1536,6 +1968,7 @@ if [ "$DO_PRUNE_NOW" = "1" ]; then
   else
     REMOVED_VERSIONS=0
     ${buildPruneOldClaudeVersionsSnippet()}
+    ${buildPruneExpiredToolResultsSnippet()}
   fi
 fi
 
@@ -1728,6 +2161,7 @@ module.exports = {
   buildCloudCliUpgradeScript,
   buildClaudeCliUpgradeScript,
   buildPruneOldClaudeVersionsSnippet,
+  buildPruneExpiredToolResultsSnippet,
   buildVpsDiskProbeScript,
   buildVpsSafeCacheCleanupScript,
   buildVpsDiskGuardInspectScript,

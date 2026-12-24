@@ -3,13 +3,27 @@
 )
 . "$PSScriptRoot\_common.ps1"
 $script:SkipLastFailWrite = $true
+$script:ForeignActive = $false
+
+function Test-PathUnderRoot([string]$PathStr, [string]$RootStr) {
+  if ([string]::IsNullOrWhiteSpace($PathStr) -or [string]::IsNullOrWhiteSpace($RootStr)) { return $false }
+  $p = $PathStr.Trim().Trim('"').Replace('/', '\')
+  $r = $RootStr.Trim().Trim('"').Replace('/', '\').TrimEnd('\')
+  try { $p = [System.IO.Path]::GetFullPath($p) } catch {}
+  try { $r = [System.IO.Path]::GetFullPath($r).TrimEnd('\') } catch {}
+  if ($p.Equals($r, [System.StringComparison]::OrdinalIgnoreCase)) { return $true }
+  return $p.StartsWith(($r + '\'), [System.StringComparison]::OrdinalIgnoreCase)
+}
+
 Write-Host '== Stopping ClaudeBridge (validated own PIDs + repo orphans) ==' -ForegroundColor Green
 function Stop-One($Name) {
   $pidFile = Join-Path $RunDir "$Name.pid"
   $metaFile = Join-Path $RunDir "$Name.pid.json"
   if (-not (Test-Path $pidFile)) { Warn "${Name}: no pid file"; return }
+  $rawPid = Get-Content $pidFile -Raw -ErrorAction SilentlyContinue
+  if ([string]::IsNullOrWhiteSpace($rawPid)) { Warn "${Name}: empty pid file"; Remove-Item $pidFile,$metaFile -Force -ErrorAction SilentlyContinue; return }
   $procId = 0
-  [void][int]::TryParse(((Get-Content $pidFile -Raw).Trim()), [ref]$procId)
+  [void][int]::TryParse($rawPid.Trim(), [ref]$procId)
   if ($procId -le 0) { Warn "${Name}: invalid pid file"; Remove-Item $pidFile,$metaFile -Force -ErrorAction SilentlyContinue; return }
   $meta = $null
   if (Test-Path $metaFile) {
@@ -23,7 +37,8 @@ function Stop-One($Name) {
     return
   }
   if ($proc.ProcessName -notmatch '^(node|nodejs)$') {
-    Fail "$Name refusing to kill pid $procId (process=$($proc.ProcessName), expected node)"
+    Fail "$Name refusing to kill pid $procId (process=$($proc.ProcessName), expected node); removing stale pid file"
+    Remove-Item $pidFile,$metaFile -Force -ErrorAction SilentlyContinue
     return
   }
   # Validate command line contains our script entry when possible
@@ -42,6 +57,11 @@ function Stop-One($Name) {
       return
     }
     $expected = if ($meta) { [string]$meta.script } else { '' }
+    if ($expected -and ($expected -match '^[A-Za-z]:[\\/]') -and -not (Test-PathUnderRoot $expected $RepoRoot)) {
+      Warn "$Name skipping foreign pid $procId ($expected)"
+      $script:ForeignActive = $true
+      return
+    }
     if ($expected -and ($cmd -notlike ("*" + $expected + "*"))) {
       Warn "$Name skipping pid ${procId}: cmdline does not include recorded script ($cmd)"
       return
@@ -84,13 +104,10 @@ function Stop-One($Name) {
 function Test-IsOurTaktNodeCmd([string]$Cmd) {
   if ([string]::IsNullOrWhiteSpace($Cmd)) { return $false }
   $norm = $Cmd.Replace('/', '\')
-  $rootNorm = $RepoRoot.Replace('/', '\')
-  # Normal start.ps1 uses absolute script paths under RepoRoot.
-  if ($norm -like ("*" + $rootNorm + "*\mcp-server\server.js*")) { return $true }
-  if ($norm -like ("*" + $rootNorm + "*\server\server.js*") -and ($norm -notlike '*\mcp-server\server.js*')) { return $true }
-  # Orphans sometimes keep relative argv ("mcp-server/server.js") with cwd=RepoRoot.
-  if ($norm -match '(^|[\\"\s])mcp-server\\server\.js(\s|$)') { return $true }
-  if ($norm -match '(^|[\\"\s])server\\server\.js(\s|$)' -and $norm -notmatch 'mcp-server\\server\.js') { return $true }
+  $rootNorm = $RepoRoot.Replace('/', '\').TrimEnd('\') + '\'
+  # Normal start.ps1 uses absolute script paths under RepoRoot (trailing '\' prevents sibling prefix collision).
+  if ($norm -like ("*" + $rootNorm + "mcp-server\server.js*")) { return $true }
+  if ($norm -like ("*" + $rootNorm + "server\server.js*") -and ($norm -notlike '*\mcp-server\server.js*')) { return $true }
   return $false
 }
 
@@ -119,6 +136,10 @@ function Stop-RepoOrphans {
 }
 
 function Stop-OrphanSshTunnels {
+  if ($script:ForeignActive) {
+    Ok 'skip ssh tunnel cleanup (foreign ClaudeBridge instance active)'
+    return
+  }
   $killed = 0
   # Only TAKT CloudCLI / MCP / chats loopback forwards: -N -L|-R 127.0.0.1:local:127.0.0.1:(310x|311x|18765|1877x)
   $pat = '-N\s+-(?:L|R)\s+127\.0\.0\.1:\d+:127\.0\.0\.1:(?:310\d|311\d|18765|1877\d)\b'
@@ -169,6 +190,7 @@ function Stop-RepoShell {
     try { $full = [System.IO.Path]::GetFullPath($exePath) } catch { $full = $exePath }
     if (-not $full.Equals($expected, [System.StringComparison]::OrdinalIgnoreCase)) {
       Warn "skip foreign shell pid ${procId}"
+      $script:ForeignActive = $true
       continue
     }
     try {

@@ -44,5 +44,7 @@ const wb = fs.readFileSync(path.join(root, 'server', 'server.js'), 'utf8');
 assert.match(wb, /recordMcpPid/);
 assert.match(wb, /mcpHttpUrl\('\/health'\)/);
 assert.match(wb, /windowsHide:\s*true/);
+assert.doesNotMatch(wb, /['"]\/c['"],\s*['"]start['"],\s*['"]"/);
+assert.match(wb, /'\/c',\s*'start',\s*'',\s*'cmd\.exe',\s*'\/k',\s*'ssh'/);
 
 console.log(JSON.stringify({ ok: true, scanned: files.length }));

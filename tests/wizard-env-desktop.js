@@ -115,6 +115,18 @@ async function main() {
   assert.equal(prev.preview.autoExecute, false);
   assert.ok(prev.state.sshHints && prev.state.sshHints.novncForward.includes('ubuntu@mock-desk.example.invalid'));
 
+  const cleanupScript = desk.buildVpsSafeCacheCleanupScript();
+  assert.match(cleanupScript, /TAKT_VPS_DISK_CLEANUP_JSON:/);
+  for (const catId of ['claude_versions', 'chrome_cache', 'claude_overflow', 'tmp_junk', 'snap_apt', 'system_logs']) {
+    assert.ok(cleanupScript.includes(`"${catId}"`), `missing cleanup category: ${catId}`);
+  }
+  assert.match(cleanupScript, /-links", "1"/);
+  assert.match(cleanupScript, /Preferences/);
+  assert.match(cleanupScript, /tool-results/);
+  assert.match(cleanupScript, /3 \* 86400/);
+  assert.doesNotMatch(cleanupScript, /unlink[^\n]*\.jsonl/i);
+  assert.doesNotMatch(cleanupScript, /Cookies|Login Data|Local Storage|\.credentials/i);
+
   console.log(JSON.stringify({
     ok: true,
     realVpsAcceptance: false,

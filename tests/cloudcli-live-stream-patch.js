@@ -6,9 +6,9 @@ const net = require('node:net');
 const vm = require('node:vm');
 const fs = require('node:fs');
 const path = require('node:path');
-const live = require('../server/cloudcli-live-stream-patch');
+const live = require('../integrations/cloudcli/cloudcli-live-stream-patch');
 const PV = live.PATCH_VERSION;
-const { createCloudCliQuotaProxy } = require('../server/cloudcli-quota-proxy');
+const { createCloudCliQuotaProxy } = require('../integrations/cloudcli/cloudcli-quota-proxy');
 
 // 与 CloudCLI 1.37.x 压缩产物同形的最小片段（变量名刻意与线上不同，验证按结构而非按名字匹配）
 const FIXTURE = [

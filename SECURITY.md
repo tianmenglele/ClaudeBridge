@@ -11,6 +11,9 @@ ClaudeBridge (云桥台) connects remote servers to *your* computer. That is pow
 | MCP token | Anyone who can read `~/.claudebridge/mcp-token` (or legacy `~/.takt-ai/mcp-token`, mode 0600) or a node's `~/.claude.json` | Random 192-bit token generated on first start. Rotate by deleting the file, restarting and re-saving each node. |
 | `mac_host_exec` | Claude on a connected server, after the permission prompt | Written as an **ask** rule in the server's `~/.claude/settings.json`. Opt-in to auto-approval with `TAKT_AUTO_ALLOW_HOST_EXEC=1`. |
 | SSH | Your normal keys | ClaudeBridge only shells out to your `ssh` / `ssh2`; it stores no unencrypted passwords or keys on disk unless you opt in to encrypted vault storage. |
+| Privacy Shield (`/workspace`, `/extra/<alias>`, `/chats`) | Remote Claude Code & ACP processes | Virtualizes allowed directories, strips local drive letters/hostnames, blocks `.ssh`/`.gemini`/profile traversal, and disallows arbitrary host shell in Scheme A. |
+| Fail-Closed SOCKS5 Reset Browser | Local operator only (`403` for non-loopback) | Routes a dedicated Chrome/Edge instance exclusively via ephemeral VPS `ssh -D` SOCKS5 with `MAP * ~NOTFOUND`; disconnects immediately when tunnel drops. |
+| 5G Mobile mTLS Tunnel (`aionui-remote-access.js`) | Only devices holding the user's `.p12` client cert | Isolated `aion_ns` + cBPF/TUN bridge, host top `DROP` rules, unprivileged zero-log Caddy (`require_and_verify`), `ForceCommand /bin/false` `aiontunnel` Unix socket forward, private CA under `/root/aion-pki-private` (`0700` invisible to `dev`), one-click cert rotation & leak audit. |
 
 ## What a connected server can do
 
@@ -25,7 +28,7 @@ A connected node can call every MCP tool: render in Blender, flash firmware, tak
 - [ ] Keep `CLAUDEBRIDGE_MCP_HOST` (or `TAKT_MCP_HOST`) at `127.0.0.1` (the default). `npm run doctor` warns if the MCP port is bound elsewhere.
 - [ ] Use key-based SSH with passphrases / an agent; disable password auth on your servers.
 - [ ] Give macOS permissions (Screen Recording, Accessibility…) only to the terminals/apps that need them.
-- [ ] Review `~/.claude/settings.json` on servers: the `permissions.ask` entry for `mcp__mac-industrial__mac_host_exec` should be present.
+- [ ] Review `~/.claude/settings.json` on servers: the `permissions.ask` entry for host command execution (e.g. legacy `mcp__mac-industrial__mac_host_exec`) should be present.
 - [ ] Don't expose `3080` or `18765` through a reverse proxy, port-forward or tunnel to other machines.
 - [ ] Syncthing: the folders are shared only between your Mac and each node. If you let nodes sync with other devices, anything in the work folders can leave your machine.
 

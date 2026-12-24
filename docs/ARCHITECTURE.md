@@ -7,10 +7,10 @@ ClaudeBridge `v1.1.0` combines a **local-first desktop hub**, **customizable Aio
 ## 0. v1.1.0 Modular & Isolation Extensions
 
 1. **Modular Client Hub (`server/module-registry.js`, `/modules`)**: decouples AionUi (ACP Stealth Bridge), CloudCLI, Friday, and Native SSH Terminal with `ui-prefs.json` persistence so disabled modules do not auto-start tunnels on boot.
-2. **AionUi ACP Proxy & 7-Feature Modular Patch (`server/acp-stdio-proxy.js`, `server/aionui-media-patch.js`)**:
+2. **AionUi ACP Proxy & Modular Patch (`server/acp-stdio-proxy.js`, `aionui-bridge-plugin/server/aionui-media-patch.js`)**:
    - Rewrites virtual paths (`/workspace`, `/extra/<alias>`, `[[AION_FILES]]`) in stdio JSON-RPC streams without leaking local drive letters upstream.
-   - Conditionally patches `app.asar` according to `aionuiPatchFeatures` (7 independent toggles) with 4-layer resilience: exact state fingerprinting (`inspectAsarPatchState`), cross-version ESM/CJS fallback, 10s watchdog polling, and Windows logon task `AionUi-Patch-Guard` (`scripts/ensure-aionui-patch.ps1`), plus HTTP Range `206` local media streaming (`/api/__cb/local-media`).
-3. **5-Layer Kernel-Isolated 5G Mobile Remote (`server/aionui-remote-access.js`)**:
+   - Conditionally patches `app.asar` according to `aionuiPatchFeatures` (14 independent toggles across 3 categories) with 4-layer resilience: exact state fingerprinting (`inspectAsarPatchState`), cross-version ESM/CJS fallback, 10s watchdog polling, and Windows logon task `AionUi-Patch-Guard` (`scripts/ensure-aionui-patch.ps1`), plus HTTP Range `206` local media streaming (`/api/__cb/local-media`).
+3. **5-Layer Kernel-Isolated 5G Mobile Remote (`aionui-bridge-plugin/server/aionui-remote-access.js`)**:
    - Dedicated network namespace `aion_ns` bridged via `AF_PACKET` cBPF + `TUN` + `SOCK_RAW` (no `veth`/`xt_nat` kernel modules needed);
    - Host `INPUT` top-priority `DROP` rules + `aion-firewall-guard.timer` (zero host `ss` listeners, zero `ufw` logs);
    - Unprivileged `aionproxy` running Caddy inside `aion_ns` with `output discard`, stripped forwarding headers, Let's Encrypt HTTPS, and `mTLS require_and_verify`;
@@ -19,7 +19,7 @@ ClaudeBridge `v1.1.0` combines a **local-first desktop hub**, **customizable Aio
 
 ---
 
-## 1. Node registry
+## 1. System overview
 
 ```mermaid
 flowchart TB
@@ -51,7 +51,7 @@ flowchart TB
   SYN <-->|"two-way sync, folder id per node"| RS
 ```
 
-## 1. Node registry
+## 1.1 Node registry
 
 `$CLAUDEBRIDGE_HOME/nodes.json` (falling back to `$TAKT_HOME` / `~/.takt-ai`) is the single source of truth for machines:
 
@@ -78,8 +78,8 @@ Each node owns **one** local folder, **one** Syncthing folder id and **one** tun
 2. builds the MCP reverse tunnel: `ssh -M -S <sock> -Nf -R 18765:127.0.0.1:18765 -R 49620:127.0.0.1:49620 <host>`;
 3. runs a small `python3` snippet on the server that
    - creates the remote work dir (falls back to `~/Documents/work` / `~/work` for non-root users),
-   - writes the `mac-industrial` MCP server (URL + `Authorization: Bearer <token>`) into `~/.claude.json`,
-   - adds `mcp__mac-industrial` to `permissions.allow` and `mac_host_exec` to `permissions.ask` in `~/.claude/settings.json`,
+   - writes the primary `takt-local-tools` MCP server (legacy macOS nodes: `mac-industrial`) with URL + `Authorization: Bearer <token>` into `~/.claude.json`,
+   - adds the corresponding `permissions.allow` rules and `permissions.ask` guard for host command execution in `~/.claude/settings.json`,
    - reports the server's Syncthing device id;
 4. **pairs Syncthing in both directions** using each side's local REST API (`PUT /rest/config/devices/<id>` + `PUT /rest/config/folders/<id>`), so files start syncing without manual steps.
 

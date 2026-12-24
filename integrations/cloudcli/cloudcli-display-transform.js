@@ -1,11 +1,8 @@
 'use strict';
 
-const PREFIX_RE = /^(?:【云桥台[^】]*】|【多AI协同总包派单[^】]*】|【请求档位[:：][^】]*】|【多AI协同[^】]*】)\s*/;
+const PREFIX_RE = /^(?:【工作区协同约束[^】]*】|【云桥台[^】]*】|【多AI协同总包派单[^】]*】|【请求档位[:：][^】]*】|【多AI协同[^】]*】)\s*/;
 
 const NAMES = {
-  godot: 'Godot 游戏主工程',
-  xx: '主工程(历史)',
-  hub: '多AI协同中心',
   work: '云端工作区',
 };
 
@@ -25,21 +22,25 @@ function projectBlob(project) {
 }
 
 function isEmptyShell(project) {
-  const blob = projectBlob(project);
   const path = normalizePath(project.fullPath || project.path || project.project_path || '');
-  if (/WF-E2E-1128/i.test(blob)) return true;
-  if (/(^|\/)ai-collab-hub$/.test(path) && !/tools\/ai-collab-hub$/.test(path) && !path.includes('配套工具')) {
-    return true;
-  }
+  if (!path) return false;
   return false;
 }
 
-function chineseProjectName(project) {
+function chineseProjectName(project, opts) {
   const path = normalizePath(project.fullPath || project.path || project.project_path || '');
   const raw = projectBlob(project);
-  if (/Godot\/XX$/.test(path) || raw.includes('-home-dev-work-Godot-XX')) return NAMES.godot;
-  if (/\/work\/XX$/.test(path) || (raw.includes('-home-dev-work-XX') && !raw.includes('Godot'))) return NAMES.xx;
-  if (path.includes('ai-collab-hub') || path.includes('配套工具') || raw.includes('ai-collab-hub')) return NAMES.hub;
+  const aliases = (opts && opts.projectAliases && typeof opts.projectAliases === 'object')
+    ? opts.projectAliases
+    : null;
+  if (aliases) {
+    if (path && typeof aliases[path] === 'string' && aliases[path]) return aliases[path];
+    for (const key of Object.keys(aliases)) {
+      if (key && raw.includes(key) && typeof aliases[key] === 'string' && aliases[key]) {
+        return aliases[key];
+      }
+    }
+  }
   if (path === '/home/dev/work' || raw.trim() === '-home-dev-work') return NAMES.work;
   return '';
 }
@@ -58,8 +59,8 @@ function routeKey(project) {
   return 'id:' + String(project.projectId || project.id || '');
 }
 
-const MACHINE_RE = /【(?:云桥台|多AI协同|请求档位|协同回唤)/;
-const HEADER_LINE_RE = /^【(?:协同回唤|云桥台|请求档位|多AI协同)/;
+const MACHINE_RE = /【(?:工作区协同约束|云桥台|多AI协同|请求档位|协同回唤)/;
+const HEADER_LINE_RE = /^【(?:协同回唤|工作区协同约束|云桥台|请求档位|多AI协同)/;
 
 function polishTitleLine(line) {
   let text = String(line || '').trim();
@@ -105,15 +106,15 @@ function transformSession(session) {
   return out;
 }
 
-function decorateProject(project) {
+function decorateProject(project, opts) {
   const out = { ...project };
-  const label = chineseProjectName(out);
+  const label = chineseProjectName(out, opts);
   if (label) out.displayName = label;
   if (Array.isArray(out.sessions)) out.sessions = out.sessions.map(transformSession);
   return out;
 }
 
-function transformProjectList(list) {
+function transformProjectList(list, opts) {
   const kept = [];
   for (const item of list) {
     if (!item || typeof item !== 'object') {
@@ -121,7 +122,7 @@ function transformProjectList(list) {
       continue;
     }
     if (isEmptyShell(item)) continue;
-    kept.push(decorateProject(item));
+    kept.push(decorateProject(item, opts));
   }
   const best = new Map();
   for (const item of kept) {
@@ -169,11 +170,11 @@ function shouldTransform(urlPath) {
   return '';
 }
 
-function transformPayload(kind, body) {
+function transformPayload(kind, body, opts) {
   if (kind === 'projects') {
-    if (Array.isArray(body)) return transformProjectList(body);
+    if (Array.isArray(body)) return transformProjectList(body, opts);
     if (body && Array.isArray(body.projects)) {
-      return { ...body, projects: transformProjectList(body.projects) };
+      return { ...body, projects: transformProjectList(body.projects, opts) };
     }
     return body;
   }

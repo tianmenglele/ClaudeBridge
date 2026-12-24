@@ -3,6 +3,16 @@
   "version": "1.1.0",
   "description": "ClaudeBridge / 云桥台: local-first modular workbench for VPS Claude Code, AionUi (ACP stealth bridge + customizable patches + 5-layer 5G mTLS remote) and CloudCLI with privacy shield & live quota",
   "license": "MIT",
+  "author": "ClaudeBridge Contributors",
+  "keywords": [
+    "claude-code",
+    "acp",
+    "mcp",
+    "ssh-tunnel",
+    "privacy-bridge",
+    "aionui",
+    "vps"
+  ],
   "private": false,
   "repository": {
     "type": "git",
@@ -46,7 +56,9 @@
     "test:selfcheck": "node work/ui-dashboard-selfcheck.js",
     "build:win": "winapp\\build.cmd",
     "pack:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pack-release.ps1",
-    "test:win-all": "node tests/run-with-isolated-env.js tests/wizard-mock.js tests/wizard-negative.js tests/wizard-env-liveness.js tests/wizard-env-desktop.js tests/wizard-routes.js tests/wizard-env-rescue.js tests/mcp-no-curl-flash.js tests/windows-hide-spawn.js tests/windows-smoke.js tests/claude-chats-sftp.js tests/collab-claude-bridge.js tests/app-updater.js tests/cloudcli-ensure-diag.js tests/cloudcli-tunnel-stability.js tests/mcp-local-search.js tests/mcp-local-search-d19.js tests/mcp-local-search-p1.js tests/claude-usage-timeout.js tests/cloudcli-display-transform.js tests/cloudcli-live-stream-patch.js tests/cloudcli-live-guard.js tests/cloudcli-sidebar-layout.js tests/open-workbench-url.js tests/friday-bridge.js tests/acp-bridge.js tests/module-registry.js tests/modules-api.js tests/acp-stdio-proxy.js tests/media-player.js tests/aionui-media-patch.js tests/aionui-remote-access.js tests/ai-tool-limits.js"
+    "deploy:local": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/deploy-local-release.ps1",
+    "test:core": "node tests/run-with-isolated-env.js tests/wizard-mock.js tests/wizard-negative.js tests/wizard-env-liveness.js tests/wizard-env-desktop.js tests/wizard-routes.js tests/wizard-env-rescue.js tests/mcp-no-curl-flash.js tests/windows-hide-spawn.js tests/windows-smoke.js tests/claude-chats-sftp.js tests/vps-chats-sync.js tests/collab-claude-bridge.js tests/app-updater.js tests/cloudcli-ensure-diag.js tests/cloudcli-tunnel-stability.js tests/mcp-local-search.js tests/mcp-local-search-d19.js tests/mcp-local-search-p1.js tests/claude-usage-timeout.js tests/cloudcli-display-transform.js tests/cloudcli-live-stream-patch.js tests/cloudcli-live-guard.js tests/cloudcli-sidebar-layout.js tests/open-workbench-url.js tests/friday-bridge.js tests/acp-bridge.js tests/module-registry.js tests/modules-api.js tests/aionui-plugin-manager.js tests/acp-stdio-proxy.js tests/media-player.js tests/ai-tool-limits.js tests/auto-start.js tests/local-mcp-proxy.js tests/local-jobs.js tests/ssh-privacy-shim.js tests/ssh-mux-pool.js tests/lazy-mcp-stdio-proxy.js tests/agy-plugin-auto.js tests/rtk-wrap.js tests/claude-usage-local-tokens.js tests/collab-status.js tests/compat-404-not-healthy.js tests/maintain-rdp.js tests/mcp-local-search-d10.js tests/vps-claude-auto-sync.js tests/ssh-fingerprint-algos.js tests/wizard-auth-status.js tests/wizard-busy.js tests/wizard-connection-draft.js tests/wizard-cue.js tests/wizard-env-security.js tests/wizard-test-connect-ui.js tests/wizard-verify-gate.js",
+    "test:win-all": "node tests/run-with-isolated-env.js tests/wizard-mock.js tests/wizard-negative.js tests/wizard-env-liveness.js tests/wizard-env-desktop.js tests/wizard-routes.js tests/wizard-env-rescue.js tests/mcp-no-curl-flash.js tests/windows-hide-spawn.js tests/windows-smoke.js tests/claude-chats-sftp.js tests/vps-chats-sync.js tests/collab-claude-bridge.js tests/app-updater.js tests/cloudcli-ensure-diag.js tests/cloudcli-tunnel-stability.js tests/mcp-local-search.js tests/mcp-local-search-d19.js tests/mcp-local-search-p1.js tests/claude-usage-timeout.js tests/cloudcli-display-transform.js tests/cloudcli-live-stream-patch.js tests/cloudcli-live-guard.js tests/cloudcli-sidebar-layout.js tests/open-workbench-url.js tests/friday-bridge.js tests/acp-bridge.js tests/module-registry.js tests/modules-api.js tests/aionui-plugin-manager.js tests/acp-stdio-proxy.js tests/media-player.js tests/integration/aionui-media-patch.js tests/integration/aionui-team-roles.js tests/integration/aionui-remote-access.js tests/ai-tool-limits.js tests/auto-start.js tests/local-mcp-proxy.js tests/local-jobs.js tests/ssh-privacy-shim.js tests/ssh-mux-pool.js tests/lazy-mcp-stdio-proxy.js tests/agy-plugin-auto.js tests/rtk-wrap.js tests/claude-usage-local-tokens.js tests/collab-status.js tests/compat-404-not-healthy.js tests/integration/live-activity.js tests/maintain-rdp.js tests/mcp-local-search-d10.js tests/integration/model-routing.js tests/vps-claude-auto-sync.js tests/ssh-fingerprint-algos.js tests/wizard-auth-status.js tests/wizard-busy.js tests/wizard-connection-draft.js tests/wizard-cue.js tests/wizard-env-security.js tests/wizard-test-connect-ui.js tests/wizard-verify-gate.js"
   },
   "dependencies": {
     "node-pty": "^1.1.0",

@@ -210,12 +210,11 @@ Backup: `_backup_windows_port_20261109-162307/`
 - `server/env-monitor.js` + `GET /api/monitor/inspect` + `POST /api/monitor/repair`（自动：代理/WinHTTP/DNS；引导：安全中心/网卡/VPN）
 - 急救只保留代理急救；欢迎/向导/设置/工作台导航增加「监测」；欢迎主按钮与选中态强化配色
 
-## 2026-11-11 security1 — 安全软件与网卡只读监测（对齐 cc-hahaeasy 1.0.13）
+## 2026-11-11 security1 — 安全软件与网卡只读监测
 
-- 对照 `D:\NX\CC环境搭建\cc-hahaeasy-1.0.13`（innounp 解包 + 二进制串）：daemon 用 `root/SecurityCenter2 AntivirusProduct`、第三方 `NetAdapterBinding`、OS/架构只读探测
+- 通过 `root/SecurityCenter2 AntivirusProduct`、第三方 `NetAdapterBinding`、OS/架构只读探测评估本机网络与安全软件环境
 - 新增 `server/env-security.js`：只读评估 + 问题对应处理建议（不关杀软、不加白、不改绑定）
 - API：`GET /api/security/inspect`（底层仍保留）
-- 分析笔记：`D:\NX\work\cc-hahaeasy-1.0.13-rea\AV-MONITOR-NOTE.md`
 
 ## 2026-11-11 — 环境配置保活增强（参考 Claude-Guardian 实践，未嵌入 GPL 脚本）
 

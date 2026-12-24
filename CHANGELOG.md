@@ -1,5 +1,23 @@
 # Changelog
 
+## [Unreleased]
+
+**Modular Decoupling & Optional Plugin Lifecycle**
+- Decoupled **AionUi** enhancements into standalone sibling/GitHub package [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) (`CLAUDEBRIDGE_AIONUI_PLUGIN_REPO` configurable), managed via built-in `/modules` one-click **install / update / enable / disable / uninstall** (`server/aionui-plugin-manager.js`, `server/plugin-host.js`).
+- Added graceful HTTP `503` degradation when `aionui-bridge-plugin` is absent so ClaudeBridge Core runs 100% standalone, backed by dual test suites (`npm run test:core` for standalone core, `npm run test:win-all` for core + plugin integration).
+- Isolated optional external integrations under `integrations/{cloudcli,collab,friday}/`, and shielded the **Friday** workbench integration by default unless explicitly opted in with `CLAUDEBRIDGE_ENABLE_FRIDAY=1`.
+
+**Backend Modularization & Incremental VPS Chat Sync**
+- Modularized giant backend files (`server.js`, `acp-stdio-proxy.js`) into focused submodules and extracted shared helpers into `server/utils.js`.
+- Added `server/vps-chats-sync.js` for unlimited 64 MB chunked incremental `.jsonl` chat sync (with independent `.vps-sync-state.json` offset tracking compatible with `chats-jsonl-slim.js`) and 3-gate verified cold archival off the VPS.
+- `acp-stdio-proxy.js` strips multi-step billing rollup `PromptResponse.result.usage` once authoritative `usage_update` is received, preventing false context-window inflation; incremental path scanning and NDJSON framer pooling reduce streaming overhead.
+
+**Privacy Hygiene, Docs, Packaging & Cleanup**
+- Completed privacy hygiene pass: removed hardcoded hosts, usernames, and local paths, and unified data-home resolution to `config.resolveDataHome()` (`~/.claudebridge/` default, preserving `~/.takt-ai/` when present).
+- Updated MCP documentation and tool counts to **43 MCP tools** (`takt-local-tools` primary, legacy macOS `mac-industrial` compatibility) and removed the dead mock server.
+- Completed all remaining English UI translations (`claudebridge-i18n.js`) with static zero-miss verification across all pages including `modules.html`, plus non-blocking cold-start status checks and recursive `vm.Script` syntax scanning (`scripts/syntax-check.js`).
+- Added isolated immutable local packaged release deployment (`npm run deploy:local` via `scripts/deploy-local-release.ps1`) so development and testing never interrupt the running desktop installation.
+
 ## 1.1.0 — 2026-12-03
 
 **模块化多客户端中心 (`/modules`) 与 AionUi ACP 隐身桥**
@@ -8,17 +26,24 @@
 - 新增 **VPS 媒体规则同步**：一键向远端 `CLAUDE.md` 注入 AionUi 聊天内联媒体直发规范（`/api/acp/sync-vps-guide`）。
 
 **AionUi 自由勾选增强补丁与 4 层抗更新自愈**
-- 开放 7 项独立功能复选框（构建期 `app.asar` 条件注入 + 运行期开关，保存于 `ui-prefs.json`）：
+- 开放 14 项独立功能复选框（构建期 `app.asar` 条件注入 + 运行期开关，保存于 `ui-prefs.json`）：
   1. 聊天内联视频 / 音频播放器 + B 站式垂直悬浮倍速菜单（`2.0x`–`0.5x`）；
-  2. 图片原生灯箱与历史图片路径兼容修复；
+  2. 图片画廊、表格排版与灯箱放大；
   3. 图片一键复制与下载；
-  4. 全格式文件任意粘贴（`Ctrl+V` / 右键直贴视频、音频、压缩包、>80MB 大文件，经 Win32 `CF_HDROP` 原生桥接）；
+  4. 全渠道图片 / 文件粘贴拖拽与纯图直发；
   5. 原生中文右键菜单；
-  6. 多 AI（Claude / Codex / Gemini 等）实时额度胶囊；
-  7. `/c:/` 与 `\\?\` 路径归一化与 Fetch 拦截兼容。
+  6. 输入框发送快捷键与追问模式；
+  7. 多 AI（Claude / Antigravity / Cursor / Codex 等）实时额度状态挂件；
+  8. Windows `/c:/` 与 `\\?\` 路径兼容修复；
+  9. 快速退出与重开防闪退修复；
+  10. 团队顶栏极简图标模式；
+  11. 侧栏项目目录、置顶列表与全文搜索；
+  12. 官方 Agents 连接/断开与限流自动重连；
+  13. AI 分工与规则勾选面板；
+  14. 子代理徽章、对话体量与一键清上下文。
 - 4 层抗更新机制：`inspectAsarPatchState` 精确对齐检测、跨版本 ESM/CJS 自动降级、`createPatchGuardian` 10 秒轮询守护、便携开机自愈任务 `AionUi-Patch-Guard`（`scripts/ensure-aionui-patch.ps1`），以及 `app-updater.js` 更新前脏补丁保护（HTTP 409）。支持全选 / 仅媒体与路径 / 全不选一键还原原版。
 
-**5 层内核隔离手机 5G 安全远程访问 (`server/aionui-remote-access.js`)**
+**5 层内核隔离手机 5G 安全远程访问 (`aionui-bridge-plugin/server/aionui-remote-access.js`)**
 - 零硬编码个人配置的一键部署：自动在用户自有 VPS 创建独立内核网络命名空间 `aion_ns` + cBPF/TUN 跨命名空间桥接（免 `xt_nat` 内核模块）、宿主机 `INPUT` 顶部双 `DROP` 防泄露与 `systemd` 周期守卫、低权限 `aionproxy` 运行 Caddy（`h1/h2`、`Alt-Svc "clear"`、`log output discard`、自动 Let's Encrypt HTTPS、`mTLS require_and_verify`），以及受限账号的 Unix Socket SSH 反向隧道。
 - 按人独立现签 **现代版 (`modern`) + 兼容版 (`legacy`, PBE-SHA1-3DES)** 双格式 `.p12` 手机客户端证书，支持网页端一键下载、复制随机导入密码、秒级轮换作废旧证书，以及一键 **防泄露自检**。
 

@@ -12,6 +12,7 @@ const https = require('node:https');
 const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('node:child_process');
 const cfg = require('../config');
+const { writeJsonAtomic } = require('./utils');
 
 const DEFAULT_UPDATE_REPO = 'tianmenglele/ClaudeBridge';
 const CHECK_CACHE_MS = 15 * 60 * 1000;
@@ -94,9 +95,7 @@ function loadState() {
 }
 
 function saveState(st) {
-  const file = stateFilePath();
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(st, null, 2)}\n`, 'utf8');
+  writeJsonAtomic(stateFilePath(), st);
 }
 
 function parseSemver(v) {
@@ -437,8 +436,9 @@ async function computeFileSha256(filePath) {
   });
 }
 
-function expandArchiveWin(zipPath, outDir) {
+function expandArchiveWin(zipPath, outDir, timeoutMs = 120000) {
   return new Promise((resolve, reject) => {
+    let settled = false;
     const zp = String(zipPath).replace(/'/g, "''");
     const od = String(outDir).replace(/'/g, "''");
     const cmd = `Expand-Archive -LiteralPath '${zp}' -DestinationPath '${od}' -Force`;
@@ -446,10 +446,25 @@ function expandArchiveWin(zipPath, outDir) {
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      try { child.kill(); } catch { /* ignore */ }
+      reject(new Error(`Expand-Archive timed out after ${Math.round(timeoutMs / 1000)}s`));
+    }, timeoutMs);
+    if (timer && typeof timer.unref === 'function') timer.unref();
     let err = '';
     child.stderr.on('data', (d) => { err += d.toString(); });
-    child.on('error', reject);
+    child.on('error', (e) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(e);
+    });
     child.on('exit', (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       if (code === 0) resolve();
       else reject(new Error(`Expand-Archive failed (${code}): ${err.slice(0, 300)}`));
     });
@@ -476,14 +491,13 @@ function buildUpdaterScript({ appRoot, stagingDir, exeName = 'ClaudeBridge.exe',
     `$resultFile = ${resQ}`,
     'Start-Sleep -Milliseconds 1500',
     '$exePath = Join-Path $appRoot $exeName',
-    'Get-Process ClaudeBridge -ErrorAction SilentlyContinue | ForEach-Object {',
-    '  try {',
-    '    $pPath = $_.MainModule.FileName',
-    '    if ($pPath -and ($pPath -ieq $exePath)) { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }',
-    '  } catch {',
-    '    Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue',
+    'try {',
+    '  Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | Where-Object {',
+    '    $_.ExecutablePath -and ([string]$_.ExecutablePath -ieq $exePath)',
+    '  } | ForEach-Object {',
+    '    Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue',
     '  }',
-    '}',
+    '} catch {}',
     '$stopPs1 = Join-Path $appRoot "scripts\\stop.ps1"',
     'if (Test-Path -LiteralPath $stopPs1) {',
     '  try { & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $stopPs1 | Out-Null } catch {}',
@@ -633,14 +647,28 @@ async function applyAppUpdate({ confirm = false, forceOverwriteLocal = false } =
   }
   if (forceOverwriteLocal !== true && fs.existsSync(path.join(cfg.REPO_ROOT, '.git'))) {
     try {
-      const r = spawnSync('git', [
-        'status',
-        '--porcelain',
-        '--',
-        'server/aionui-media-patch.js',
-        'server/public/aionui-media-enhance.js',
+      const protectedFiles = [
+        'server/plugin-host.js',
+        'server/aionui-plugin-manager.js',
+        'server/public/claudebridge-rules-modal.js',
+        'server/ai-tool-limits.js',
+        'server/image-url-fetch.js',
         'server/acp-stdio-proxy.js',
-      ], {
+        'server/auto-start.js',
+        'server/ssh-privacy-shim.js',
+        'server/mcp-stdio-sanitize-wrapper.js',
+        'mcp-server/local-mcp-proxy.js',
+        'server/agy-plugin-auto.js',
+        'server/chats-jsonl-slim.js',
+        'server/claude-models-filter.js',
+        'server/vps-claude-auto-sync.js',
+        'server/vps-chats-sync.js',
+        'integrations/collab/collab-status.js',
+        'mcp-server/lazy-mcp-stdio-proxy.js',
+        'mcp-server/local-jobs.js',
+        'mcp-server/rtk-wrap.js',
+      ];
+      const r = spawnSync('git', ['status', '--porcelain', '--', ...protectedFiles], {
         cwd: cfg.REPO_ROOT,
         encoding: 'utf8',
         windowsHide: true,

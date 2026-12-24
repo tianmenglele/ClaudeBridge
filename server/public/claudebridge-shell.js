@@ -56,12 +56,12 @@
         btn.setAttribute('aria-label', 'Language');
         btn.style.cssText = [
           'appearance:none',
-          'border:1px solid rgba(255,255,255,.12)',
-          'background:#161b27',
-          'color:#9ec7ff',
-          'border-radius:6px',
+          'border:1px solid #404040',
+          'background:#2b2b2b',
+          'color:#ececec',
+          'border-radius:4px',
           'padding:2px 7px',
-          'font:650 11px/1.2 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif',
+          'font:500 11px/1.2 "Segoe UI","Microsoft YaHei UI",system-ui,sans-serif',
           'cursor:pointer',
           'margin-left:4px',
           'height:22px',

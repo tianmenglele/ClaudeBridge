@@ -16,7 +16,7 @@ const localApp = path.join(tmpRoot, 'local');
 const roaming = path.join(tmpRoot, 'roaming');
 const safeExtra = path.join(tmpRoot, 'projects', 'SafeRepo');
 const safeWork = path.join(tmpRoot, 'projects', 'WorkMain');
-const cnRoot = path.join(tmpRoot, 'projects', '项目资源汇总');
+const cnRoot = path.join(tmpRoot, 'projects', '共享资源');
 const cnModels = path.join(cnRoot, '模型');
 const cnDupModels = path.join(tmpRoot, 'projects', 'other', '模型');
 
@@ -101,9 +101,9 @@ function testDetectEnvironment() {
 }
 
 function testAliasFromPathChinese() {
-  assert.strictEqual(acp.aliasFromPath('E:\\项目资源汇总'), '项目资源汇总');
-  assert.strictEqual(acp.aliasFromPath('E:\\项目资源汇总\\模型'), 'models');
-  assert.strictEqual(acp.aliasFromPath(cnRoot), '项目资源汇总');
+  assert.strictEqual(acp.aliasFromPath('E:\\SharedAssets'), 'SharedAssets');
+  assert.strictEqual(acp.aliasFromPath('E:\\SharedAssets\\Models'), 'Models');
+  assert.strictEqual(acp.aliasFromPath(cnRoot), '共享资源');
   assert.strictEqual(acp.aliasFromPath(cnModels), 'models');
   assert.strictEqual(acp.aliasFromPath('C:\\foo\\SafeRepo'), 'SafeRepo');
   assert.strictEqual(acp.aliasFromPath('C:\\foo\\weird name!!!'), 'weird_name');
@@ -169,7 +169,7 @@ function testBuildMountsChineseAlias() {
   });
   const byHost = Object.fromEntries(built.mounts.map((m) => [m.host, m]));
   assert.ok(byHost[path.resolve(cnRoot)]);
-  assert.strictEqual(byHost[path.resolve(cnRoot)].virtual, '/extra/项目资源汇总');
+  assert.strictEqual(byHost[path.resolve(cnRoot)].virtual, '/extra/共享资源');
   assert.strictEqual(byHost[path.resolve(cnModels)].virtual, '/extra/models');
   // second 模型 → models_2
   assert.strictEqual(byHost[path.resolve(cnDupModels)].virtual, '/extra/models_2');
@@ -208,7 +208,7 @@ function testSyncSandboxConfig() {
   assert.ok(mounts.every((m) => m.path === undefined && m.mount === undefined));
   assert.ok(!JSON.stringify(mounts).includes('.ssh'));
   assert.ok(!JSON.stringify(mounts).toLowerCase().includes('windows'));
-  assert.ok(mounts.some((m) => m.virtual === '/extra/项目资源汇总'));
+  assert.ok(mounts.some((m) => m.virtual === '/extra/共享资源'));
   assert.ok(mounts.some((m) => m.virtual === '/extra/models'));
 
   const env = acp.detectEnvironment();
@@ -343,11 +343,16 @@ import sqlite3, json
 con = sqlite3.connect(r'''${dbPath.replace(/\\/g, '/')}''')
 con.row_factory = sqlite3.Row
 rows = [dict(r) for r in con.execute('''${sql.replace(/'/g, "\\'")}''').fetchall()]
-print(json.dumps(rows, ensure_ascii=False))
+print(json.dumps(rows, ensure_ascii=True))
 con.close()
 `;
   const args = pyBin === 'py' ? ['-3', '-c', py] : ['-c', py];
-  const r = spawnSync(pyBin, args, { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+  const r = spawnSync(pyBin, args, {
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 15000,
+    env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
+  });
   assert.strictEqual(r.status, 0, r.stderr || r.stdout);
   return JSON.parse(String(r.stdout || '').trim());
 }
@@ -392,7 +397,7 @@ function testSyncToAionUi() {
   const agents = queryDb(dbPath, 'SELECT * FROM agent_metadata WHERE agent_id=\'vps_claude_cc_remote\'');
   assert.strictEqual(agents.length, 1);
   // UTF-8 must survive Windows Python stdin even without ambient PYTHONUTF8/PYTHONIOENCODING
-  assert.strictEqual(agents[0].name, 'VPS Claude (主脑)');
+  assert.strictEqual(agents[0].name, 'VPS Claude');
   assert.ok(!/涓昏剳|ä¸»è|\\u/.test(String(agents[0].name)), 'name must not be mojibake');
   assert.strictEqual(agents[0].backend, 'custom');
   assert.strictEqual(agents[0].agent_type, 'acp');
@@ -570,6 +575,40 @@ function testOpenAionUiMissing() {
   console.log('openAionUi missing: ok');
 }
 
+function testOpenAionUiMockSpawn() {
+  const exe = path.join(localApp, 'Programs', 'AionUi', 'AionUi.exe');
+  fs.mkdirSync(path.dirname(exe), { recursive: true });
+  fs.writeFileSync(exe, '');
+  const calls = [];
+  let unrefCalled = false;
+  acp._testSetDeps({
+    spawn: (cmd, args, options) => {
+      calls.push({ cmd, args, options });
+      return {
+        pid: 4242,
+        unref: () => { unrefCalled = true; },
+      };
+    },
+  });
+  try {
+    const res = acp.openAionUi();
+    assert.strictEqual(res.ok, true, JSON.stringify(res));
+    assert.strictEqual(res.exePath, exe);
+    assert.strictEqual(res.pid, 4242);
+    assert.strictEqual(unrefCalled, true);
+    assert.strictEqual(calls.length, 1);
+    assert.strictEqual(calls[0].cmd, exe);
+    assert.deepStrictEqual(calls[0].args, []);
+    assert.strictEqual(calls[0].options.detached, true);
+    assert.strictEqual(calls[0].options.stdio, 'ignore');
+    assert.strictEqual(calls[0].options.windowsHide, true);
+  } finally {
+    acp._testSetDeps({ spawn: null });
+    try { fs.unlinkSync(exe); } catch { /* */ }
+  }
+  console.log('openAionUi mock spawn: ok');
+}
+
 function initRealAionDb(dbPath) {
   assert.ok(pyBin, 'python with sqlite3 required for real schema test');
   const initPy = `
@@ -659,6 +698,49 @@ con.commit(); con.close()
   assert.strictEqual(rows2[0].description, 'desc-keep');
   assert.ok(String(rows2[0].command).includes('cc-remote'));
   assert.deepStrictEqual(JSON.parse(rows2[0].args), ['--host', 'vps-claude-node']);
+
+  // 用户自定义名称必须保留，不再被每次同步覆写；若仍是历史硬编码名则自动迁移为中性名
+  {
+    const namePy = `
+import sqlite3
+con = sqlite3.connect(r'''${dbPath.replace(/\\/g, '/')}''')
+con.execute("UPDATE agent_metadata SET name=? WHERE agent_id=?", ('Claude 专家', 'vps_claude_cc_remote'))
+con.commit(); con.close()
+`;
+    const args = pyBin === 'py' ? ['-3', '-c', namePy] : ['-c', namePy];
+    const r = spawnSync(pyBin, args, { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    assert.strictEqual(r.status, 0, r.stderr || r.stdout);
+  }
+  const keepCustom = acp.syncToAionUi({
+    sshHost: 'vps-claude-node',
+    prefs: { extraDirs: [safeExtra] },
+    dbPath,
+    allowRestart: false,
+    ccRemotePath: path.join(home, '.bun', 'bin', 'cc-remote.exe'),
+  });
+  assert.strictEqual(keepCustom.ok, true);
+  assert.strictEqual(queryDb(dbPath, 'SELECT name FROM agent_metadata WHERE agent_id=\'vps_claude_cc_remote\'')[0].name, 'Claude 专家');
+
+  {
+    const legacyPy = `
+import sqlite3
+con = sqlite3.connect(r'''${dbPath.replace(/\\/g, '/')}''')
+con.execute("UPDATE agent_metadata SET name=? WHERE agent_id=?", ('VPS Claude (主脑)', 'vps_claude_cc_remote'))
+con.commit(); con.close()
+`;
+    const args = pyBin === 'py' ? ['-3', '-c', legacyPy] : ['-c', legacyPy];
+    const r = spawnSync(pyBin, args, { encoding: 'utf8', windowsHide: true, timeout: 15000 });
+    assert.strictEqual(r.status, 0, r.stderr || r.stdout);
+  }
+  const migrateLegacy = acp.syncToAionUi({
+    sshHost: 'vps-claude-node',
+    prefs: { extraDirs: [safeExtra] },
+    dbPath,
+    allowRestart: false,
+    ccRemotePath: path.join(home, '.bun', 'bin', 'cc-remote.exe'),
+  });
+  assert.strictEqual(migrateLegacy.ok, true);
+  assert.strictEqual(queryDb(dbPath, 'SELECT name FROM agent_metadata WHERE agent_id=\'vps_claude_cc_remote\'')[0].name, 'VPS Claude');
   console.log('real AionUi schema upsert: ok');
 }
 
@@ -958,6 +1040,162 @@ print('db-ok')
   console.log('history media upgrade: ok');
 }
 
+function testDiscoverAionUiWorkspacesAndMultiProjMounts() {
+  const { DatabaseSync } = require('node:sqlite');
+  const synthDb = path.join(tmpRoot, 'synth-aionui.db');
+  const wsProjA = path.join(tmpRoot, 'ProjectRoot', 'SubGame');
+  const wsTeamB = path.join(tmpRoot, 'TeamSpace');
+  const wsTemp = path.join(tmpRoot, 'conversations', 'users', 'u1', 'custom-temp-999');
+  const wsSsh = path.join(home, '.ssh');
+  fs.mkdirSync(wsProjA, { recursive: true });
+  fs.mkdirSync(wsTeamB, { recursive: true });
+  fs.mkdirSync(wsTemp, { recursive: true });
+  fs.mkdirSync(wsSsh, { recursive: true });
+
+  const db = new DatabaseSync(synthDb);
+  db.exec(`
+    CREATE TABLE teams (id TEXT PRIMARY KEY, name TEXT, workspace TEXT);
+    CREATE TABLE conversations (id TEXT PRIMARY KEY, name TEXT, extra TEXT, updated_at INTEGER);
+  `);
+  db.prepare('INSERT INTO teams VALUES (?, ?, ?)').run('t1', 'DemoTeam', wsTeamB);
+  db.prepare('INSERT INTO teams VALUES (?, ?, ?)').run('t2', 'BadSsh', wsSsh);
+  db.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?)').run('c1', 'temp chat', JSON.stringify({ workspace: wsTemp }), 200);
+  db.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?)').run('c2', 'proj chat', JSON.stringify({ workspace: wsProjA }), 100);
+  db.close();
+
+  const found = acp.discoverAionUiWorkspaces({ dbPath: synthDb, force: true });
+  const paths = found.map((x) => path.resolve(x.path));
+  assert.ok(paths.includes(path.resolve(wsTeamB)), 'team workspace discovered');
+  assert.ok(paths.includes(path.resolve(wsProjA)), 'conv project workspace discovered');
+  assert.ok(!paths.some((p) => p.includes('custom-temp-999')), 'temp workspace excluded');
+  assert.ok(!paths.some((p) => p.includes('.ssh')), 'sensitive .ssh excluded');
+
+  // buildMountsFromPrefs with multi-project + projectRoots + includeAionUiWorkspaces
+  const parentRoot = path.join(tmpRoot, 'ProjectRoot');
+  const brandNewSub = path.join(parentRoot, 'BrandNewApp');
+  const sensitiveParent = path.join(home, '.ssh');
+  fs.mkdirSync(brandNewSub, { recursive: true });
+  const built = acp.buildMountsFromPrefs({
+    workDir: safeWork,
+    projects: [
+      { id: 'p1', name: 'Main', mainDir: safeWork, subDirs: [] },
+    ],
+    projectRoots: [
+      parentRoot,
+      'C:\\',
+      '/',
+      sensitiveParent,
+    ],
+  }, { includeAionUiWorkspaces: true, aionuiDbPath: synthDb, force: true });
+  const mountHosts = built.mounts.map((m) => path.resolve(m.host));
+  assert.ok(mountHosts.includes(path.resolve(wsTeamB)), 'team workspace merged into mounts');
+  assert.ok(mountHosts.includes(path.resolve(parentRoot)), 'projectRoots parent mounted');
+  assert.ok(!mountHosts.includes(path.resolve(wsProjA)), 'child workspace already under mounted projectRoot must not duplicate');
+  assert.ok(!mountHosts.includes(path.resolve('C:\\')), 'bare drive root must be rejected');
+  assert.ok(built.skipped.some((s) => s.reason === 'drive_root'), 'bare drive root logged in skipped');
+  assert.ok(!mountHosts.includes(path.resolve(sensitiveParent)), 'sensitive parent must be rejected');
+
+  // Isolated MCP tool probe: normalizeProjectRoots + local_workspace_info live child discovery + shared Chinese resource + secret shield
+  const isoHome = path.join(tmpRoot, 'iso-takt-home');
+  const isoRoot = path.join(tmpRoot, 'IsoParent');
+  const isoChild = path.join(isoRoot, 'FreshGame');
+  const isoAionRemote = path.join(isoRoot, 'Tool', 'work', 'aion-remote');
+  const isoSharedRes = path.join(tmpRoot, '资源总库');
+  const isoProjB = path.join(tmpRoot, 'IsoProjB');
+  fs.mkdirSync(isoChild, { recursive: true });
+  fs.mkdirSync(isoAionRemote, { recursive: true });
+  fs.mkdirSync(isoSharedRes, { recursive: true });
+  fs.mkdirSync(isoProjB, { recursive: true });
+  fs.writeFileSync(path.join(isoChild, 'project.godot'), '; godot\n');
+  fs.writeFileSync(path.join(isoAionRemote, 'client.p12'), 'secret');
+  fs.writeFileSync(path.join(isoSharedRes, 'asset.txt'), 'shared-ok');
+  const prefsPayload = {
+    workDir: safeWork,
+    activeProjectId: 'p1',
+    projects: [
+      { id: 'p1', name: 'Main', mainDir: safeWork, subDirs: [isoSharedRes] },
+      { id: 'p2', name: 'Second', mainDir: isoProjB, subDirs: [] },
+    ],
+    projectRoots: [isoRoot],
+  };
+  fs.mkdirSync(isoHome, { recursive: true });
+  fs.writeFileSync(path.join(isoHome, 'ui-prefs.json'), JSON.stringify(prefsPayload, null, 2));
+
+  const mcpProbeScript = `
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const uiPrefs = require('./server/ui-prefs');
+    const privacy = require('./mcp-server/privacy-shield');
+    const mcp = require('./mcp-server/server');
+    async function run() {
+      assert.deepEqual(
+        uiPrefs.normalizeProjectRoots([process.env.ISO_ROOT, 'C:\\\\', '/', process.env.ISO_ROOT]),
+        [path.resolve(process.env.ISO_ROOT)]
+      );
+      // Cross-project link sync shares p1's mounted resource dir with p2
+      const loadedPrefs = uiPrefs.load();
+      uiPrefs.syncAllProjectsLinks(loadedPrefs, loadedPrefs.workDir);
+      const p2ClaudeCfg = path.join(process.env.ISO_PROJ_B, '.claude', 'settings.local.json');
+      assert.ok(fs.existsSync(p2ClaudeCfg), 'p2 settings.local.json must exist');
+      assert.ok(fs.readFileSync(p2ClaudeCfg, 'utf8').includes('资源总库'), 'p2 must inherit p1 shared resource dir');
+
+      const info1 = JSON.parse(await mcp.executeTool('local_workspace_info', {}));
+      assert.ok(info1.discoveredProjects.some((p) => p.name === 'FreshGame' && p.kind === 'godot' && p.path === '/extra/IsoParent/FreshGame'));
+      assert.ok(Array.isArray(info1.sharedResources) && info1.sharedResources.some((s) => s.path === '/extra/资源总库' && s.scope === 'all-projects' && s.shared === true));
+      // Shared Chinese-named resource dir readable via BOTH Unicode alias and ASCII alias (incl. URL-encoded)
+      const uniRead = await mcp.executeTool('local_read_file', { path: '/extra/资源总库/asset.txt' });
+      assert.ok(String(uniRead).includes('shared-ok'));
+      const encodedRead = await mcp.executeTool('local_read_file', { path: '/extra/' + encodeURIComponent('资源总库') + '/asset.txt' });
+      assert.ok(String(encodedRead).includes('shared-ok'));
+      const asciiRead = await mcp.executeTool('local_read_file', { path: '/extra/dir/asset.txt' });
+      assert.ok(String(asciiRead).includes('shared-ok'));
+      // describeProjectRoots exposes metadata + child detection while skipping hidden/_backup/secret
+      fs.mkdirSync(path.join(process.env.ISO_ROOT, '_backup_old'), { recursive: true });
+      const describedRoots = uiPrefs.describeProjectRoots([process.env.ISO_ROOT]);
+      assert.equal(describedRoots.length, 1);
+      assert.equal(describedRoots[0].exists, true);
+      assert.equal(describedRoots[0].virtualPath, '/extra/IsoParent');
+      assert.ok(describedRoots[0].children.some((c) => c.name === 'FreshGame' && c.kind === 'godot'));
+      assert.ok(!describedRoots[0].children.some((c) => c.name === '_backup_old'));
+      // Create another brand-new project on disk without restart & verify hot discovery
+      const secondSub = path.join(process.env.ISO_ROOT, 'InstantNode');
+      fs.mkdirSync(secondSub, { recursive: true });
+      fs.writeFileSync(path.join(secondSub, 'package.json'), '{}');
+      privacy.invalidateRootsCache();
+      const info2 = JSON.parse(await mcp.executeTool('local_workspace_info', {}));
+      assert.ok(info2.discoveredProjects.some((p) => p.name === 'InstantNode' && p.kind === 'node' && p.path === '/extra/IsoParent/InstantNode'));
+      // Secret dir & cert inside projectRoot must remain strictly blocked (and mention .ssh)
+      await assert.rejects(
+        () => mcp.executeTool('local_read_file', { path: '/extra/IsoParent/Tool/work/aion-remote/client.p12' }),
+        /拒绝访问.*\.ssh/
+      );
+      await assert.rejects(
+        () => mcp.executeTool('local_list_dir', { path: '/extra/IsoParent/Tool/work/aion-remote' }),
+        /拒绝访问.*\.ssh/
+      );
+      console.log('PROBE_OK');
+    }
+    run().catch((e) => { console.error(e); process.exit(1); });
+  `;
+  const probeRes = spawnSync(process.execPath, ['-e', mcpProbeScript], {
+    cwd: path.resolve(__dirname, '..'),
+    env: {
+      ...process.env,
+      TAKT_HOME: isoHome,
+      CLAUDEBRIDGE_SKIP_AIONUI_DISCOVERY: '1',
+      ISO_ROOT: isoRoot,
+      ISO_PROJ_B: isoProjB,
+    },
+    encoding: 'utf8',
+    windowsHide: true,
+    timeout: 15000,
+  });
+  assert.strictEqual(probeRes.status, 0, `mcp probe failed: ${probeRes.stderr || probeRes.stdout}`);
+  assert.ok((probeRes.stdout || '').includes('PROBE_OK'));
+  console.log('discoverAionUiWorkspaces + multi-project mounts: ok');
+}
+
 function main() {
   try {
     testDetectEnvironment();
@@ -972,10 +1210,12 @@ function main() {
     testRealAionUiSchemaUpsert();
     testResolvePreferredSshHost();
     testOpenAionUiMissing();
+    testOpenAionUiMockSpawn();
     testMediaCssConstantAndHistoryQuery();
     testThumbnailCssThemeUpsert();
     testHistoryMediaUpgrade();
-    console.log(JSON.stringify({ ok: true, tmp: tmpRoot, scenarios: 15 }));
+    testDiscoverAionUiWorkspacesAndMultiProjMounts();
+    console.log(JSON.stringify({ ok: true, tmp: tmpRoot, scenarios: 17 }));
   } finally {
     cleanup();
   }

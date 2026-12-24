@@ -12,25 +12,122 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFile, spawn } = require('node:child_process');
 
-const CACHE_TTL_MS = 60 * 1000;
-const FORCE_COOLDOWN_MS = 10 * 1000;
+const CACHE_TTL_MS = 30 * 1000;
+const FORCE_COOLDOWN_MS = 5 * 1000;
 const FETCH_TIMEOUT_MS = 8000;
 const READER_BUDGET_MS = 15000;
-const AGY_CLI_COOLDOWN_MS = 5 * 60 * 1000;
+const AGY_READER_BUDGET_MS = 22000;
+const AGY_CLI_COOLDOWN_MS = 45 * 1000;
+const AGY_CLI_FAIL_COOLDOWN_MS = 10 * 60 * 1000;
+const AGY_CLI_MAX_FAIL_COOLDOWN_MS = 60 * 60 * 1000;
+const AGY_CLI_UNAUTH_COOLDOWN_MS = 5 * 60 * 1000;
+const AGY_CLI_FORCE_MIN_COOLDOWN_MS = 10 * 1000;
 const TOOL_ORDER = ['claude', 'cursor', 'grok', 'antigravity', 'codex', 'gemini'];
 
 let _cache = { at: 0, forceAt: 0, value: null };
+const _limitsUpdatedListeners = new Set();
+
+function invalidateCache() {
+  if (_cache && typeof _cache === 'object') {
+    _cache.at = 0;
+  }
+}
+
+function onLimitsUpdated(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _limitsUpdatedListeners.add(fn);
+  return () => { _limitsUpdatedListeners.delete(fn); };
+}
+
+function emitLimitsUpdated(payload) {
+  for (const fn of Array.from(_limitsUpdatedListeners)) {
+    try { fn(payload); } catch { /* isolate listener errors */ }
+  }
+}
+
+try {
+  const _cu = require('./claude-usage');
+  if (_cu && typeof _cu.onUsageRefreshed === 'function') {
+    _cu.onUsageRefreshed(() => invalidateCache());
+  }
+} catch { /* optional during isolated tests */ }
 let _inFlight = null;
-let _agyCliLastAt = 0;
+let _inFlightForce = false;
+let _agyCliOkAt = 0;
+let _agyCliFailAt = 0;
+let _agyCliFailStreak = 0;
+let _agyUnauthAt = 0;
+let _agyTimeoutBlockedAt = 0;
 let _agyLastGood = null;
 let _proxyCache = { at: 0, url: null };
+let _lastSnapshotWriteAt = 0;
+
+function agyFailCooldownMs(streak) {
+  const step = Math.max(0, Math.min((Number(streak) || 1) - 1, 3));
+  return Math.min(AGY_CLI_MAX_FAIL_COOLDOWN_MS, AGY_CLI_FAIL_COOLDOWN_MS * (2 ** step));
+}
 
 function taktHome() {
-  return process.env.CLAUDEBRIDGE_HOME || process.env.TAKT_HOME || path.join(os.homedir(), '.takt-ai');
+  return require('../config').resolveDataHome();
 }
 
 function cacheFilePath() {
   return path.join(taktHome(), 'ai-tool-limits.json');
+}
+
+function limitsSnapshotPath() {
+  return path.join(taktHome(), 'ai-limits-snapshot.json');
+}
+
+function getCachedToolLimits() {
+  return _cache.value || null;
+}
+
+function writeLimitsSnapshotBestEffort(payload) {
+  try {
+    const now = Date.now();
+    if (now - _lastSnapshotWriteAt < 15000) return false;
+    if (!payload || !Array.isArray(payload.tools)) return false;
+    const slim = {
+      fetchedAt: payload.fetchedAt || new Date().toISOString(),
+      writtenAt: new Date().toISOString(),
+      tools: payload.tools.map((t) => ({
+        id: t.id,
+        status: t.status,
+        stale: Boolean(t.stale),
+        windows: Array.isArray(t.windows)
+          ? t.windows.map((w) => ({
+            kind: w.kind,
+            label: w.label,
+            remainingPercent: clampPct(w.remainingPercent),
+          }))
+          : [],
+      })),
+    };
+    const fp = limitsSnapshotPath();
+    fs.mkdirSync(path.dirname(fp), { recursive: true });
+    const tmp = `${fp}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 10)}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(slim, null, 2)}\n`, 'utf8');
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        fs.renameSync(tmp, fp);
+        _lastSnapshotWriteAt = now;
+        return true;
+      } catch (err) {
+        const code = err && err.code;
+        if (process.platform === 'win32' && (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) {
+          try { fs.unlinkSync(fp); } catch { /* ignore */ }
+          continue;
+        }
+        try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+        throw err;
+      }
+    }
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 function num(v) {
@@ -128,8 +225,27 @@ function computeStatus(tool) {
   return 'ok';
 }
 
+function windowSortRank(w) {
+  if (!w || typeof w !== 'object') return 99;
+  const k = String(w.kind || '').toLowerCase();
+  const l = String(w.label || '');
+  const mins = num(w.windowMinutes != null ? w.windowMinutes : w.windowMins);
+  if (k === 'fivehour' || /(?:^|-)5h$/.test(k) || /\b5h\b/i.test(l)) return 10;
+  if (mins !== null && mins > 0 && mins <= 360) return 15;
+  if (k === 'sevenday' || k === 'gemini-weekly') return 20;
+  if (k.startsWith('scoped-')) return 22;
+  if (/weekly$/.test(k) || /周/.test(l)) return 24;
+  if (mins !== null && mins > 360) return 25;
+  return 30;
+}
+
 function finalizeTool(raw) {
   if (!raw) return null;
+  const windows = (Array.isArray(raw.windows) ? raw.windows : [])
+    .filter(Boolean)
+    .map((w, idx) => ({ w, idx }))
+    .sort((a, b) => (windowSortRank(a.w) - windowSortRank(b.w)) || (a.idx - b.idx))
+    .map((x) => x.w);
   const tool = {
     id: String(raw.id),
     name: String(raw.name || raw.id),
@@ -140,7 +256,7 @@ function finalizeTool(raw) {
     balanceUsd: num(raw.balanceUsd),
     why: raw.why ? String(raw.why) : null,
     at: num(raw.at) || Date.now(),
-    windows: (Array.isArray(raw.windows) ? raw.windows : []).filter(Boolean),
+    windows,
   };
   tool.status = raw.status || computeStatus(tool);
   return tool;
@@ -250,6 +366,7 @@ function httpsViaProxy(urlStr, init, proxyUrl) {
         timeout: FETCH_TIMEOUT_MS,
       }, (pRes) => {
         const chunks = [];
+        pRes.on('error', fail);
         pRes.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
         pRes.on('end', () => {
           if (settled) return;
@@ -273,6 +390,7 @@ function httpsViaProxy(urlStr, init, proxyUrl) {
 }
 
 async function askJson(url, init = {}) {
+  let directTimeoutMs = FETCH_TIMEOUT_MS;
   try {
     const u = new URL(url);
     const isLoopback = u.hostname === '127.0.0.1' || u.hostname === 'localhost' || u.hostname === '::1';
@@ -281,13 +399,16 @@ async function askJson(url, init = {}) {
       if (proxyUrl) {
         try {
           return await httpsViaProxy(url, init, proxyUrl);
-        } catch { /* fallback to direct fetch */ }
+        } catch {
+          // 代理失败后收紧直连超时，避免双重长超时拖爆外层预算。
+          directTimeoutMs = Math.min(FETCH_TIMEOUT_MS, 4500);
+        }
       }
     }
   } catch { /* fallback */ }
   const r = await fetch(url, {
     ...init,
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(directTimeoutMs),
   });
   const text = await r.text();
   let json = null;
@@ -304,7 +425,22 @@ async function writeDiskCache(byId) {
   try {
     const file = cacheFilePath();
     await fsp.mkdir(path.dirname(file), { recursive: true });
-    await fsp.writeFile(file, JSON.stringify(byId, null, 2), 'utf8');
+    const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(16).slice(2, 10)}.tmp`;
+    await fsp.writeFile(tmp, JSON.stringify(byId, null, 2), 'utf8');
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        await fsp.rename(tmp, file);
+        return;
+      } catch (err) {
+        const code = err && err.code;
+        if (process.platform === 'win32' && (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES')) {
+          try { await fsp.unlink(file); } catch { /* ignore */ }
+          continue;
+        }
+        try { await fsp.unlink(tmp); } catch { /* ignore */ }
+        break;
+      }
+    }
   } catch { /* ignore */ }
 }
 
@@ -319,8 +455,14 @@ function maskEmail(email) {
 // ---------------------------------------------------------------------------
 // 1. VPS Claude
 // ---------------------------------------------------------------------------
-function normalizeClaudeUsage(res, at = Date.now()) {
+function normalizeClaudeUsage(res, at) {
   if (!res || typeof res !== 'object') return null;
+  const parsedTs = at === undefined
+    ? Date.parse(String(res.windowsFetchedAt || res.fetchedAt || ''))
+    : NaN;
+  const resolvedAt = at !== undefined
+    ? at
+    : (Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : Date.now());
   const acc = res.account || {};
   const wMap = res.windows || {};
   const windows = [];
@@ -342,6 +484,23 @@ function normalizeClaudeUsage(res, at = Date.now()) {
   };
   pushWin('fiveHour', '5h 窗口', wMap.fiveHour, 300);
   pushWin('sevenDay', '本周总额', wMap.sevenDay, 10080);
+  if (Array.isArray(wMap.scoped)) {
+    for (const sc of wMap.scoped) {
+      if (!sc || typeof sc !== 'object') continue;
+      const name = String(sc.name || sc.displayName || sc.id || '').trim();
+      if (!name) continue;
+      const slug = String(sc.id || name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'model';
+      const cap = num(sc.allowancePercentOfWeekly);
+      const detail = cap !== null ? `占每周上限 ${Math.round(cap)}%` : null;
+      const rawUsed = sc.pct != null ? sc.pct : (sc.usedPercent != null ? sc.usedPercent : sc.utilization);
+      const usedVal = num(rawUsed);
+      if (usedVal === null) continue;
+      const scIsFraction = sc.pct == null && sc.usedPercent == null && sc.utilization != null && usedVal > 0 && usedVal < 1;
+      const scPct = scIsFraction ? usedVal * 100 : usedVal;
+      const win = makeWindow(`scoped-${slug}`, name, scPct, sc.resetsAt || sc.resets_at, 10080, detail);
+      if (win) windows.push(win);
+    }
+  }
   pushWin('opus', '本周 · Opus', wMap.opus, 10080);
   pushWin('sonnet', '本周 · Sonnet', wMap.sonnet, 10080);
   if (wMap.extraUsage && wMap.extraUsage.isEnabled) {
@@ -353,6 +512,8 @@ function normalizeClaudeUsage(res, at = Date.now()) {
   let why = res.oauthNote ? String(res.oauthNote) : null;
   if (!windows.length && !why) {
     why = acc.loggedIn ? '暂未获取到 Claude 周期窗口，请稍后刷新' : null;
+  } else if (res.windowsStale && !why) {
+    why = '暂沿用上次额度缓存，稍后自动同步';
   }
   return finalizeTool({
     id: 'claude',
@@ -361,7 +522,7 @@ function normalizeClaudeUsage(res, at = Date.now()) {
     account: email,
     stale: !!res.windowsStale,
     why,
-    at,
+    at: resolvedAt,
     windows,
   });
 }
@@ -372,7 +533,7 @@ async function readVpsClaude(deps, { force = false } = {}) {
   }
   const res = await deps.claudeUsage.fetchClaudeUsage(
     { vpsWizard: deps.vpsWizard, getChatsRoot: deps.getChatsRoot },
-    { force }
+    { force, awaitRefresh: true, maxAgeMs: CACHE_TTL_MS }
   );
   return normalizeClaudeUsage(res);
 }
@@ -734,7 +895,8 @@ function decodeKeyringPayload(raw) {
 }
 
 function parseAntigravityQuota(j, fallbackPlan = null, askedAt = Date.now()) {
-  const data = (j && j.command && j.command.data) || (j && j.data) || j || {};
+  const rawData = (j && j.command && j.command.data) || (j && j.data) || j || {};
+  const data = (rawData && (rawData.quotaSummary || rawData.quota_summary)) || rawData;
   const groups = Array.isArray(data.groups) && data.groups.some((g) => Array.isArray(g && g.buckets))
     ? data.groups
     : (Array.isArray(data.buckets) ? [{ buckets: data.buckets }] : []);
@@ -747,9 +909,9 @@ function parseAntigravityQuota(j, fallbackPlan = null, askedAt = Date.now()) {
       for (const b of Array.isArray(g && g.buckets) ? g.buckets : []) {
         const left = num(b && (b.remainingFraction != null ? b.remainingFraction : b.remaining_fraction));
         if (left === null || (b && b.disabled === true)) continue;
-        const winKey = String((b && b.window) || '').toLowerCase();
+        const winKey = String((b && (b.window || b.refreshWindowLabel || b.refresh_window_label)) || '').toLowerCase();
         const hm = /^(\d+)\s*h$/.exec(winKey);
-        const mapped = AGY_WINDOW_LABELS[winKey] || (hm ? [`${hm[1]}h`, Number(hm[1]) * 60] : [String((b && (b.displayName || b.name || b.window)) || '额度'), null]);
+        const mapped = AGY_WINDOW_LABELS[winKey] || (hm ? [`${hm[1]}h`, Number(hm[1]) * 60] : [String((b && (b.displayName || b.name || b.window || b.refreshWindowLabel || b.refresh_window_label)) || '额度'), null]);
         const [label, mins] = mapped;
         let reset = toEpochSec(b && (b.resetTime || b.reset_time));
         if (left >= 1 && mins && reset !== null && b.description === undefined && Math.abs(reset * 1000 - askedAt - mins * 60000) <= 60000) {
@@ -780,7 +942,18 @@ function parseAntigravityQuota(j, fallbackPlan = null, askedAt = Date.now()) {
     }
     windows.push(...best.values());
   }
-  const plan = [data.plan, data.tier, data.tier_name, data.tierDisplayName, fallbackPlan].find((v) => typeof v === 'string' && v.trim()) || null;
+  const plan = [
+    data.plan,
+    data.tier,
+    data.tier_name,
+    data.tierDisplayName,
+    rawData.plan,
+    rawData.tier,
+    rawData.tierDisplayName,
+    j && j.plan,
+    j && j.tierDisplayName,
+    fallbackPlan,
+  ].find((v) => typeof v === 'string' && v.trim()) || null;
   return finalizeTool({
     id: 'antigravity',
     name: 'Antigravity',
@@ -807,45 +980,90 @@ function findAgyBin(env = process.env) {
 async function runAgyUsageCli(bin, env = process.env, opts = {}) {
   const force = !!(opts && opts.force);
   const cached = (opts && opts.cached) || null;
-  if (!force && Date.now() - _agyCliLastAt < AGY_CLI_COOLDOWN_MS) {
-    return { ok: true, unauthenticated: false, tool: _agyLastGood || cached || null };
+  const fallbackTool = _agyLastGood || cached || null;
+  const now = Date.now();
+  if (_agyTimeoutBlockedAt && now - _agyTimeoutBlockedAt < AGY_CLI_MAX_FAIL_COOLDOWN_MS) {
+    if (!force || now - _agyTimeoutBlockedAt < AGY_CLI_FAIL_COOLDOWN_MS) {
+      return { ok: false, unauthenticated: false, timeoutBlocked: true, tool: fallbackTool };
+    }
   }
-  _agyCliLastAt = Date.now();
+  if (!force && fallbackTool && _agyCliOkAt && now - _agyCliOkAt < AGY_CLI_COOLDOWN_MS) {
+    return { ok: true, unauthenticated: false, tool: fallbackTool };
+  }
+  if (!force && _agyUnauthAt && now - _agyUnauthAt < AGY_CLI_UNAUTH_COOLDOWN_MS) {
+    return { ok: false, unauthenticated: true, tool: null };
+  }
+  const failWait = force ? AGY_CLI_FORCE_MIN_COOLDOWN_MS : agyFailCooldownMs(_agyCliFailStreak);
+  if (_agyCliFailAt && now - _agyCliFailAt < failWait) {
+    return { ok: false, unauthenticated: false, tool: fallbackTool };
+  }
+  const runExecFile = (opts && typeof opts.execFileImpl === 'function') ? opts.execFileImpl : execFile;
   return new Promise((resolve) => {
-    const devNull = process.platform === 'win32' ? 'NUL' : '/dev/null';
-    execFile(
+    runExecFile(
       bin,
-      ['--log-file', devNull, '-p', '/usage', '--output-format', 'json', '--print-timeout', '15s'],
+      ['usage', '--json'],
       {
         env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
-        timeout: 14000,
+        timeout: 12000,
         windowsHide: true,
         maxBuffer: 1024 * 1024,
       },
       (err, stdout, stderr) => {
         const combined = `${stdout || ''}\n${stderr || ''}`;
-        if (/UNAUTHENTICATED|Authentication required|please sign in|not (?:logged|signed) in/i.test(combined)) {
+        if (/Please sign in|UNAUTHENTICATED|Authentication required|not (?:logged|signed) in|Launch the CLI without arguments to sign in/i.test(combined)) {
           _agyLastGood = null;
+          _agyCliOkAt = 0;
+          _agyUnauthAt = Date.now();
+          _agyTimeoutBlockedAt = 0;
           return resolve({ ok: false, unauthenticated: true, tool: null });
         }
-        if (err && !stdout) {
-          return resolve({ ok: false, unauthenticated: false, tool: _agyLastGood || cached || null });
+        const isKilledTimeout = Boolean(err && (err.killed || err.signal || err.code === 'ETIMEDOUT'));
+        if (isKilledTimeout && !String(stdout || '').trim()) {
+          _agyTimeoutBlockedAt = Date.now();
+          _agyCliFailAt = Date.now();
+          _agyCliFailStreak += 1;
+          return resolve({ ok: false, unauthenticated: false, timeoutBlocked: true, tool: fallbackTool });
         }
-        for (const line of String(stdout || '').split(/\r?\n/)) {
-          const idx = line.indexOf('{');
-          if (idx < 0) continue;
+        if (err && !String(stdout || '').trim()) {
+          _agyCliFailAt = Date.now();
+          _agyCliFailStreak += 1;
+          return resolve({ ok: false, unauthenticated: false, tool: fallbackTool });
+        }
+        const rawOut = String(stdout || '').trim();
+        const candidates = [];
+        if (rawOut) {
+          candidates.push(rawOut);
+          const firstBrace = rawOut.indexOf('{');
+          const lastBrace = rawOut.lastIndexOf('}');
+          if (firstBrace >= 0 && lastBrace > firstBrace) {
+            const slice = rawOut.slice(firstBrace, lastBrace + 1);
+            if (slice !== rawOut) candidates.push(slice);
+          }
+          for (const line of rawOut.split(/\r?\n/)) {
+            const idx = line.indexOf('{');
+            if (idx >= 0) candidates.push(line.slice(idx));
+          }
+        }
+        for (const cand of candidates) {
           try {
-            const j = JSON.parse(line.slice(idx));
+            const j = JSON.parse(cand);
             if (j && (!j.status || j.status === 'SUCCESS')) {
               const parsed = parseAntigravityQuota(j);
               if (parsed && parsed.windows.length) {
                 _agyLastGood = parsed;
+                _agyCliOkAt = Date.now();
+                _agyCliFailAt = 0;
+                _agyCliFailStreak = 0;
+                _agyUnauthAt = 0;
+                _agyTimeoutBlockedAt = 0;
                 return resolve({ ok: true, unauthenticated: false, tool: parsed });
               }
             }
           } catch { /* next */ }
         }
-        resolve({ ok: false, unauthenticated: false, tool: _agyLastGood || cached || null });
+        _agyCliFailAt = Date.now();
+        _agyCliFailStreak += 1;
+        resolve({ ok: false, unauthenticated: false, tool: fallbackTool });
       }
     );
   });
@@ -857,7 +1075,27 @@ async function readAntigravity(env = process.env, opts = {}) {
   const rawToken = await fsp.readFile(tokenFile, 'utf8').catch(() => null);
   const login = rawToken ? decodeKeyringPayload(rawToken) : null;
   const bin = findAgyBin(env);
-  if (!login && !bin) return null;
+  if (!login && !bin) {
+    try {
+      const local = env.LOCALAPPDATA || path.join(env.USERPROFILE || os.homedir(), 'AppData', 'Local');
+      const agyBinDir = path.join(local, 'agy', 'bin');
+      if (fs.existsSync(agyBinDir)) {
+        const entries = fs.readdirSync(agyBinDir);
+        const hasInterruptedUpdate = entries.some((name) => name === '.new' || /\.old$/i.test(name));
+        if (hasInterruptedUpdate) {
+          return finalizeTool({
+            id: 'antigravity',
+            name: 'Antigravity',
+            status: 'warn',
+            stale: false,
+            windows: [],
+            why: '检测到 agy.exe 自动更新中断缺失（Local\\agy\\bin 残留 .new/.old），请恢复 agy.exe 后点 ↻ 刷新',
+          });
+        }
+      }
+    } catch { /* ignore fs errors */ }
+    return null;
+  }
 
   if (login && (login.expiresAt === null || login.expiresAt > Date.now() + 60000)) {
     const hosts = login.authMethod === 'oauth-business' ? [...AGY_HOSTS].reverse() : AGY_HOSTS;
@@ -902,6 +1140,11 @@ async function readAntigravity(env = process.env, opts = {}) {
       if (merged.length) {
         const resTool = finalizeTool({ id: 'antigravity', name: 'Antigravity', plan: resolvedPlan, windows: merged, at: askedAt });
         _agyLastGood = resTool;
+        _agyCliOkAt = Date.now();
+        _agyCliFailAt = 0;
+        _agyCliFailStreak = 0;
+        _agyUnauthAt = 0;
+        _agyTimeoutBlockedAt = 0;
         return resTool;
       }
     }
@@ -912,9 +1155,30 @@ async function readAntigravity(env = process.env, opts = {}) {
     if (cliRes && cliRes.tool) {
       return cliRes.ok ? cliRes.tool : finalizeTool({ ...cliRes.tool, stale: true });
     }
-    if (cliRes && cliRes.unauthenticated) return null;
+    if (cliRes && cliRes.unauthenticated) {
+      return finalizeTool({
+        id: 'antigravity',
+        name: 'Antigravity',
+        status: 'info',
+        stale: false,
+        windows: [],
+        why: 'Antigravity CLI 未登录（请在终端运行 agy 登录后，点右上角 ↻ 即可显示实时配额）',
+      });
+    }
+    if (cliRes && cliRes.timeoutBlocked) {
+      return finalizeTool({
+        id: 'antigravity',
+        name: 'Antigravity',
+        status: 'info',
+        stale: false,
+        windows: [],
+        why: 'Antigravity CLI 探测超时，已暂停后台自动查询（请先在终端运行 agy 检查登录状态）',
+      });
+    }
+    if (opts && opts.cached) {
+      return finalizeTool({ ...opts.cached, stale: true });
+    }
   }
-  if (!login) return null;
   return finalizeTool({
     id: 'antigravity',
     name: 'Antigravity',
@@ -1043,8 +1307,29 @@ async function readCodexSessionLog(codexHome) {
   };
   await walk(sessDir, 0);
   files.sort((a, b) => b.at - a.at);
-  for (const { file } of files.slice(0, 15)) {
-    const raw = await fsp.readFile(file, 'utf8').catch(() => '');
+  for (const { file, at: fileAt } of files.slice(0, 15)) {
+    const raw = await (async () => {
+      const fh = await fsp.open(file, 'r').catch(() => null);
+      if (!fh) return '';
+      try {
+        const st = await fh.stat();
+        const maxTail = 2 * 1024 * 1024;
+        const size = Number(st.size || 0);
+        if (size <= 0) return '';
+        const readLen = Math.min(size, maxTail);
+        const offset = Math.max(0, size - readLen);
+        const buf = Buffer.allocUnsafe(readLen);
+        const res = await fh.read(buf, 0, readLen, offset);
+        let txt = buf.subarray(0, res.bytesRead).toString('utf8');
+        if (offset > 0) {
+          const nl = txt.indexOf('\n');
+          txt = nl >= 0 ? txt.slice(nl + 1) : '';
+        }
+        return txt;
+      } finally {
+        await fh.close().catch(() => {});
+      }
+    })();
     const lines = raw.split(/\r?\n/);
     for (let i = lines.length - 1; i >= 0; i--) {
       if (!lines[i].includes('"rate_limits"')) continue;
@@ -1052,8 +1337,8 @@ async function readCodexSessionLog(codexHome) {
         const ev = JSON.parse(lines[i]);
         const r = ev.payload && ev.payload.rate_limits;
         if (ev.payload && ev.payload.type === 'token_count' && r && (r.limit_id || 'codex') === 'codex') {
-          const evAt = ev.timestamp ? Date.parse(ev.timestamp) || Date.now() : Date.now();
-          const parsed = parseCodexUsage(r, Date.now(), evAt);
+          const evAt = ev.timestamp ? Date.parse(ev.timestamp) || fileAt || Date.now() : (fileAt || Date.now());
+          const parsed = parseCodexUsage(r, fileAt || evAt, evAt);
           if (parsed && parsed.windows.length) return parsed;
         }
       } catch { /* next */ }
@@ -1151,13 +1436,13 @@ async function readGemini(env = process.env) {
 // ---------------------------------------------------------------------------
 // Aggregator
 // ---------------------------------------------------------------------------
-async function runWithBudget(id, fn, fallback) {
+async function runWithBudget(id, fn, fallback, budgetMs = READER_BUDGET_MS) {
   let timer;
   try {
     const res = await Promise.race([
       Promise.resolve().then(fn).catch(() => fallback(id, '查询失败')),
       new Promise((resolve) => {
-        timer = setTimeout(() => resolve(fallback(id, '查询超时，已先展示缓存')), READER_BUDGET_MS);
+        timer = setTimeout(() => resolve(fallback(id, '查询超时，已先展示缓存')), budgetMs);
       }),
     ]);
     return res;
@@ -1187,83 +1472,115 @@ async function fetchAllToolLimits(deps = {}, opts = {}) {
       tools: _cache.value.tools.map((t) => expirePastWindows(t, now)),
     };
   }
-  if (_inFlight) return _inFlight;
+  if (_inFlight) {
+    if (force && !_inFlightForce) {
+      // 正在跑后台非强制轮询时，等待其结束后补发一次真正的强制拉取。
+      const pending = _inFlight;
+      await pending.catch(() => null);
+      if (_inFlight) return _inFlight;
+      return fetchAllToolLimits(deps, { ...opts, force: true });
+    }
+    return _inFlight;
+  }
 
-  _inFlight = (async () => {
-    const disk = await readDiskCache();
-    const fallbackFromDisk = (id, why) => {
-      const prev = disk && disk[id];
-      if (!prev) return null;
-      return finalizeTool({ ...prev, stale: true, why: prev.why || why });
-    };
+  const run = (async () => {
+    try {
+      const disk = await readDiskCache();
+      const fallbackFromDisk = (id, why) => {
+        const prev = disk && disk[id];
+        if (!prev) return null;
+        return finalizeTool({ ...prev, stale: true, why: prev.why || why });
+      };
 
-    const agyCached = disk && disk.antigravity ? expirePastWindows(disk.antigravity, now) : null;
-    const rawList = await Promise.all([
-      runWithBudget('claude', () => readVpsClaude(deps, { force }), fallbackFromDisk),
-      runWithBudget('cursor', () => readCursor(process.env), fallbackFromDisk),
-      runWithBudget('grok', () => readGrok(process.env), fallbackFromDisk),
-      runWithBudget('antigravity', () => readAntigravity(process.env, { force, cached: agyCached }), fallbackFromDisk),
-      runWithBudget('codex', () => readCodex(process.env), fallbackFromDisk),
-      runWithBudget('gemini', () => readGemini(process.env), fallbackFromDisk),
-    ]);
+      const agyCached = disk && disk.antigravity ? expirePastWindows(disk.antigravity, now) : null;
+      const rawList = await Promise.all([
+        runWithBudget('claude', () => readVpsClaude(deps, { force }), fallbackFromDisk),
+        runWithBudget('cursor', () => readCursor(process.env), fallbackFromDisk),
+        runWithBudget('grok', () => readGrok(process.env), fallbackFromDisk),
+        runWithBudget('antigravity', () => readAntigravity(process.env, { force, cached: agyCached }), fallbackFromDisk, AGY_READER_BUDGET_MS),
+        runWithBudget('codex', () => readCodex(process.env), fallbackFromDisk),
+        runWithBudget('gemini', () => readGemini(process.env), fallbackFromDisk),
+      ]);
 
-    const tools = [];
-    const nextDisk = {};
-    for (const item of rawList) {
-      if (!item) continue;
-      const clean = expirePastWindows(item, Date.now());
-      if (clean.stale && disk[clean.id] && (!clean.windows || !clean.windows.length)) {
-        const prev = disk[clean.id];
-        if (Array.isArray(prev.windows) && prev.windows.length) {
-          clean.windows = prev.windows;
-          clean.plan = clean.plan || prev.plan;
-          clean.status = computeStatus(clean);
+      const tools = [];
+      const nextDisk = {};
+      for (const item of rawList) {
+        if (!item) continue;
+        const clean = expirePastWindows(item, Date.now());
+        if (clean.stale && disk[clean.id] && (!clean.windows || !clean.windows.length)) {
+          const prev = disk[clean.id];
+          if (Array.isArray(prev.windows) && prev.windows.length) {
+            clean.windows = prev.windows;
+            clean.plan = clean.plan || prev.plan;
+            clean.status = computeStatus(clean);
+          }
+        }
+        tools.push(clean);
+        const hasValidWindows = Array.isArray(clean.windows) && clean.windows.length > 0;
+        if (!clean.stale && !clean.error && hasValidWindows) {
+          nextDisk[clean.id] = clean;
+        } else if (disk[clean.id] && Array.isArray(disk[clean.id].windows) && disk[clean.id].windows.length > 0) {
+          nextDisk[clean.id] = disk[clean.id];
         }
       }
-      tools.push(clean);
-      if (!clean.stale) nextDisk[clean.id] = clean;
-      else if (disk[clean.id]) nextDisk[clean.id] = disk[clean.id];
+
+      tools.sort((a, b) => {
+        const ha = Array.isArray(a.windows) && a.windows.length > 0 ? 0 : 1;
+        const hb = Array.isArray(b.windows) && b.windows.length > 0 ? 0 : 1;
+        if (ha !== hb) return ha - hb;
+        const ia = TOOL_ORDER.indexOf(a.id);
+        const ib = TOOL_ORDER.indexOf(b.id);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+      });
+
+      await writeDiskCache(nextDisk);
+      const out = {
+        ok: true,
+        fetchedAt: new Date().toISOString(),
+        cached: false,
+        cooldownRemainingSec: 0,
+        tools,
+      };
+      // 仅强制刷新更新 forceAt，避免后台轮询阻挡用户手动点刷新。
+      _cache = { at: Date.now(), forceAt: force ? Date.now() : (_cache.forceAt || 0), value: out };
+      writeLimitsSnapshotBestEffort(out);
+      emitLimitsUpdated(out);
+      return out;
+    } finally {
+      if (_inFlight === run) {
+        _inFlight = null;
+        _inFlightForce = false;
+      }
     }
-
-    tools.sort((a, b) => {
-      const ha = Array.isArray(a.windows) && a.windows.length > 0 ? 0 : 1;
-      const hb = Array.isArray(b.windows) && b.windows.length > 0 ? 0 : 1;
-      if (ha !== hb) return ha - hb;
-      const ia = TOOL_ORDER.indexOf(a.id);
-      const ib = TOOL_ORDER.indexOf(b.id);
-      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-    });
-
-    await writeDiskCache(nextDisk);
-    const out = {
-      ok: true,
-      fetchedAt: new Date().toISOString(),
-      cached: false,
-      cooldownRemainingSec: 0,
-      tools,
-    };
-    _cache = { at: Date.now(), forceAt: Date.now(), value: out };
-    return out;
   })();
 
-  try {
-    return await _inFlight;
-  } finally {
-    _inFlight = null;
-  }
+  _inFlight = run;
+  _inFlightForce = force;
+  return run;
 }
 
 function clearCacheForTest() {
   _cache = { at: 0, forceAt: 0, value: null };
   _inFlight = null;
-  _agyCliLastAt = 0;
+  _inFlightForce = false;
+  _agyCliOkAt = 0;
+  _agyCliFailAt = 0;
+  _agyCliFailStreak = 0;
+  _agyUnauthAt = 0;
+  _agyTimeoutBlockedAt = 0;
   _agyLastGood = null;
+  _lastSnapshotWriteAt = 0;
 }
 
 module.exports = {
   CACHE_TTL_MS,
   FORCE_COOLDOWN_MS,
+  AGY_CLI_FAIL_COOLDOWN_MS,
   fetchAllToolLimits,
+  getCachedToolLimits,
+  invalidateCache,
+  onLimitsUpdated,
+  writeLimitsSnapshotBestEffort,
   clearCacheForTest,
   normalizeClaudeUsage,
   parseCursorUsage,
@@ -1272,4 +1589,7 @@ module.exports = {
   parseCodexUsage,
   decodeKeyringPayload,
   expirePastWindows,
+  findAgyBin,
+  readAntigravity,
+  runAgyUsageCli,
 };

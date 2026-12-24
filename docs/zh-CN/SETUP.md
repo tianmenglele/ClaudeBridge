@@ -6,9 +6,9 @@
 
 1. **下载运行**：前往 **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** 下载 `ClaudeBridge-win-x64-v*.zip`，解压到任意目录后直接双击 **`ClaudeBridge.exe`**（内置便携 Node.js 与生产依赖；已有 `~/.claudebridge` / `~/.takt-ai` 配置自动保留）。
 2. **三步向导绑定 VPS & 本机目录**：填入 VPS SSH 连接信息、核验主机指纹并指定本机 1 个主项目目录 + 多个关联子目录（`_extra_dirs`），代码始终留在本机。
-3. **自由选择客户端与 AionUi 7 项增强补丁**：
-   - 在首页顶部或 **模块中心 (`/modules`)** 自由开关 **AionUi (ACP 隐身桥)**、**CloudCLI**、**Friday**、**原生 SSH 终端**，停用的模块开机不拉起隧道；
-   - 点击首页 **「自定义增强补丁…」**（或模块中心补丁面板），可自由勾选 **内联视频/音频与 B 站式垂直倍速 (`0.5x–2.0x`)**、**图片灯箱**、**图片复制下载**、**全格式文件粘贴 (`Ctrl+V` / 右键)**、**原生中文右键菜单**、**多 AI 额度胶囊**、**路径兼容** 7 项能力，并一键 **注册开机自愈 (`AionUi-Patch-Guard`)** 抵抗 AionUi 更新覆盖（也可点 **全不选 / 还原原版** 恢复官方文件）。
+3. **自由选择客户端与 AionUi 14 项增强补丁**：
+   - 在首页顶部或 **模块中心 (`/modules`)** 自由开关 **AionUi (ACP 隐身桥)**、**CloudCLI**、**原生 SSH 终端**（Friday 默认隐藏隔离，仅 `CLAUDEBRIDGE_ENABLE_FRIDAY=1` 时启用），停用的模块开机不拉起隧道；
+   - 点击首页 **「自定义增强补丁…」**（或模块中心补丁面板），可自由勾选 14 项增强能力（**视频/音频/附件内联播放**、**画廊表格排版与灯箱**、**图片复制/下载**、**全渠道粘贴拖拽与纯图直发**、**原生中文右键菜单**、**输入框快捷键与追问模式**、**AI 额度状态挂件**、**Windows 路径兼容**、**快速退出防闪退**、**团队顶栏极简图标**、**侧栏项目目录置顶与搜索**、**官方 Agents 连接按钮**、**AI 分工与规则面板**、**子代理徽章与一键清上下文**），并一键 **注册开机自愈 (`AionUi-Patch-Guard`)** 抵抗 AionUi 更新覆盖（也可点 **全不选 / 还原原版** 恢复官方文件）。
 4. **手机 5G 安全远程访问（5 层内核隔离 + mTLS）**：
    - 进入 **模块中心 → 手机 5G 安全远程访问**，点击 **一键部署到 VPS**：自动为你的 VPS 搭建独立网络命名空间 `aion_ns` + cBPF/TUN + 低权限 Caddy（自动 Let's Encrypt HTTPS + 零日志 + `mTLS`）+ 受限 Unix Socket 隧道，并按人现签双版 `.p12` 证书。
    - 网页端一键下载 `aion-client-modern.p12`（iOS 15+ / Android 11+）或 `aion-client-legacy.p12`（老旧 Android 兼容兜底）并点击 **复制证书导入密码**：
@@ -88,7 +88,7 @@ cp -R build/ClaudeBridge.app /Applications/
    - 本地目录 `~/.claudebridge/work` 已创建（或自动沿用已有 `~/.takt-ai/work`）
    - Mac Syncthing 文件夹已注册
    - **MCP 反向隧道**已建立（`ssh -R 18765…`）
-   - 服务器 `~/.claude.json` 写入 `mac-industrial` MCP（含 Token），`~/.claude/settings.json` 写入权限规则
+   - 服务器 `~/.claude.json` 写入 `takt-local-tools` MCP（macOS 旧节点兼容 `mac-industrial`，含 Token），`~/.claude/settings.json` 写入权限规则
    - **Syncthing 双向配对完成**（Mac 信任服务器、服务器信任 Mac、共享同一个文件夹 ID）
 4. 状态栏变绿：SSH（延迟）· Tailscale · MCP 隧道 · Syncthing。
 
@@ -106,9 +106,9 @@ cp -R build/ClaudeBridge.app /Applications/
 
 ## 6. 在 Claude 里使用 MCP 工具
 
-在已连接的服务器上启动 `claude`，输入 `/mcp`，应当看到 **mac-industrial** 已连接（23 个工具）。可以说“用 Metal 渲染这个 .blend 并保存 PNG”、“列出我 Mac 上的 USB 串口”。工具清单见 [MCP-TOOLS.md](../MCP-TOOLS.md)。
+在已连接的服务器上启动 `claude`，输入 `/mcp`，应当看到 **takt-local-tools**（macOS 旧节点兼容 **mac-industrial**）已连接（43 个工具）。工具清单见 [MCP-TOOLS.md](../MCP-TOOLS.md)。
 
-`mac_host_exec`（在你的 Mac 上执行任意 Shell）默认为**询问**，Claude 每次都要你确认。想预先放行：在 `~/.claudebridge/env` 加一行 `TAKT_AUTO_ALLOW_HOST_EXEC=1`，重启工作台并重新保存节点（规则是在保存节点时写到服务器的）。
+高危宿主机命令工具（旧节点 `mac_host_exec`）默认为**询问**，Claude 每次都要你确认。想预先放行：在 `~/.claudebridge/env` 加一行 `TAKT_AUTO_ALLOW_HOST_EXEC=1`，重启工作台并重新保存节点（规则是在保存节点时写到服务器的）。
 
 ## 排错
 
@@ -144,4 +144,4 @@ bash scripts/stop.sh
 rm -rf ~/.claudebridge ~/.takt-ai   # 全部本地数据（含 work 镜像！它们只是副本，原件在服务器上）
 ```
 
-服务器上如不再需要，删除 `~/.claude.json` 里的 `mac-industrial` 条目，以及 `~/.claude/settings.json` 里的 `mcp__mac-industrial*` 规则。
+服务器上如不再需要，删除 `~/.claude.json` 里的 `takt-local-tools`（或旧节点 `mac-industrial`）条目，以及 `~/.claude/settings.json` 里的对应权限规则。

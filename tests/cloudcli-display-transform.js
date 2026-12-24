@@ -3,7 +3,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const t = require('../server/cloudcli-display-transform');
+const t = require('../integrations/cloudcli/cloudcli-display-transform');
 
 function project(path, extra) {
   return {
@@ -17,28 +17,31 @@ function project(path, extra) {
 }
 
 const list = t.transformPayload('projects', [
-  project('/home/dev/work/XX', { sessionMeta: { total: 2 } }),
-  project('/home/dev/work/XX', { projectId: 'dup', displayName: 'XX', sessionMeta: { total: 1 } }),
-  project('/home/dev/work/Godot/XX', { sessionMeta: { total: 4 } }),
-  project('/home/dev/work/配套工具/tools/ai-collab-hub', { sessionMeta: { total: 4 } }),
+  project('/home/dev/work/my-app', { sessionMeta: { total: 2 } }),
+  project('/home/dev/work/my-app', { projectId: 'dup', displayName: 'my-app', sessionMeta: { total: 1 } }),
+  project('/home/dev/work/demo-engine/game', { sessionMeta: { total: 4 } }),
+  project('/home/dev/work/tools/collab-hub', { sessionMeta: { total: 4 } }),
   project('/home/dev/work', { displayName: 'work', sessionMeta: { total: 6 } }),
-  project('/home/dev/work/WF-E2E-1128', { sessionMeta: { total: 1 } }),
-  project('/home/dev/work/Godot/WF-E2E-1128', { sessionMeta: { total: 0 } }),
-  project('/home/dev/work/ai-collab-hub', { displayName: 'ai-collab-hub', sessionMeta: { total: 0 } }),
   project('/home/dev/work/beta', { displayName: '后端服务', sessionMeta: { total: 0 } }),
-]);
+], {
+  projectAliases: {
+    '/home/dev/work/my-app': '主工程示例',
+    '/home/dev/work/demo-engine/game': '引擎演示工程',
+    '/home/dev/work/tools/collab-hub': '协作工具示例',
+  },
+});
 
 assert.deepEqual(list.map((p) => p.displayName), [
-  '主工程(历史)',
-  'Godot 游戏主工程',
-  '多AI协同中心',
+  '主工程示例',
+  '引擎演示工程',
+  '协作工具示例',
   '云端工作区',
   '后端服务',
 ]);
 assert.equal(list.length, 5);
-assert.equal(list[0].projectId, 'pid-/home/dev/work/XX');
-assert.equal(list[0].fullPath, '/home/dev/work/XX');
-assert.equal(list[0].path, '/home/dev/work/XX');
+assert.equal(list[0].projectId, 'pid-/home/dev/work/my-app');
+assert.equal(list[0].fullPath, '/home/dev/work/my-app');
+assert.equal(list[0].path, '/home/dev/work/my-app');
 for (const name of list.map((p) => p.displayName)) {
   if (name === '后端服务') continue;
   assert.ok(name.length >= 4 && name.length <= 14, name);
@@ -73,7 +76,7 @@ assert.equal(t.shouldTransform('/api/projects/pid/sessions/abc/messages'), '');
 
 const constraint = [
   '【云桥台 · AIDeck 协同约束 · 方案 A 隐私防风控盾】',
-  '- 目标工程虚拟路径: /workspace/XX',
+  '- 目标工程虚拟路径: /workspace/my-app',
   '- 模式: discuss（只读）。仅可使用只读工具查看本机授权目录；禁止修改任何文件。',
   '- 严禁将源码或任何文件写入 / 同步到 VPS 本地磁盘。',
   '- 对外路径一律使用 /workspace、/extra/<alias>、/chats 虚拟路径。',
@@ -137,6 +140,6 @@ for (const sample of samples) {
 assert.equal(ctx.topic(constraint + '你是主脑。请直接调用协同中心完成派发并回执'), '直接调用协同中心完成派发并回');
 assert.equal(ctx.topic('主工程功能联调对话'), '');
 assert.equal(ctx.topic('【云桥台 · AIDeck 协同约束 · 方案 A 隐私防风控盾】'), '');
-assert.equal(ctx.topic('- 目标工程虚拟路径: /workspace/XX'), '');
+assert.equal(ctx.topic('- 目标工程虚拟路径: /workspace/my-app'), '');
 
 console.log('cloudcli-display-transform: ok');

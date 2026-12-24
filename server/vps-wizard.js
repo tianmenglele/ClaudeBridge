@@ -2108,10 +2108,32 @@ async function runRemoteScript(remoteCmd, { timeoutMs = 120000, keepTail = false
   if (!state.connection || !(state.fingerprint && state.fingerprint.confirmed)) {
     throw new Error('请先完成 SSH 连接与指纹确认');
   }
-  if (state.connection.authMethod === 'password' && !creds.hasUsableSecret(state.connection)) {
-    throw new Error('会话中没有可用 SSH 密码，请回向导重新输入');
+  let connForExec = state.connection;
+  if (connForExec.authMethod === 'password' && !creds.hasUsableSecret(connForExec)) {
+    let fallbackKey = '';
+    try {
+      const host = String(connForExec.host || '').trim();
+      const user = String(connForExec.user || 'root').trim() || 'root';
+      const port = Number(connForExec.port || 22) || 22;
+      const listed = sshConfig.listHosts();
+      const hosts = (listed && Array.isArray(listed.hosts)) ? listed.hosts : [];
+      const hit = hosts.find((h) => h && h.usable !== false && h.identityFile
+        && String(h.hostName || '').trim() === host
+        && Number(h.port || 22) === port
+        && (!h.user || String(h.user).trim() === user));
+      if (hit && hit.identityFile) {
+        let cand = String(hit.identityFile).trim().replace(/^["']|["']$/g, '');
+        if (cand === '~') cand = os.homedir();
+        else if (cand.startsWith('~/') || cand.startsWith('~\\')) cand = path.join(os.homedir(), cand.slice(2));
+        if (cand && fs.existsSync(cand)) fallbackKey = cand;
+      }
+    } catch { /* ignore sshConfig lookup failure */ }
+    if (!fallbackKey) {
+      throw new Error('会话中没有可用 SSH 密码，请回向导重新输入');
+    }
+    connForExec = { ...connForExec, authMethod: 'identityFile', identityFile: fallbackKey };
   }
-  const res = await sshExec.execCommand(state.connection, remoteCmd, { timeoutMs });
+  const res = await sshExec.execCommand(connForExec, remoteCmd, { timeoutMs });
   const out = `${res.stdout || ''}\n${res.stderr || ''}`;
   appendLog('maintain remote script exit=' + res.exitCode);
   const redacted = trust.redactSecrets(out);

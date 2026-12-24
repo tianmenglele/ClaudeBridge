@@ -6,8 +6,8 @@
 
 1. **Download & launch**: grab `ClaudeBridge-win-x64-v*.zip` from **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)**, extract it anywhere, and double-click **`ClaudeBridge.exe`** (bundles portable Node.js and production deps; preserves existing `~/.claudebridge` / `~/.takt-ai` state).
 2. **Complete the 3-step Wizard**: verify your VPS SSH host key and choose local project folders (`1 main dir + extra subdirs`), keeping all source code strictly on your PC.
-3. **Pick Clients & Customize the 7-Feature AionUi Patch**:
-   - Toggle **AionUi (ACP Stealth Bridge)**, **CloudCLI**, **Friday**, and **Native SSH Terminal** freely on Home or **`/modules`** (disabled modules never auto-start on boot).
+3. **Pick Clients & Customize the 14-Feature AionUi Patch**:
+   - Toggle **AionUi (ACP Stealth Bridge)**, **CloudCLI**, and **Native SSH Terminal** freely on Home or **`/modules`** (optional Friday integration stays hidden unless `CLAUDEBRIDGE_ENABLE_FRIDAY=1`; disabled modules never auto-start on boot).
    - Click **Customize patch…** on Home (or expand the patch panel on `/modules`) to independently toggle **inline video/audio + vertical speed menu (`0.5x–2.0x`)**, **lightbox**, **image copy/download**, **universal file paste**, **localized context menu**, **multi-AI quota pill**, and **path compat**, plus one-click **Register logon guard (`AionUi-Patch-Guard`)** so updates never wipe your enhancements (or uncheck all to restore vanilla AionUi).
 4. **5G Mobile Remote Access (5-Layer Kernel Isolation + mTLS)**:
    - Open **Modules → Mobile 5G remote** and click **Deploy to VPS** to automatically configure an isolated network namespace (`aion_ns` + cBPF/TUN), unprivileged Caddy (automatic Let's Encrypt HTTPS + zero access logs + strict `mTLS`), and a restricted Unix Socket reverse tunnel on your own VPS, plus freshly signed `modern` and `legacy` `.p12` client bundles.
@@ -88,7 +88,7 @@ First launch: right-click → **Open** (ad-hoc signed). The app launches `script
    - local folder `~/.claudebridge/work` created (or existing `~/.takt-ai/work` preserved)
    - Mac Syncthing folder registered
    - **MCP reverse tunnel** established (`ssh -R 18765…`)
-   - remote `~/.claude.json` gets the `mac-industrial` MCP server (with token), remote `~/.claude/settings.json` gets permission rules
+   - remote `~/.claude.json` gets the `takt-local-tools` MCP server (legacy macOS nodes: `mac-industrial`) with token, remote `~/.claude/settings.json` gets permission rules
    - **Syncthing paired in both directions** (Mac trusts the node, node trusts the Mac, same folder id)
 4. The status bar turns green: SSH (latency) · Tailscale · MCP tunnel · Syncthing.
 
@@ -106,9 +106,9 @@ Add more servers the same way — each gets its own local folder (`work2`, `work
 
 ## 6. Using the MCP tools from Claude
 
-On a connected server, start `claude` and run `/mcp` — you should see **mac-industrial** connected (23 tools). Ask for things like *"render this .blend with Metal and save the PNG"* or *"list my USB serial ports"*. Tool reference: [MCP-TOOLS.md](MCP-TOOLS.md).
+On a connected server, start `claude` and run `/mcp` — you should see **takt-local-tools** (legacy macOS nodes: **mac-industrial**) connected (43 tools). Tool reference: [MCP-TOOLS.md](MCP-TOOLS.md).
 
-The tool `mac_host_exec` (arbitrary shell on your Mac) is set to **ask** — Claude requests approval each time. To pre-approve it, add `TAKT_AUTO_ALLOW_HOST_EXEC=1` to `~/.claudebridge/env`, restart the workbench and re-save the node (the rule is written to the server when a node is saved).
+High-risk host shell execution (legacy `mac_host_exec`) is set to **ask** — Claude requests approval each time. To pre-approve it, add `TAKT_AUTO_ALLOW_HOST_EXEC=1` to `~/.claudebridge/env`, restart the workbench and re-save the node (the rule is written to the server when a node is saved).
 
 ## Troubleshooting
 
@@ -144,4 +144,4 @@ bash scripts/stop.sh
 rm -rf ~/.claudebridge ~/.takt-ai   # all local data (work mirrors included! they are copies, servers keep the originals)
 ```
 
-On each server, remove the `mac-industrial` entry from `~/.claude.json` and the `mcp__mac-industrial*` rules from `~/.claude/settings.json` if you no longer want them.
+On each server, remove the `takt-local-tools` (or legacy `mac-industrial`) entry from `~/.claude.json` and the corresponding rules from `~/.claude/settings.json` if you no longer want them.

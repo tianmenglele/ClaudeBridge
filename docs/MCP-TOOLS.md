@@ -1,14 +1,19 @@
 # MCP tools
 
-The local MCP server (`mcp-server/server.js`) exposes **23 tools** to Claude Code running on your servers. Server name in Claude: `mac-industrial` (tools appear as `mcp__mac-industrial__<tool>`).
+The local MCP server (`mcp-server/server.js`) exposes **43 tools** to Claude Code running on your servers. Cross-platform sessions use server name **`takt-local-tools`** (`mcp__takt-local-tools__<tool>`); legacy macOS industrial nodes still accept `mac-industrial`.
 
-Every tool is **optional and degrades gracefully**: if the application isn't installed, the call returns an error message and nothing else is affected. Paths under a node's remote work dir (e.g. `/home/dev/work/part.step`) are translated to that node's local mirror automatically, and outputs written into the mirror sync back to the server.
+Every tool is **optional and degrades gracefully**: if the application isn't installed, the call returns an error message and nothing else is affected. Virtual paths (`/workspace`, `/extra/<alias>`, `/chats`) are mapped strictly to authorized host roots so real drive letters and sensitive folders never leave your machine.
 
-> All tools run **as you, on your Mac**. Treat them like handing Claude a terminal on your laptop. See [SECURITY.md](SECURITY.md).
+> All tools run **as you, on your local host (Windows / macOS / Linux)**. Treat them like handing Claude a scoped terminal on your machine. See [SECURITY.md](SECURITY.md).
 
 | Group | Tool | What it does | Needs |
 |---|---|---|---|
-| **Blender** | `blender_run_python` | Run a headless `bpy` script (inline code or a `.py` in the work dir), optionally on a `.blend` | `/Applications/Blender.app` |
+| **Workspace & Files** | `local_tools_list`, `local_workspace_info`, `local_list_dir`, `local_search_files`, `local_read_file`, `local_edit_file`, `local_write_file` | Discover authorized roots and safely read/search/edit local files via virtual paths | – |
+| **Media & Dev** | `local_view_image`, `local_extract_video_frames`, `local_dev_run`, `local_custom_tool_run` | Inspect local images/video frames and run whitelisted dev/CLI commands | Optional ffmpeg/tools |
+| **Background Jobs** | `local_job_start`, `local_job_status`, `local_job_stop` | Run long-running local builds, tests, or captures asynchronously without hitting 60s tool timeouts | – |
+| **Godot** | `godot_check_project`, `godot_run_cli`, `godot_capture_frames`, `godot_open_editor` | Validate projects, run headless CLI jobs, capture GPU frames, or open Godot editor | Godot |
+| **Multi-Agent Routing** | `team_set_member_model`, `team_report_task_outcome` | Optional AionUi bridge tools to switch member models or record task outcome telemetry | AionUi bridge |
+| **Blender** | `blender_run_python` | Run a headless `bpy` script (inline code or a `.py` in the work dir), optionally on a `.blend` | Blender |
 | | `blender_render_image` | Render a `.blend` to PNG with EEVEE or Cycles (Metal GPU) | Blender |
 | | `blender_open_gui` | Open Blender's GUI on your desktop | Blender |
 | **FreeCAD** | `freecad_run_python` | Headless parametric modelling; exports `.FCStd` / `.step` / `.stl` | `/Applications/FreeCAD.app` |

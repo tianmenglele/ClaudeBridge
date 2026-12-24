@@ -84,10 +84,15 @@ main{flex:1;min-height:0;overflow:auto;padding:14px 20px 20px}
 .sec-title{margin:0;font-size:13px;font-weight:700;color:var(--label)}
 .sec-hint{margin:0;font-size:11.5px;color:var(--hint)}
 
-.mod-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.mod-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .mod-grid.caps{grid-template-columns:repeat(3,minmax(0,1fr))}
-@media (max-width:960px){.mod-grid.caps{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:860px){.mod-grid,.mod-grid.caps{grid-template-columns:1fr}}
+@media (max-width:1020px){.mod-grid,.mod-grid.caps{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.mod-grid,.mod-grid.caps{grid-template-columns:1fr}}
+#mod-acp-bridge{grid-column:1 / -1}
+.acp-split{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:12px;align-items:start}
+@media (max-width:900px){.acp-split{grid-template-columns:1fr}}
+.acp-col{display:grid;gap:8px;min-width:0}
+.mod-card.full-span{grid-column:1 / -1;min-height:0}
 
 .mod-card{
   position:relative;overflow:hidden;
@@ -212,17 +217,20 @@ button:disabled{opacity:.55;cursor:wait}
 <link rel="stylesheet" href="/claudebridge-shell.css">
 <script src="/claudebridge-i18n.js"></script>
 <script src="/claudebridge-shell.js"></script>
+<script src="/claudebridge-rules-modal.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html" data-i18n="nav.home">概览主页</a>
+  <a href="/home.html" data-i18n="nav.home">概览</a>
   <a href="/settings.html" data-i18n="nav.settings">目录与设置</a>
-  <a href="/bridge.html" data-i18n="nav.bridge">本机桥接</a>
+  <a href="/bridge.html" data-i18n="nav.bridge">本机工具</a>
   <a href="/modules" class="on" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html" data-i18n="nav.updates">组件更新</a>
-  <a href="/monitor.html" data-i18n="nav.monitor">环境监测</a>
-  <a href="/rescue.html" data-i18n="nav.rescue">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html" data-i18n="nav.updates">更新</a>
   <a href="/maintain.html" data-i18n="nav.maintain">远程维护</a>
-  <a href="/more.html" data-i18n="nav.more">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html" data-i18n="nav.monitor">环境检测</a>
+  <a href="/rescue.html" data-i18n="nav.rescue">网络修复</a>
+  <a href="/more.html" data-i18n="nav.more">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html" data-i18n="nav.reconfig">重新配置</a>
   <span class="zone-pill" data-i18n="nav.zone">日常工具</span>
@@ -231,8 +239,8 @@ button:disabled{opacity:.55;cursor:wait}
   <div class="shell">
     <div class="page-top">
       <div class="page-top-left">
-        <h1 data-i18n="modules.title">模块中心</h1>
-        <p data-i18n="modules.lead">自由选择客户端入口与能力扩展；关闭后主启动不会自动拉起对应隧道。</p>
+        <h1 data-i18n="modules.title">模块</h1>
+        <p data-i18n="modules.lead">按需开启或关闭功能模块，停用后启动时不拉起对应服务。</p>
       </div>
       <div class="page-top-right">
         <span class="stat-pill" id="modulesHealthPill"><span class="dot"></span><span id="modulesHealthText" data-i18n="modules.status.loading">加载中</span></span>
@@ -247,7 +255,7 @@ button:disabled{opacity:.55;cursor:wait}
         </span>
         <span class="preset-txt">
           <span class="preset-name" data-i18n="modules.preset.aionui">AionUi 多 AI 团队</span>
-          <span class="preset-desc" data-i18n="modules.preset.aionuiDesc">ACP + 本机工具；停用 CloudCLI / Friday</span>
+          <span class="preset-desc" data-i18n="modules.preset.aionuiDesc">ACP + 本机工具；停用 CloudCLI</span>
         </span>
         <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
       </button>
@@ -257,7 +265,7 @@ button:disabled{opacity:.55;cursor:wait}
         </span>
         <span class="preset-txt">
           <span class="preset-name" data-i18n="modules.preset.cloudcli">CloudCLI 网页工作台</span>
-          <span class="preset-desc" data-i18n="modules.preset.cloudcliDesc">CloudCLI + ACP + 本机工具；停用 Friday</span>
+          <span class="preset-desc" data-i18n="modules.preset.cloudcliDesc">CloudCLI + ACP + 本机工具</span>
         </span>
         <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
       </button>
@@ -267,7 +275,7 @@ button:disabled{opacity:.55;cursor:wait}
         </span>
         <span class="preset-txt">
           <span class="preset-name" data-i18n="modules.preset.all">全客户端并行</span>
-          <span class="preset-desc" data-i18n="modules.preset.allDesc">同时开启 ACP / CloudCLI / Friday / 终端</span>
+          <span class="preset-desc" data-i18n="modules.preset.allDesc">同时开启 ACP / CloudCLI / 终端</span>
         </span>
         <span class="preset-badge" data-i18n="modules.preset.active">当前生效</span>
       </button>
@@ -276,7 +284,7 @@ button:disabled{opacity:.55;cursor:wait}
     <section aria-labelledby="secClients">
       <div class="sec-head">
         <h2 class="sec-title" id="secClients" data-i18n="modules.sec.clients">客户端入口（自由选择）</h2>
-        <p class="sec-hint" data-i18n="modules.sec.clientsHint">ACP / CloudCLI / Friday / 原生终端可并存或单独开关。</p>
+        <p class="sec-hint" data-i18n="modules.sec.clientsHint">ACP / CloudCLI / 原生终端可并存或单独开关。</p>
       </div>
       <div class="mod-grid" id="clientGrid"></div>
     </section>
@@ -315,7 +323,7 @@ button:disabled{opacity:.55;cursor:wait}
       stopRemote: false
     },
     all: {
-      enable: ['acp-bridge', 'cloudcli', 'friday', 'terminal', 'local-tools-mcp', 'safe-browser'],
+      enable: ['acp-bridge', 'cloudcli', 'terminal', 'local-tools-mcp', 'safe-browser'],
       disable: [],
       stopRemote: false
     }
@@ -386,7 +394,7 @@ button:disabled{opacity:.55;cursor:wait}
     var mounts = (acp.sandbox && Array.isArray(acp.sandbox.mounts)) ? acp.sandbox.mounts.length : 0;
     var ap = acp.aionuiPatch || {};
     var feat = ap.features || {};
-    var featTotal = (Array.isArray(ap.featureCatalog) && ap.featureCatalog.length) || Object.keys(feat).length || 7;
+    var featTotal = (Array.isArray(ap.featureCatalog) && ap.featureCatalog.length) || Object.keys(feat).length || 14;
     var featOn = Object.keys(feat).filter(function (k) { return feat[k] !== false; }).length;
     var patchCls = !ap.exists ? '' : (ap.upToDate ? 'ok' : 'warn');
     var patchTxt = !ap.exists ? '未找到' : (ap.upToDate ? ('已生效 ' + featOn + '/' + featTotal) : ('待应用 ' + featOn + '/' + featTotal));
@@ -414,8 +422,28 @@ button:disabled{opacity:.55;cursor:wait}
   function simpleChipsHtml(mod) {
     var enabled = !!(mod && mod.enabled);
     var label = enabled ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用');
-    if (enabled && mod.health === 'degraded') label = t('modules.degraded', '状态降级');
-    return '<div class="chip-row"><span class="chip ' + (enabled ? (mod.health === 'degraded' ? 'warn' : 'ok') : '') + '">' + label + '</span></div>';
+    var cls = enabled ? 'ok' : '';
+    if (enabled && mod.health === 'degraded') {
+      label = t('modules.degraded', '状态降级');
+      cls = 'warn';
+    } else if (enabled && mod.health === 'pending') {
+      label = t('modules.pending', '检测中');
+      cls = '';
+    }
+    return '<div class="chip-row"><span class="chip ' + cls + '">' + label + '</span></div>';
+  }
+
+  function escapeHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function apiErrMsg(json, fallback) {
+    return (json && (json.message || json.error)) || fallback;
   }
 
   function renderCard(mod) {
@@ -427,21 +455,88 @@ button:disabled{opacity:.55;cursor:wait}
     var desc = isEn() ? (mod.descEn || mod.descZh) : (mod.descZh || mod.descEn);
     var statusLabel = enabled ? t('modules.enabled', '已启用') : t('modules.disabled', '已停用');
     if (mod.health === 'degraded') statusLabel = t('modules.degraded', '状态降级');
+    else if (enabled && mod.health === 'pending') statusLabel = t('modules.pending', '检测中');
     var icon = ICONS[mod.id] || ICONS.terminal;
 
     var body = '';
     if (mod.id === 'acp-bridge') {
       var ap = (state.acp && state.acp.aionuiPatch) || {};
       var cat = Array.isArray(ap.featureCatalog) ? ap.featureCatalog : [];
+      var cats = Array.isArray(ap.featureCategories) && ap.featureCategories.length
+        ? ap.featureCategories
+        : [
+          { id: 'fix', labelZh: '缺陷与体验修复', descZh: '路径、粘贴与右键基础体验修复' },
+          { id: 'ui', labelZh: '媒体与界面美化', descZh: '音视频播放、画廊排版、侧栏项目置顶、团队顶栏与 Agents 管理增强' },
+          { id: 'widget', labelZh: '云桥台挂件入口', descZh: '实时额度与多端分工规则内嵌入口' },
+        ];
       var feat = ap.features || {};
-      var featBoxes = cat.map(function (item) {
-        var on = feat[item.id] !== false;
-        return '<label class="chk" style="display:flex;align-items:flex-start;gap:7px;padding:4px 6px;border-radius:6px;background:rgba(255,255,255,.02)">'
-          + '<input type="checkbox" class="aion-patch-cb" value="' + item.id + '"' + (on ? ' checked' : '') + '/>'
-          + '<span><b style="color:#eef2f8">' + (item.labelZh || item.id) + '</b><br><span style="font-size:10.5px;color:#8f9db5">' + (item.descZh || '') + '</span></span>'
-          + '</label>';
+      var featBoxes = cats.map(function (cMeta) {
+        var subItems = cat.filter(function (it) { return (it.category || 'ui') === cMeta.id; });
+        if (!subItems.length) return '';
+        var rowsHtml = subItems.map(function (item) {
+          var on = feat[item.id] !== false;
+          return '<label class="patch-item-row">'
+            + '<input type="checkbox" class="aion-patch-cb" value="' + escapeHtml(item.id) + '" data-patch-cat="' + escapeHtml(item.category || 'ui') + '"' + (on ? ' checked' : '') + '/>'
+            + '<span class="patch-item-body"><span class="patch-item-name">' + escapeHtml(item.labelZh || item.id) + '</span>'
+            + '<span class="patch-item-desc">' + escapeHtml(item.descZh || '') + '</span></span>'
+            + '</label>';
+        }).join('');
+        return '<div class="patch-cat-group">'
+          + '<div class="patch-cat-head"><span class="patch-cat-title">' + escapeHtml(cMeta.labelZh || cMeta.id) + '</span>'
+          + '<span class="patch-cat-desc">' + escapeHtml(cMeta.descZh || '') + '</span></div>'
+          + '<div class="patch-cat-grid">' + rowsHtml + '</div>'
+          + '</div>';
       }).join('');
+      if (!featBoxes && cat.length) {
+        featBoxes = cat.map(function (item) {
+          var on = feat[item.id] !== false;
+          return '<label class="patch-item-row"><input type="checkbox" class="aion-patch-cb" value="' + escapeHtml(item.id) + '" data-patch-cat="' + escapeHtml(item.category || 'ui') + '"' + (on ? ' checked' : '') + '/><span class="patch-item-body"><span class="patch-item-name">' + escapeHtml(item.labelZh || item.id) + '</span><span class="patch-item-desc">' + escapeHtml(item.descZh || '') + '</span></span></label>';
+        }).join('');
+      }
       var ar = (state.acp && state.acp.aionuiRemote) || {};
+      var plug = (state.acp && state.acp.aionuiPlugin) || {};
+      var plugActive = !!(plug.installed && plug.enabled);
+      var plugBadgeCls = plugActive ? 'ok' : (plug.installed ? 'warn' : '');
+      var plugBadgeTxt = plugActive
+        ? ('已安装 v' + (plug.version || '1.0.0'))
+        : (plug.installed ? '已停用' : '未安装');
+      var plugSrcMap = {
+        local: '本地目录',
+        bundled: '随包内置',
+        sibling: '本地同级包',
+        github: 'GitHub Release',
+        env: '环境变量指定',
+        managed: '托管目录',
+        none: '未安装',
+        env_disabled: '环境变量禁用',
+      };
+      var plugSrcTxt = plugSrcMap[plug.source] || plug.source || '未安装';
+      var plugDefaultSrc = plug.hasSibling ? 'local' : (plug.source === 'github' ? 'github' : 'auto');
+      var plugTargetVal = plugDefaultSrc === 'github'
+        ? (plug.githubRepo || 'tianmenglele/aionui-bridge-plugin')
+        : (plug.source === 'bundled' && !plug.hasSibling ? '' : (plug.localSourcePath || plug.siblingDir || ''));
+      var plugCardHtml = '<div class="export-panel" id="aionuiPluginCard">'
+        + '<div class="export-row" id="aionui-plugin" style="justify-content:space-between">'
+        + '<span style="font-size:12px;font-weight:700;color:#dce8ff">AionUi 增强插件</span>'
+        + '<span class="pill ' + plugBadgeCls + '"><span class="dot"></span>' + escapeHtml(plugBadgeTxt) + '</span>'
+        + '</div>'
+        + '<div style="font-size:11px;color:var(--muted)">来源：' + escapeHtml(plugSrcTxt) + (plug.hasSibling ? (' · 发现同级包 v' + escapeHtml(plug.siblingVersion || '')) : '') + (plug.loadError ? (' · 错误：' + escapeHtml(plug.loadError)) : '') + '</div>'
+        + '<div class="export-row">'
+        + '<select id="aionPluginSource" aria-label="Plugin source">'
+        + '<option value="auto"' + (plugDefaultSrc === 'auto' ? ' selected' : '') + '>自动检测</option>'
+        + '<option value="local"' + (plugDefaultSrc === 'local' ? ' selected' : '') + '>本地目录</option>'
+        + '<option value="github"' + (plugDefaultSrc === 'github' ? ' selected' : '') + '>GitHub Release</option>'
+        + '</select>'
+        + '<input type="text" id="aionPluginTarget" placeholder="留空自动探测 / 或填本地路径或 owner/repo" value="' + escapeHtml(plugTargetVal) + '" style="flex:1;min-width:160px;padding:5px 8px;border-radius:7px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8;font-size:11.5px"/>'
+        + '</div>'
+        + '<div class="export-row">'
+        + '<button type="button" class="primary" data-act="aion-plugin-install">' + (plug.installed ? '检查并更新插件' : '一键安装插件') + '</button>'
+        + (plug.installed ? '<button type="button" data-act="aion-plugin-toggle">' + (plug.enabled ? '停用插件' : '启用插件') + '</button>' : '')
+        + (plug.installed ? '<button type="button" class="ghost" data-act="aion-plugin-uninstall">卸载插件</button>' : '')
+        + '</div>'
+        + (plug.installed ? '<label class="chk"><input type="checkbox" id="chkRestoreAionOnUninstall"/> 卸载前先还原 AionUi 原版 app.asar</label>' : '')
+        + '<p class="note" id="aionPluginNote"></p>'
+        + '</div>';
       var remoteOpen = location.hash === '#aion-remote' ? ' open' : '';
       var urlTxt = ar.url || '尚未生成 HTTPS 域名';
       var tunTxt = ar.tunnelAlive
@@ -455,46 +550,15 @@ button:disabled{opacity:.55;cursor:wait}
           + (ar.p12Password ? '<button type="button" class="ghost" data-act="aion-remote-copypass">复制证书导入密码</button>' : '')
           + '</div>';
       }
-      body = acpChipsHtml(state.acp)
+      body = '<div class="acp-split">'
+        + '<div class="acp-col">'
+        + acpChipsHtml(state.acp)
         + '<div class="mod-actions primary-row">'
         + '<button type="button" class="primary" data-act="open-aionui">▶ ' + t('modules.acp.openAion', '启动 AionUi') + '</button>'
         + '<button type="button" data-act="sync-aionui">' + t('modules.acp.syncAion', '一键接入 AionUi') + '</button>'
         + '<button type="button" data-act="sync-mounts">' + t('modules.acp.syncMounts', '同步隐私白名单') + '</button>'
         + '<button type="button" class="ghost" data-act="sync-vps-guide">同步 VPS 媒体规则</button>'
-        + '<button type="button" class="ghost" data-act="register-aion-guard">注册开机自愈</button>'
         + '</div>'
-        + '<details class="export-panel" id="aionPatchDetails">'
-        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">AionUi 增强补丁 · 功能自由勾选（自由开启 / 关闭每项功能）</summary>'
-        + '<div style="display:grid;gap:5px;margin-top:4px">' + (featBoxes || '<span class="hint">未检测到 AionUi 功能清单</span>') + '</div>'
-        + '<div class="export-row">'
-        + '<button type="button" class="ghost" data-act="aion-patch-all">全选</button>'
-        + '<button type="button" class="ghost" data-act="aion-patch-media">仅媒体与路径</button>'
-        + '<button type="button" class="ghost" data-act="aion-patch-none">全不选</button>'
-        + '<button type="button" data-act="aion-patch-save">仅保存勾选</button>'
-        + '<button type="button" class="primary" data-act="aion-patch-apply">保存并应用补丁</button>'
-        + '<button type="button" class="ghost" data-act="aion-patch-uninstall">还原原版</button>'
-        + '</div>'
-        + '</details>'
-        + '<details class="export-panel" id="aionRemoteDetails"' + remoteOpen + '>'
-        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">手机 5G 安全远程访问（5 层内核隔离 + mTLS 双向证书）</summary>'
-        + '<div class="export-row" style="font-size:11.5px;color:#b7c5db">'
-        + '<span>访问地址：<code id="aionRemoteUrlCode">' + urlTxt + '</code> · ' + tunTxt + '</span>'
-        + (ar.url ? '<button type="button" class="ghost" data-act="aion-remote-copyurl">复制地址</button>' : '')
-        + '</div>'
-        + '<div class="export-row">'
-        + '<label class="chk">端口 <input type="number" id="aionRemotePort" min="1024" max="65535" value="' + (ar.port || 24443) + '" style="width:78px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
-        + '<label class="chk">域名(可选) <input type="text" id="aionRemoteDomain" placeholder="留空自动生成 sslip.io" value="' + (ar.domain || '') + '" style="width:190px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
-        + '</div>'
-        + '<div class="export-row">'
-        + '<button type="button" data-act="aion-remote-probe">探测/同步 VPS</button>'
-        + '<button type="button" class="primary" data-act="aion-remote-setup">一键部署到 VPS</button>'
-        + '<button type="button" data-act="aion-remote-toggle">' + (ar.tunnelAlive ? '停止托管隧道' : '启动远程隧道') + '</button>'
-        + '<button type="button" class="ghost" data-act="aion-remote-audit">防泄露自检</button>'
-        + '<button type="button" class="ghost" data-act="aion-remote-rotate">轮换手机证书</button>'
-        + '</div>'
-        + dlLinks
-        + '<p class="note" id="aionRemoteNote"></p>'
-        + '</details>'
         + '<div class="export-panel">'
         + '<div class="export-row">'
         + '<select id="acpExportClient" aria-label="ACP export client">'
@@ -505,7 +569,47 @@ button:disabled{opacity:.55;cursor:wait}
         + '</div>'
         + '<pre class="export-box" id="acpExportBox"></pre>'
         + '</div>'
-        + '<p class="note" id="acpNote"></p>';
+        + '<p class="note" id="acpNote"></p>'
+        + '</div>'
+        + '<div class="acp-col">'
+        + plugCardHtml
+        + (plugActive
+          ? ('<details class="export-panel" id="aionPatchDetails">'
+        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">AionUi 增强补丁 · 分组自由勾选（修复 / 美化 / 挂件）</summary>'
+        + '<div style="display:grid;gap:7px;margin-top:4px">' + (featBoxes || '<span class="hint">未检测到 AionUi 功能清单</span>') + '</div>'
+        + '<div class="export-row">'
+        + '<button type="button" class="ghost" data-act="aion-patch-all">全选</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-media">仅修复与媒体</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-none">全不选</button>'
+        + '<button type="button" class="ghost" data-act="register-aion-guard">注册补丁自愈任务</button>'
+        + '<button type="button" data-act="aion-patch-save">仅保存勾选</button>'
+        + '<button type="button" class="primary" data-act="aion-patch-apply">保存并应用补丁</button>'
+        + '<button type="button" class="ghost" data-act="aion-patch-uninstall">还原原版</button>'
+        + '</div>'
+        + '</details>'
+        + '<details class="export-panel" id="aionRemoteDetails"' + remoteOpen + '>'
+        + '<summary style="cursor:pointer;font-size:12px;font-weight:650;color:#cfe0ff">手机 5G 安全远程访问（5 层内核隔离 + mTLS 双向证书）</summary>'
+        + '<div class="export-row" style="font-size:11.5px;color:#b7c5db">'
+        + '<span>访问地址：<code id="aionRemoteUrlCode">' + escapeHtml(urlTxt) + '</code> · ' + escapeHtml(tunTxt) + '</span>'
+        + (ar.url ? '<button type="button" class="ghost" data-act="aion-remote-copyurl">复制地址</button>' : '')
+        + '</div>'
+        + '<div class="export-row">'
+        + '<label class="chk">端口 <input type="number" id="aionRemotePort" min="1024" max="65535" value="' + escapeHtml(ar.port || 24443) + '" style="width:78px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
+        + '<label class="chk">域名(可选) <input type="text" id="aionRemoteDomain" placeholder="留空自动生成 sslip.io" value="' + escapeHtml(ar.domain || '') + '" style="width:190px;padding:4px 6px;border-radius:6px;border:1px solid rgba(255,255,255,.12);background:#121824;color:#eef2f8"/></label>'
+        + '</div>'
+        + '<div class="export-row">'
+        + '<button type="button" data-act="aion-remote-probe">探测/同步 VPS</button>'
+        + '<button type="button" class="primary" data-act="aion-remote-setup">一键部署到 VPS</button>'
+        + '<button type="button" data-act="aion-remote-toggle">' + (ar.tunnelAlive ? '停止托管隧道' : '启动远程隧道') + '</button>'
+        + '<button type="button" class="ghost" data-act="aion-remote-audit">防泄露自检</button>'
+        + '<button type="button" class="ghost" data-act="aion-remote-rotate">轮换手机证书</button>'
+        + '</div>'
+        + dlLinks
+        + '<p class="note" id="aionRemoteNote"></p>'
+        + '</details>')
+          : '<div class="export-panel" style="font-size:11.5px;color:var(--muted)">安装并启用上方「AionUi 增强插件」后，即可使用补丁分组勾选、团队分工实时看板、数据库瘦身与 5G 远程访问功能。</div>')
+        + '</div>'
+        + '</div>';
     } else if (mod.id === 'cloudcli') {
       body = cloudcliChipsHtml(mod)
         + '<div class="stop-row">'
@@ -529,7 +633,7 @@ button:disabled{opacity:.55;cursor:wait}
     } else {
       body = simpleChipsHtml(mod)
         + '<div class="mod-actions">'
-        + '<a class="btn" href="' + (mod.configHref || '#') + '">' + t('modules.openConfig', '打开配置') + '</a>'
+        + '<a class="btn" href="' + escapeHtml(mod.configHref || '#') + '">' + t('modules.openConfig', '打开配置') + '</a>'
         + '</div>';
     }
 
@@ -537,11 +641,11 @@ button:disabled{opacity:.55;cursor:wait}
       '<div class="mod-hd">'
       + '<div class="mod-hd-left">'
       + '<span class="mod-ico" aria-hidden="true">' + icon + '</span>'
-      + '<div><h3 class="mod-title">' + name + '</h3><p class="mod-desc">' + desc + '</p></div>'
+      + '<div><h3 class="mod-title">' + escapeHtml(name) + '</h3><p class="mod-desc">' + escapeHtml(desc) + '</p></div>'
       + '</div>'
       + '<div class="mod-hd-right">'
-      + '<span class="' + pillClass(mod.health, enabled) + '"><span class="dot"></span>' + statusLabel + '</span>'
-      + '<button type="button" class="toggle' + (enabled ? ' on' : '') + '" data-act="toggle" data-id="' + mod.id + '" aria-pressed="' + (enabled ? 'true' : 'false') + '" title="toggle"></button>'
+      + '<span class="' + pillClass(mod.health, enabled) + '"><span class="dot"></span>' + escapeHtml(statusLabel) + '</span>'
+      + '<button type="button" class="toggle' + (enabled ? ' on' : '') + '" data-act="toggle" data-id="' + escapeHtml(mod.id) + '" aria-pressed="' + (enabled ? 'true' : 'false') + '" title="toggle"></button>'
       + '</div>'
       + '</div>'
       + body;
@@ -553,12 +657,21 @@ button:disabled{opacity:.55;cursor:wait}
     var pill = document.getElementById('modulesHealthPill');
     var text = document.getElementById('modulesHealthText');
     if (!pill || !text) return;
-    var mods = state.modules || [];
-    var enabled = mods.filter(function (m) { return m && m.enabled; }).length;
-    var total = mods.length || 7;
+    var mods = (state.modules || []).filter(function (m) {
+      return m && m.hidden !== true && m.id !== 'friday';
+    });
+    var enabled = mods.filter(function (m) { return !!m.enabled; }).length;
+    var total = mods.length || 6;
     text.textContent = t('modules.status.enabledCount', '已启用') + ' ' + enabled + ' / ' + total;
-    var degraded = mods.some(function (m) { return m && m.enabled && m.health === 'degraded'; });
+    var degraded = mods.some(function (m) { return !!m.enabled && m.health === 'degraded'; });
     pill.className = 'stat-pill' + (degraded ? ' warn' : (enabled ? '' : ' bad'));
+  }
+
+  function activePresetIds(ids) {
+    var hasFriday = !!findMod('friday');
+    return (ids || []).filter(function (id) {
+      return id !== 'friday' || hasFriday;
+    });
   }
 
   function updatePresetHighlight() {
@@ -567,9 +680,11 @@ button:disabled{opacity:.55;cursor:wait}
     document.querySelectorAll('.preset-btn[data-preset]').forEach(function (btn) {
       var key = btn.getAttribute('data-preset');
       var p = PRESETS[key];
+      var enList = p ? activePresetIds(p.enable) : [];
+      var disList = p ? activePresetIds(p.disable) : [];
       var match = !!p
-        && p.enable.every(function (id) { return !!map[id]; })
-        && p.disable.every(function (id) { return !map[id]; });
+        && enList.every(function (id) { return !!map[id]; })
+        && disList.every(function (id) { return !map[id]; });
       btn.classList.toggle('active', match);
     });
   }
@@ -581,14 +696,68 @@ button:disabled{opacity:.55;cursor:wait}
     clientGrid.innerHTML = '';
     capGrid.innerHTML = '';
     (state.modules || []).forEach(function (mod) {
-      if (!mod) return;
+      if (!mod || mod.hidden === true || mod.id === 'friday') return;
       var card = renderCard(mod);
       if (mod.category === 'capability') capGrid.appendChild(card);
       else clientGrid.appendChild(card);
     });
+    renderRulesCoreCard(capGrid);
     updateHealthPill();
     updatePresetHighlight();
     bindActions();
+  }
+
+  function renderRulesCoreCard(capGrid) {
+    var old = document.getElementById('modRulesCoreCard');
+    if (old && old.parentNode) old.parentNode.removeChild(old);
+    var card = document.createElement('article');
+    card.className = 'mod-card on full-span';
+    card.id = 'modRulesCoreCard';
+    card.innerHTML = ''
+      + '<div class="mod-hd">'
+      + '  <div class="mod-hd-left">'
+      + '    <span class="mod-ico" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.4 14.4 4.6v4c0 3.6-2.3 6.2-5.4 7-3.1-.8-5.4-3.4-5.4-7v-4L9 2.4z" stroke="currentColor" stroke-width="1.4"/><path d="M6.6 9.1 8.2 10.7 11.6 7.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+      + '    <div><h3 class="mod-title">AI 规则同步</h3><p class="mod-desc">让 Cursor、Antigravity、AionUi 和 VPS Claude 共用同一套规则与文件保护锁</p></div>'
+      + '  </div>'
+      + '  <div class="mod-hd-right">'
+      + '    <span class="pill ok" id="modRulesStatusPill"><span class="dot"></span>检测中</span>'
+      + '  </div>'
+      + '</div>'
+      + '<div class="chip-row" id="modRulesChips"><span class="chip">正在读取规则同步状态…</span></div>'
+      + '<div class="mod-actions primary-row">'
+      + '  <button type="button" class="primary" id="btnOpenRulesCoreModal">管理规则</button>'
+      + '</div>';
+    capGrid.appendChild(card);
+    var openBtn = document.getElementById('btnOpenRulesCoreModal');
+    if (openBtn) {
+      openBtn.onclick = function () {
+        if (window.ClaudeBridgeRulesModal && typeof window.ClaudeBridgeRulesModal.open === 'function') {
+          window.ClaudeBridgeRulesModal.open({ onSaved: function () { refreshRulesSummary(); } });
+        }
+      };
+    }
+    refreshRulesSummary();
+  }
+
+  function refreshRulesSummary() {
+    if (!window.ClaudeBridgeRulesModal || typeof window.ClaudeBridgeRulesModal.fetchSummary !== 'function') return;
+    window.ClaudeBridgeRulesModal.fetchSummary().then(function (sum) {
+      var pill = document.getElementById('modRulesStatusPill');
+      var chips = document.getElementById('modRulesChips');
+      if (pill) {
+        pill.className = 'pill ' + (sum.configured ? 'ok' : '');
+        pill.innerHTML = '<span class="dot"></span>' + (sum.configured ? '已激活' : '未配置');
+      }
+      if (chips) {
+        chips.innerHTML = ''
+          + '<span class="chip ok"><b>全局规则</b> · ' + (sum.enabledRuleCount || 0) + '/' + (sum.totalRuleCount || 8) + '</span>'
+          + '<span class="chip"><b>文件保护锁</b> · ' + (sum.protectedCount || 0) + ' 项</span>'
+          + '<span class="chip ' + (sum.guardExists ? 'ok' : 'warn') + '"><b>Python 守卫</b> · ' + (sum.guardExists ? '就绪' : '待生成') + '</span>'
+          + '<span class="chip ' + (sum.cursorHookReady ? 'ok' : '') + '"><b>Cursor</b> · ' + (sum.cursorHookReady ? '已挂载' : '未挂载') + '</span>'
+          + '<span class="chip ' + (sum.antigravityHookReady ? 'ok' : '') + '"><b>Antigravity</b> · ' + (sum.antigravityHookReady ? '已挂载' : '未挂载') + '</span>'
+          + '<span class="chip ' + (sum.aionUiConnected ? 'ok' : '') + '"><b>AionUi 适配器</b> · ' + (sum.aionUiConnected ? '已连接' : '未检测到') + '</span>';
+      }
+    }).catch(function () {});
   }
 
   function bindActions() {
@@ -626,7 +795,7 @@ button:disabled{opacity:.55;cursor:wait}
       method: 'POST',
       body: JSON.stringify(body),
     });
-    if (tr.status >= 400) throw new Error((tr.json && tr.json.error) || ('HTTP ' + tr.status));
+    if (tr.status >= 400) throw new Error(apiErrMsg(tr.json, 'HTTP ' + tr.status));
     return tr.json;
   }
 
@@ -637,13 +806,15 @@ button:disabled{opacity:.55;cursor:wait}
     if (btn) btn.disabled = true;
     try {
       var i;
-      for (i = 0; i < preset.enable.length; i++) {
-        var enId = preset.enable[i];
+      var enList = activePresetIds(preset.enable);
+      var disList = activePresetIds(preset.disable);
+      for (i = 0; i < enList.length; i++) {
+        var enId = enList[i];
         var curEn = findMod(enId);
         if (!curEn || !curEn.enabled) await setModule(enId, true, false);
       }
-      for (i = 0; i < preset.disable.length; i++) {
-        var offId = preset.disable[i];
+      for (i = 0; i < disList.length; i++) {
+        var offId = disList[i];
         var curOff = findMod(offId);
         if (!curOff || curOff.enabled) await setModule(offId, false, !!(preset.stopRemote && offId === 'cloudcli'));
       }
@@ -705,7 +876,7 @@ button:disabled{opacity:.55;cursor:wait}
         var sm = await api('/api/acp/sync-mounts', { method: 'POST', body: '{}' });
         var smsg = sm.json && sm.json.ok
           ? (t('modules.acp.syncOk', '白名单已同步') + ' · mounts=' + (sm.json.mountCount || 0))
-          : ((sm.json && sm.json.error) || t('modules.acp.syncFail', '同步失败'));
+          : apiErrMsg(sm.json, t('modules.acp.syncFail', '同步失败'));
         setNote(document.getElementById('acpNote'), smsg, sm.json && sm.json.ok ? 'ok' : 'err');
         toast(smsg, sm.json && sm.json.ok ? 'ok' : 'err');
         await refresh();
@@ -715,7 +886,7 @@ button:disabled{opacity:.55;cursor:wait}
         var sa = await api('/api/acp/sync-aionui', { method: 'POST', body: JSON.stringify({ allowRestart: false }) });
         var amsg = sa.json && sa.json.ok
           ? t('modules.acp.aionSynced', '已同步到 AionUi（VPS Claude 主脑已就绪，重启 AionUi 即可生效）')
-          : ((sa.json && sa.json.error) || t('modules.acp.syncFail', '同步失败'));
+          : apiErrMsg(sa.json, t('modules.acp.syncFail', '同步失败'));
         setNote(document.getElementById('acpNote'), amsg, sa.json && sa.json.ok ? 'ok' : 'err');
         toast(amsg, sa.json && sa.json.ok ? 'ok' : 'err');
         if (sa.json && sa.json.ok) await refresh();
@@ -723,25 +894,63 @@ button:disabled{opacity:.55;cursor:wait}
       }
       if (act === 'sync-vps-guide') {
         var sg = await api('/api/acp/sync-vps-guide', { method: 'POST', body: '{}' });
-        var gmsg = (sg.json && sg.json.ok) ? '已同步 VPS Claude AionUi 媒体直发规则' : ((sg.json && sg.json.error) || '同步失败');
+        var gmsg = (sg.json && sg.json.ok) ? '已同步 VPS Claude AionUi 媒体直发规则' : apiErrMsg(sg.json, '同步失败');
         setNote(document.getElementById('acpNote'), gmsg, (sg.json && sg.json.ok) ? 'ok' : 'err');
         toast(gmsg, (sg.json && sg.json.ok) ? 'ok' : 'err');
         return;
       }
+      if (act === 'aion-plugin-install' || act === 'aion-plugin-toggle' || act === 'aion-plugin-uninstall') {
+        var pNote = document.getElementById('aionPluginNote');
+        if (act === 'aion-plugin-install') {
+          var srcSel = (document.getElementById('aionPluginSource') || {}).value || 'auto';
+          var targetRaw = String((document.getElementById('aionPluginTarget') || {}).value || '').trim();
+          var payload = { source: srcSel };
+          if (srcSel === 'local' && targetRaw) payload.path = targetRaw;
+          else if (srcSel === 'github' && targetRaw) payload.repo = targetRaw;
+          var pi = await api('/api/plugins/aionui/install', { method: 'POST', body: JSON.stringify(payload) });
+          var piMsg = (pi.json && pi.json.ok)
+            ? ('插件已就绪（v' + ((pi.json.status && pi.json.status.version) || '') + ' · ' + (pi.json.source || srcSel) + '）')
+            : apiErrMsg(pi.json, '安装失败');
+          setNote(pNote, piMsg, (pi.json && pi.json.ok) ? 'ok' : 'err');
+          toast(piMsg, (pi.json && pi.json.ok) ? 'ok' : 'err');
+          await refresh();
+          return;
+        }
+        if (act === 'aion-plugin-toggle') {
+          var curPlug = (state.acp && state.acp.aionuiPlugin) || {};
+          var pt = await api('/api/plugins/aionui/toggle', { method: 'POST', body: JSON.stringify({ enabled: !curPlug.enabled }) });
+          var ptMsg = (pt.json && pt.json.ok)
+            ? (pt.json.enabled ? '已启用 AionUi 增强插件' : '已停用 AionUi 增强插件')
+            : apiErrMsg(pt.json, '操作失败');
+          setNote(pNote, ptMsg, (pt.json && pt.json.ok) ? 'ok' : 'err');
+          toast(ptMsg, (pt.json && pt.json.ok) ? 'ok' : 'err');
+          await refresh();
+          return;
+        }
+        if (!window.confirm('确认卸载 AionUi 增强插件吗？（不会删除你的历史团队分工配置）')) return;
+        var wantRestore = !!(document.getElementById('chkRestoreAionOnUninstall') || {}).checked;
+        var pu = await api('/api/plugins/aionui/uninstall', { method: 'POST', body: JSON.stringify({ restoreAionUi: wantRestore, allowRestart: wantRestore }) });
+        var puMsg = (pu.json && pu.json.ok)
+          ? (pu.json.removedManaged ? '已卸载托管目录插件' : '已断开当前插件（本地同级开发目录已保留）')
+          : apiErrMsg(pu.json, '卸载失败');
+        setNote(pNote, puMsg, (pu.json && pu.json.ok) ? 'ok' : 'err');
+        toast(puMsg, (pu.json && pu.json.ok) ? 'ok' : 'err');
+        await refresh();
+        return;
+      }
       if (act === 'register-aion-guard') {
         var rg = await api('/api/acp/aionui-media-patch/register-guard', { method: 'POST', body: '{}' });
-        var rgmsg = (rg.json && rg.json.ok) ? '已注册开机自动自愈任务 AionUi-Patch-Guard' : ((rg.json && rg.json.error) || '注册失败');
+        var rgmsg = (rg.json && rg.json.ok) ? '已注册开机自动自愈任务 AionUi-Patch-Guard' : apiErrMsg(rg.json, '注册失败');
         setNote(document.getElementById('acpNote'), rgmsg, (rg.json && rg.json.ok) ? 'ok' : 'err');
         toast(rgmsg, (rg.json && rg.json.ok) ? 'ok' : 'err');
         await refresh();
         return;
       }
       if (act === 'aion-patch-all' || act === 'aion-patch-none' || act === 'aion-patch-media') {
-        var mediaOnly = { mediaInlinePlayer: 1, galleryLightbox: 1, imageCopyDownload: 1, pathCompat: 1 };
         document.querySelectorAll('.aion-patch-cb').forEach(function (cb) {
           if (act === 'aion-patch-all') cb.checked = true;
           else if (act === 'aion-patch-none') cb.checked = false;
-          else cb.checked = !!mediaOnly[cb.value];
+          else cb.checked = (cb.getAttribute('data-patch-cat') !== 'widget');
         });
         return;
       }
@@ -750,7 +959,7 @@ button:disabled{opacity:.55;cursor:wait}
         document.querySelectorAll('.aion-patch-cb').forEach(function (cb) { chosen[cb.value] = !!cb.checked; });
         if (act === 'aion-patch-save') {
           var sv = await api('/api/acp/aionui-media-patch/features', { method: 'POST', body: JSON.stringify({ features: chosen }) });
-          var svMsg = (sv.json && sv.json.ok) ? '已保存补丁功能勾选偏好' : ((sv.json && sv.json.error) || '保存失败');
+          var svMsg = (sv.json && sv.json.ok) ? '已保存补丁功能勾选偏好' : apiErrMsg(sv.json, '保存失败');
           setNote(document.getElementById('acpNote'), svMsg, (sv.json && sv.json.ok) ? 'ok' : 'err');
           toast(svMsg, (sv.json && sv.json.ok) ? 'ok' : 'err');
           await refresh();
@@ -764,7 +973,7 @@ button:disabled{opacity:.55;cursor:wait}
         }
         var insMsg = (ins.json && ins.json.ok)
           ? (ins.json.uninstalledAll ? '已按勾选还原原版 AionUi' : '已按你的勾选应用 AionUi 增强补丁')
-          : ((ins.json && ins.json.error) || '应用补丁失败');
+          : apiErrMsg(ins.json, '应用补丁失败');
         setNote(document.getElementById('acpNote'), insMsg, (ins.json && ins.json.ok) ? 'ok' : 'err');
         toast(insMsg, (ins.json && ins.json.ok) ? 'ok' : 'err');
         await refresh();
@@ -777,7 +986,7 @@ button:disabled{opacity:.55;cursor:wait}
             un = await api('/api/acp/aionui-media-patch/uninstall', { method: 'POST', body: JSON.stringify({ allowRestart: true }) });
           }
         }
-        var unMsg = (un.json && un.json.ok) ? '已还原为原版 AionUi' : ((un.json && un.json.error) || '还原失败');
+        var unMsg = (un.json && un.json.ok) ? '已还原为原版 AionUi' : apiErrMsg(un.json, '还原失败');
         setNote(document.getElementById('acpNote'), unMsg, (un.json && un.json.ok) ? 'ok' : 'err');
         toast(unMsg, (un.json && un.json.ok) ? 'ok' : 'err');
         await refresh();
@@ -787,7 +996,7 @@ button:disabled{opacity:.55;cursor:wait}
         var pr = await api('/api/acp/aionui-remote/status?probe=1');
         var prMsg = (pr.json && pr.json.ok && pr.json.url)
           ? ('已检测到 VPS 远程地址：' + pr.json.url)
-          : ((pr.json && pr.json.error) || 'VPS 尚未部署远程隔离代理');
+          : apiErrMsg(pr.json, 'VPS 尚未部署远程隔离代理');
         setNote(document.getElementById('aionRemoteNote'), prMsg, (pr.json && pr.json.ok && pr.json.url) ? 'ok' : 'info');
         toast(prMsg, (pr.json && pr.json.ok && pr.json.url) ? 'ok' : 'info');
         await refresh();
@@ -797,7 +1006,7 @@ button:disabled{opacity:.55;cursor:wait}
         var pVal = Number((document.getElementById('aionRemotePort') || {}).value || 24443);
         var dVal = String((document.getElementById('aionRemoteDomain') || {}).value || '').trim();
         var stp = await api('/api/acp/aionui-remote/setup', { method: 'POST', body: JSON.stringify({ port: pVal, domain: dVal }) });
-        var stpMsg = (stp.json && stp.json.ok) ? (stp.json.note || 'VPS 远程部署完成') : ((stp.json && stp.json.error) || '部署失败');
+        var stpMsg = (stp.json && stp.json.ok) ? (stp.json.note || 'VPS 远程部署完成') : apiErrMsg(stp.json, '部署失败');
         setNote(document.getElementById('aionRemoteNote'), stpMsg, (stp.json && stp.json.ok) ? 'ok' : 'err');
         toast(stpMsg, (stp.json && stp.json.ok) ? 'ok' : 'err');
         await refresh();
@@ -806,7 +1015,7 @@ button:disabled{opacity:.55;cursor:wait}
       if (act === 'aion-remote-toggle') {
         var curRem = (state.acp && state.acp.aionuiRemote) || {};
         var tg = await api('/api/acp/aionui-remote/toggle', { method: 'POST', body: JSON.stringify({ enabled: !curRem.managedTunnelAlive }) });
-        var tgMsg = (tg.json && tg.json.ok) ? (tg.json.note || '已切换隧道状态') : ((tg.json && tg.json.error) || '切换失败');
+        var tgMsg = (tg.json && tg.json.ok) ? (tg.json.note || '已切换隧道状态') : apiErrMsg(tg.json, '切换失败');
         setNote(document.getElementById('aionRemoteNote'), tgMsg, (tg.json && tg.json.ok) ? 'ok' : 'err');
         toast(tgMsg, (tg.json && tg.json.ok) ? 'ok' : 'err');
         await refresh();
@@ -814,7 +1023,7 @@ button:disabled{opacity:.55;cursor:wait}
       }
       if (act === 'aion-remote-audit') {
         var au = await api('/api/acp/aionui-remote/audit', { method: 'POST', body: '{}' });
-        var auMsg = (au.json && au.json.ok) ? '防泄露自检通过：宿主零监听、私钥与套接字隔离正常、日志已丢弃' : ((au.json && au.json.error) || '自检发现异常');
+        var auMsg = (au.json && au.json.ok) ? '防泄露自检通过：宿主零监听、私钥与套接字隔离正常、日志已丢弃' : apiErrMsg(au.json, '自检发现异常');
         setNote(document.getElementById('aionRemoteNote'), auMsg, (au.json && au.json.ok) ? 'ok' : 'err');
         toast(auMsg, (au.json && au.json.ok) ? 'ok' : 'err');
         return;
@@ -822,7 +1031,7 @@ button:disabled{opacity:.55;cursor:wait}
       if (act === 'aion-remote-rotate') {
         if (!window.confirm('轮换证书将吊销手机端旧 .p12 证书并重新签发，确定继续？')) return;
         var rt = await api('/api/acp/aionui-remote/rotate-cert', { method: 'POST', body: '{}' });
-        var rtMsg = (rt.json && rt.json.ok) ? '已签发新手机 .p12 证书并重载 Caddy，旧证书已立即失效' : ((rt.json && rt.json.error) || '轮换失败');
+        var rtMsg = (rt.json && rt.json.ok) ? '已签发新手机 .p12 证书并重载 Caddy，旧证书已立即失效' : apiErrMsg(rt.json, '轮换失败');
         setNote(document.getElementById('aionRemoteNote'), rtMsg, (rt.json && rt.json.ok) ? 'ok' : 'err');
         toast(rtMsg, (rt.json && rt.json.ok) ? 'ok' : 'err');
         await refresh();
@@ -846,7 +1055,7 @@ button:disabled{opacity:.55;cursor:wait}
         var oa = await api('/api/acp/open-aionui', { method: 'POST', body: '{}' });
         var omsg = oa.json && oa.json.ok
           ? t('modules.acp.opened', '已请求启动 AionUi')
-          : ((oa.json && oa.json.error) || t('modules.acp.openFail', '启动失败'));
+          : apiErrMsg(oa.json, t('modules.acp.openFail', '启动失败'));
         setNote(document.getElementById('acpNote'), omsg, oa.json && oa.json.ok ? 'ok' : 'err');
         toast(omsg, oa.json && oa.json.ok ? 'ok' : 'err');
         return;

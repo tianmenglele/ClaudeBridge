@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Isolated tests for multi-AI subscription & quota collector, /__takt/ai-limits endpoint,
- * and AionUi quota widget static checks.
+ * Isolated tests for multi-AI subscription & quota collector and /__takt/ai-limits endpoint.
  */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +9,7 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const net = require('node:net');
-const { spawn, spawnSync } = require('node:child_process');
+const { spawn } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const limits = require('../server/ai-tool-limits');
@@ -88,18 +87,32 @@ function testParsers() {
   assert.equal(grokPaid.windows[0].remainingPercent, 75);
   assert.equal(grokPaid.status, 'ok');
 
-  // 4. Antigravity buckets
+  // 4. Antigravity buckets (including reversed upstream order: weekly before 5h)
   const agy = limits.parseAntigravityQuota({
     plan: 'Google AI Ultra',
     groups: [
       {
         displayName: 'Gemini models',
-        buckets: [{ window: '5h', remainingFraction: 0.72, resetTime: 1796150000 }],
+        buckets: [
+          { window: 'weekly', remainingFraction: 0.62, resetTime: 1796500000 },
+          { window: '5h', remainingFraction: 0.72, resetTime: 1796150000 },
+        ],
       },
     ],
   }, null, 1796100000 * 1000);
   assert.equal(agy.plan, 'Google AI Ultra');
-  assert.equal(agy.windows[0].remainingPercent, 72);
+  assert.equal(agy.windows[0].remainingPercent, 72, '5h must sort before weekly');
+  assert.equal(agy.windows[1].remainingPercent, 62, 'weekly must sort second');
+
+  const agyModels = limits.parseAntigravityQuota({
+    plan: 'Google AI Ultra',
+    models: {
+      'gemini-pro-week': { modelProvider: 'MODEL_PROVIDER_GOOGLE', quotaInfo: { remainingFraction: 0.62, resetTime: 1796600000 } },
+      'gemini-flash-5h': { modelProvider: 'MODEL_PROVIDER_GOOGLE', quotaInfo: { remainingFraction: 0.99, resetTime: 1796115000 } },
+    },
+  }, null, 1796100000 * 1000);
+  assert.equal(agyModels.windows[0].kind, 'gemini-5h');
+  assert.equal(agyModels.windows[1].kind, 'gemini-weekly');
 
   // 5. Codex snapshot
   const codex = limits.parseCodexUsage({
@@ -115,7 +128,7 @@ function testParsers() {
   // 6. VPS Claude normalizer
   const claude = limits.normalizeClaudeUsage({
     ok: true,
-    account: { loggedIn: true, subscription: 'Max 5x', maskedEmail: 't***@gmail.com' },
+    account: { loggedIn: true, subscription: 'Max 5x', maskedEmail: 'demo***@example.com' },
     windows: {
       fiveHour: { utilization: 0.24, resetsAt: '2026-12-03T05:00:00Z' },
       sevenDay: { utilization: 0.55, resetsAt: '2026-12-07T00:00:00Z' },
@@ -128,7 +141,7 @@ function testParsers() {
 
   const claudeLivePct = limits.normalizeClaudeUsage({
     ok: true,
-    account: { loggedIn: true, subscription: 'max 5x', maskedEmail: 't***@gmail.com' },
+    account: { loggedIn: true, subscription: 'max 5x', maskedEmail: 'demo***@example.com' },
     windows: {
       fiveHour: { utilization: 1, pct: 1, resets_at: '2026-12-03T06:00:00Z' },
       sevenDay: { utilization: 7, pct: 7, resets_at: '2026-12-09T11:00:00Z' },
@@ -156,20 +169,27 @@ function testParsers() {
   });
   assert.equal(claudeLoggedOut, null);
 
-  console.log('ai-tool-limits parsers: ok');
-}
+  // Scoped weekly model limits (e.g. Fable) with null sonnet/opus
+  const claudeScoped = limits.normalizeClaudeUsage({
+    ok: true,
+    account: { loggedIn: true, subscription: 'Max 5x' },
+    windows: {
+      fiveHour: { utilization: 68, pct: 68, resets_at: '2026-12-03T16:10:00Z' },
+      sevenDay: { utilization: 22, pct: 22, resets_at: '2026-12-09T11:00:00Z' },
+      sonnet: null,
+      opus: null,
+      scoped: [
+        { id: 'fable', name: 'Fable', utilization: 42, pct: 42, resets_at: '2026-12-09T11:00:00Z', allowancePercentOfWeekly: 50 },
+      ],
+    },
+  });
+  assert.equal(claudeScoped.windows.length, 3);
+  assert.deepEqual(claudeScoped.windows.map((w) => w.kind), ['fiveHour', 'sevenDay', 'scoped-fable']);
+  assert.equal(claudeScoped.windows[2].label, 'Fable');
+  assert.equal(claudeScoped.windows[2].remainingPercent, 58);
+  assert.equal(claudeScoped.windows[2].detail, '占每周上限 50%');
 
-function testWidgetStatic() {
-  const widgetPath = path.join(root, 'server', 'public', 'aionui-quota-widget.js');
-  const js = fs.readFileSync(widgetPath, 'utf8');
-  assert.ok(!/unpkg\.com|cdn\.jsdelivr|googleapis\.com|cdnjs\./i.test(js), 'no CDN');
-  assert.ok(!/https?:\/\/(?!127\.0\.0\.1)[a-z0-9.-]+/i.test(js), 'no external http hosts');
-  assert.ok(js.includes('__CB_AIONUI_QUOTA_WIDGET__'));
-  assert.ok(js.includes('/api/__cb/ai-limits'));
-  assert.ok(js.includes('/__takt/ai-limits'));
-  const r = spawnSync(process.execPath, ['--check', widgetPath], { encoding: 'utf8', windowsHide: true });
-  assert.equal(r.status, 0, r.stderr || r.stdout);
-  console.log('aionui-quota-widget static: ok');
+  console.log('ai-tool-limits parsers: ok');
 }
 
 async function testEndpointAuth() {
@@ -192,6 +212,7 @@ async function testEndpointAuth() {
       CLAUDEBRIDGE_MCP_PORT: String(mcpPort),
       TAKT_MCP_PORT: String(mcpPort),
       CLAUDEBRIDGE_SKIP_BOOT_TUNNELS: '1',
+      GEMINI_HOME: path.join(home, '.gemini'),
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,
@@ -232,11 +253,371 @@ async function testEndpointAuth() {
   }
 }
 
+async function testAntigravityNoPopupGuard() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-agy-guard-'));
+  try {
+    const gemHome = path.join(tmp, '.gemini');
+    const localApp = path.join(tmp, 'local');
+    const agyDir = path.join(localApp, 'agy', 'bin');
+    fs.mkdirSync(gemHome, { recursive: true });
+    fs.mkdirSync(agyDir, { recursive: true });
+    const binName = process.platform === 'win32' ? 'agy.exe' : 'agy';
+    fs.writeFileSync(path.join(agyDir, binName), '');
+
+    const env = { GEMINI_HOME: gemHome, LOCALAPPDATA: localApp, PATH: '' };
+
+    // Scenario A: unauthenticated `agy usage --json` -> args verified, status=info/未登录, cooldown skips non-force, force retries
+    limits.clearCacheForTest();
+    let spawnCount = 0;
+    const seenArgs = [];
+    const unauthExec = (_bin, args, _opts, cb) => {
+      spawnCount += 1;
+      seenArgs.push(args);
+      cb(new Error('exit 1'), '', 'Error: Please sign in to view account usage. Launch the CLI without arguments to sign in.');
+    };
+    const resUnauth = await limits.readAntigravity(env, { force: false, execFileImpl: unauthExec });
+    const resUnauthRepeat = await limits.readAntigravity(env, { force: false, execFileImpl: unauthExec });
+    assert.deepEqual(seenArgs[0], ['usage', '--json'], 'must call agy usage --json rather than -p /usage');
+    assert.equal(spawnCount, 1, 'non-force retry during unauth cooldown must not respawn');
+    assert.ok(resUnauth && resUnauth.id === 'antigravity' && resUnauth.status === 'info' && resUnauth.stale === false);
+    assert.equal(resUnauth.windows.length, 0);
+    assert.ok(/未登录/.test(resUnauth.why));
+    assert.ok(resUnauthRepeat && /未登录/.test(resUnauthRepeat.why));
+
+    const resUnauthForce = await limits.readAntigravity(env, { force: true, execFileImpl: unauthExec });
+    assert.equal(spawnCount, 2, 'manual force=1 refresh must allow re-check after sign-in');
+    assert.ok(resUnauthForce && /未登录/.test(resUnauthForce.why));
+
+    // Scenario B: pretty-printed multi-line JSON with quotaSummary & refreshWindowLabel
+    const prettyUsageJson = JSON.stringify({
+      tierDisplayName: 'Google AI Ultra',
+      quotaSummary: {
+        groups: [
+          {
+            displayName: 'Gemini models',
+            buckets: [{ refreshWindowLabel: '5h', remainingFraction: 0.85 }],
+          },
+        ],
+      },
+    }, null, 2);
+    let okSpawns = 0;
+    const okExec = (_bin, args, _opts, cb) => {
+      okSpawns += 1;
+      assert.deepEqual(args, ['usage', '--json']);
+      cb(null, prettyUsageJson, '');
+    };
+    const resOk = await limits.readAntigravity(env, { force: true, execFileImpl: okExec });
+    const resOkCached = await limits.readAntigravity(env, { force: false, execFileImpl: okExec });
+    assert.equal(okSpawns, 1, 'successful parse should cache within success cooldown');
+    assert.ok(resOk && resOk.stale === false && resOk.plan === 'Google AI Ultra');
+    assert.equal(resOk.windows.length, 1);
+    assert.equal(resOk.windows[0].remainingPercent, 85);
+    assert.equal(resOkCached.windows[0].remainingPercent, 85);
+
+    // Scenario C: timeout/killed -> latches timeout block (even immediate force does not respawn)
+    limits.clearCacheForTest();
+    let timeoutSpawns = 0;
+    const killedExec = (_bin, _args, _opts, cb) => {
+      timeoutSpawns += 1;
+      cb(Object.assign(new Error('killed'), { killed: true, signal: 'SIGTERM' }), '', '');
+    };
+    const resKilled = await limits.readAntigravity(env, { force: false, execFileImpl: killedExec });
+    const resKilledForce = await limits.readAntigravity(env, { force: true, execFileImpl: killedExec });
+    assert.equal(timeoutSpawns, 1, 'killed/timeout CLI must latch timeout block against immediate retries');
+    assert.ok(resKilled && /超时/.test(resKilled.why));
+    assert.ok(resKilledForce && /超时/.test(resKilledForce.why));
+
+    // Scenario D: transient non-timeout CLI error -> exponential backoff >= 10 min blocks non-force retry
+    limits.clearCacheForTest();
+    assert.ok(limits.AGY_CLI_FAIL_COOLDOWN_MS >= 10 * 60 * 1000);
+    let dSpawns = 0;
+    const errExec = (_bin, _args, _opts, cb) => {
+      dSpawns += 1;
+      cb(new Error('ECONNRESET'), '', 'network reset');
+    };
+    await limits.readAntigravity(env, { force: false, execFileImpl: errExec });
+    await limits.readAntigravity(env, { force: false, execFileImpl: errExec });
+    assert.equal(dSpawns, 1, 'non-force retry within fail cooldown must not respawn agy');
+
+    console.log('antigravity no-popup guard: ok');
+  } finally {
+    limits.clearCacheForTest();
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+  }
+}
+
+async function testAntigravityInterruptedUpdateWarning() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-agy-interrupted-'));
+  try {
+    limits.clearCacheForTest();
+    const localApp = path.join(tmp, 'local');
+    const gemHome = path.join(tmp, 'gem');
+    const agyDir = path.join(localApp, 'agy', 'bin');
+    fs.mkdirSync(agyDir, { recursive: true });
+    fs.mkdirSync(gemHome, { recursive: true });
+    fs.writeFileSync(path.join(agyDir, '.new'), '');
+    fs.writeFileSync(path.join(agyDir, 'agy.EXE.12345.old'), '');
+    const env = {
+      LOCALAPPDATA: localApp,
+      USERPROFILE: tmp,
+      GEMINI_HOME: gemHome,
+      PATH: '',
+    };
+    const res = await limits.readAntigravity(env, { force: false });
+    assert.ok(res && res.id === 'antigravity', 'must return diagnostic tool instead of null');
+    assert.equal(res.status, 'warn');
+    assert.equal(res.stale, false);
+    assert.deepEqual(res.windows, []);
+    assert.ok(/自动更新中断/.test(res.why || ''), `unexpected why: ${res.why}`);
+    console.log('antigravity interrupted update warning: ok');
+  } finally {
+    limits.clearCacheForTest();
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+  }
+}
+
+async function testQueueingCacheAndWindowMinutes() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-limits-fixes-'));
+  const savedEnv = {
+    CLAUDEBRIDGE_HOME: process.env.CLAUDEBRIDGE_HOME,
+    TAKT_HOME: process.env.TAKT_HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    APPDATA: process.env.APPDATA,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    GEMINI_HOME: process.env.GEMINI_HOME,
+    GEMINI_CLI_HOME: process.env.GEMINI_CLI_HOME,
+    CODEX_HOME: process.env.CODEX_HOME,
+    PATH: process.env.PATH,
+  };
+  const restoreEnv = () => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  try {
+    const emptyDir = path.join(tmp, 'empty');
+    fs.mkdirSync(emptyDir, { recursive: true });
+    process.env.CLAUDEBRIDGE_HOME = tmp;
+    process.env.TAKT_HOME = tmp;
+    process.env.USERPROFILE = emptyDir;
+    process.env.APPDATA = emptyDir;
+    process.env.LOCALAPPDATA = emptyDir;
+    process.env.GEMINI_HOME = emptyDir;
+    process.env.GEMINI_CLI_HOME = emptyDir;
+    process.env.CODEX_HOME = emptyDir;
+    process.env.PATH = '';
+
+    // 1. windowMinutes 排序（短周期应排在长周期之前）
+    const sorted = limits.expirePastWindows({
+      id: 'codex',
+      name: 'Codex',
+      windows: [
+        { kind: 'custom-long', label: '长周期', windowMinutes: 10080, usedPercent: 20, remainingPercent: 80, resetsAt: 1 },
+        { kind: 'custom-short', label: '短周期', windowMinutes: 180, usedPercent: 30, remainingPercent: 70, resetsAt: 1 },
+      ],
+    }, Date.now());
+    assert.deepEqual(sorted.windows.map((w) => w.kind), ['custom-short', 'custom-long'], 'windowMinutes must govern sort order');
+
+    // 2. 后台非强制轮询完成后，紧随其后的 force:true 不得被 10s 冷却阻挡
+    limits.clearCacheForTest();
+    const futureIso = new Date(Date.now() + 3600 * 1000).toISOString();
+    const calls = [];
+    const mkUsage = (pct, extra = {}) => ({
+      ok: true,
+      account: { loggedIn: true, subscription: 'Max 5x' },
+      windows: { fiveHour: { utilization: pct, pct, resets_at: futureIso } },
+      windowsStale: false,
+      ...extra,
+    });
+    const deps = {
+      claudeUsage: {
+        async fetchClaudeUsage(_d, o) {
+          calls.push(!!(o && o.force));
+          return mkUsage(calls.length * 10);
+        },
+      },
+    };
+    const rBg = await limits.fetchAllToolLimits(deps, { force: false });
+    assert.equal(rBg.cached, false);
+    const rForce = await limits.fetchAllToolLimits(deps, { force: true });
+    assert.equal(rForce.cached, false, 'background poll must not block immediate manual force refresh');
+    assert.equal(rForce.cooldownRemainingSec, 0);
+    assert.deepEqual(calls, [false, true]);
+
+    // 3. 并发 force:true 撞上正在运行的非强制轮询时，必须等待其结束再补发真正的 force:true
+    limits.clearCacheForTest();
+    const raceCalls = [];
+    let releaseBg;
+    const bgGate = new Promise((resolve) => { releaseBg = resolve; });
+    const raceDeps = {
+      claudeUsage: {
+        async fetchClaudeUsage(_d, o) {
+          const isForce = !!(o && o.force);
+          raceCalls.push(isForce);
+          if (!isForce) {
+            await bgGate;
+            return mkUsage(15);
+          }
+          return mkUsage(55);
+        },
+      },
+    };
+    const pBg = limits.fetchAllToolLimits(raceDeps, { force: false });
+    await new Promise((r) => setTimeout(r, 15));
+    const pForce = limits.fetchAllToolLimits(raceDeps, { force: true });
+    await new Promise((r) => setTimeout(r, 15));
+    releaseBg();
+    const [resBg, resForce] = await Promise.all([pBg, pForce]);
+    assert.deepEqual(raceCalls, [false, true], 'concurrent force must trigger real force fetch after background finishes');
+    assert.equal(resBg.tools.find((t) => t.id === 'claude').windows[0].usedPercent, 15);
+    assert.equal(resForce.tools.find((t) => t.id === 'claude').windows[0].usedPercent, 55);
+
+    // 4. 坏结果（stale 或空 windows）不得覆盖有效磁盘缓存
+    const cachePath = path.join(tmp, 'ai-tool-limits.json');
+    const diskGood = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    assert.equal(diskGood.claude.windows[0].usedPercent, 55);
+
+    limits.clearCacheForTest();
+    const emptyDeps = {
+      claudeUsage: {
+        async fetchClaudeUsage() {
+          return {
+            ok: true,
+            account: { loggedIn: true, subscription: 'Max 5x' },
+            windows: {},
+            windowsStale: false,
+            oauthNote: '临时为空',
+          };
+        },
+      },
+    };
+    await limits.fetchAllToolLimits(emptyDeps, { force: true });
+    const diskAfterEmpty = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    assert.equal(diskAfterEmpty.claude.windows[0].usedPercent, 55, 'empty windows result must not overwrite valid disk cache');
+
+    limits.clearCacheForTest();
+    const staleDeps = {
+      claudeUsage: {
+        async fetchClaudeUsage() {
+          return mkUsage(99, { windowsStale: true });
+        },
+      },
+    };
+    await limits.fetchAllToolLimits(staleDeps, { force: true });
+    const diskAfterStale = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    assert.equal(diskAfterStale.claude.windows[0].usedPercent, 55, 'stale result must not overwrite valid disk cache');
+
+    console.log('ai-tool-limits queueing/cache/windowMinutes: ok');
+  } finally {
+    limits.clearCacheForTest();
+    restoreEnv();
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+  }
+}
+
+async function testRealtimeAccuracyAndPushHooks() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-limits-rt-'));
+  const savedEnv = {
+    CLAUDEBRIDGE_HOME: process.env.CLAUDEBRIDGE_HOME,
+    TAKT_HOME: process.env.TAKT_HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    APPDATA: process.env.APPDATA,
+    LOCALAPPDATA: process.env.LOCALAPPDATA,
+    GEMINI_HOME: process.env.GEMINI_HOME,
+    GEMINI_CLI_HOME: process.env.GEMINI_CLI_HOME,
+    CODEX_HOME: process.env.CODEX_HOME,
+    PATH: process.env.PATH,
+  };
+  const restoreEnv = () => {
+    for (const [k, v] of Object.entries(savedEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  };
+  try {
+    const emptyDir = path.join(tmp, 'empty');
+    fs.mkdirSync(emptyDir, { recursive: true });
+    process.env.CLAUDEBRIDGE_HOME = tmp;
+    process.env.TAKT_HOME = tmp;
+    process.env.USERPROFILE = emptyDir;
+    process.env.APPDATA = emptyDir;
+    process.env.LOCALAPPDATA = emptyDir;
+    process.env.GEMINI_HOME = emptyDir;
+    process.env.GEMINI_CLI_HOME = emptyDir;
+    process.env.CODEX_HOME = emptyDir;
+    process.env.PATH = '';
+
+    // 1. normalizeClaudeUsage 保留真实 windowsFetchedAt 与 scoped 小数转百分比
+    const oldIso = '2026-12-20T01:02:03.000Z';
+    const norm = limits.normalizeClaudeUsage({
+      ok: true,
+      windowsFetchedAt: oldIso,
+      windowsStale: true,
+      account: { loggedIn: true, subscription: 'max 5x' },
+      windows: {
+        fiveHour: { utilization: 12, pct: 12 },
+        scoped: [{ id: 'fable', name: 'Fable', utilization: 0.42, allowancePercentOfWeekly: 50 }],
+      },
+    });
+    assert.equal(norm.at, Date.parse(oldIso), 'must preserve real windowsFetchedAt instead of Date.now()');
+    assert.equal(norm.stale, true);
+    assert.ok(norm.why && norm.why.includes('缓存'), 'stale claude usage must populate why text');
+    const scWin = norm.windows.find((w) => w.kind === 'scoped-fable');
+    assert.ok(scWin && scWin.usedPercent === 42 && scWin.remainingPercent === 58, 'scoped fraction must convert to percent');
+
+    // 2. readVpsClaude 传入 awaitRefresh: true 与 maxAgeMs，且 onLimitsUpdated/invalidateCache 生效
+    limits.clearCacheForTest();
+    const seenOpts = [];
+    const pushed = [];
+    const unsub = limits.onLimitsUpdated((p) => pushed.push(p));
+    try {
+      const deps = {
+        claudeUsage: {
+          async fetchClaudeUsage(_d, o) {
+            seenOpts.push(o);
+            return {
+              ok: true,
+              windowsFetchedAt: new Date().toISOString(),
+              windowsStale: false,
+              account: { loggedIn: true, subscription: 'max 5x' },
+              windows: { fiveHour: { pct: 20, resets_at: new Date(Date.now() + 3600000).toISOString() } },
+            };
+          },
+        },
+      };
+      await limits.fetchAllToolLimits(deps, { force: false });
+      assert.equal(seenOpts[0].awaitRefresh, true);
+      assert.equal(seenOpts[0].maxAgeMs, limits.CACHE_TTL_MS);
+      assert.equal(pushed.length, 1);
+      // 缓存未过期不重复拉取
+      await limits.fetchAllToolLimits(deps, { force: false });
+      assert.equal(seenOpts.length, 1);
+      // invalidateCache 后立即重拉并再次广播
+      limits.invalidateCache();
+      await limits.fetchAllToolLimits(deps, { force: false });
+      assert.equal(seenOpts.length, 2);
+      assert.equal(pushed.length, 2);
+    } finally {
+      unsub();
+    }
+
+    console.log('ai-tool-limits realtime accuracy & push hooks: ok');
+  } finally {
+    limits.clearCacheForTest();
+    restoreEnv();
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* */ }
+  }
+}
+
 async function main() {
   testParsers();
-  testWidgetStatic();
+  await testQueueingCacheAndWindowMinutes();
+  await testRealtimeAccuracyAndPushHooks();
+  await testAntigravityNoPopupGuard();
+  await testAntigravityInterruptedUpdateWarning();
   await testEndpointAuth();
-  console.log(JSON.stringify({ ok: true, scenarios: 3 }));
+  console.log(JSON.stringify({ ok: true, scenarios: 6 }));
 }
 
 main().catch((err) => {

@@ -28,7 +28,7 @@ All settings are optional — defaults work out of the box. Set variables in you
 ~/.claudebridge/             # or legacy ~/.takt-ai/ if already present
 ├── env                        optional KEY=value overrides
 ├── nodes.json                 machines (see ARCHITECTURE.md)
-├── ui-prefs.json              module switches, aionuiPatchFeatures (7 toggles), aionuiRemoteAccess & extra dirs
+├── ui-prefs.json              module switches, aionuiPatchFeatures (14 toggles), aionuiRemoteAccess & extra dirs
 ├── mcp-token                  bearer token for /mcp (mode 0600) — created on first start
 ├── aionui-remote/             per-user id_ed25519_aion_tunnel, modern/legacy .p12 & cert-meta.json (never distributed)
 ├── claudebridge.sqlite        projects, sessions, tags, node status (or legacy takt-workbench.sqlite)

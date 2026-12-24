@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
-<title>网络急救 · 云桥台</title>
+<title>网络修复 · 云桥台</title>
 <style>
 :root{
   --bg:#090b10; --card:#111622; --fg:#eef2f8; --muted:#8c98ad; --hint:#5e697d; --line:rgba(255,255,255,.075);
@@ -14,7 +14,7 @@
 body{background:var(--bg);color:var(--fg);display:flex;flex-direction:column;overflow:hidden;font:13px/1.45 "Microsoft YaHei UI",system-ui,sans-serif}
 .appnav{display:flex;gap:3px;align-items:center;padding:5px 14px;border-bottom:1px solid var(--line);background:rgba(9,11,16,.96);flex-wrap:wrap;flex:0 0 auto}
 .appnav a{color:var(--muted);text-decoration:none;padding:4px 9px;border-radius:6px}
-.appnav a.on{background:rgba(224,112,112,.14);color:#ffb4b4;font-weight:650;box-shadow:inset 0 0 0 1px rgba(224,112,112,.32)}
+.appnav a.on{background:rgba(91,157,255,.12);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
 .appnav .spacer{flex:1}
 main{flex:1;min-height:0;padding:18px 22px;overflow:auto}
 .shell{max-width:1180px;margin:0 auto;display:grid;gap:14px}
@@ -60,15 +60,17 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <script src="/claudebridge-i18n.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a class="on" href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a class="on" href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -77,8 +79,12 @@ button:disabled{opacity:.5;cursor:not-allowed}
   <div class="shell">
     <div class="card hero">
       <div class="hero-left">
-        <h1>网络急救 <span id="levelChip" class="chip">状态：检查中…</span></h1>
-        <p id="summary" class="lead">清理异常系统代理 / PAC / WinHTTP（不影响 Clash/VPN）。</p>
+        <h1>网络修复 <span id="levelChip" class="chip">状态：检查中…</span></h1>
+        <p id="summary" class="lead">清理异常的系统代理、PAC 与 WinHTTP 设置，不影响 Clash/VPN。</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <a class="btn" href="/monitor.html" style="text-decoration:none">环境检测</a>
+        <button type="button" class="primary" id="btnReinspect">重新检测</button>
       </div>
     </div>
 
@@ -89,7 +95,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
     </div>
 
     <div class="card">
-      <div class="sec-title">三步急救操作</div>
+      <div class="sec-title">修复步骤</div>
       <ul id="issues"></ul>
       <div class="rescue-step-grid">
         <div class="step-box">
@@ -208,6 +214,7 @@ $('btnResetWinHttp').onclick=async function(){
     if(!j.ok) setErr((j.steps||[]).map(function(s){return s.id+': '+(s.detail||'');}).join('\n'));
   }catch(e){ setErr(e.message||String(e)); }
 };
+$('btnReinspect').onclick=inspectNow;
 inspectNow();
 </script>
 </body></html>

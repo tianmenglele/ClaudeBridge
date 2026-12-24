@@ -6,10 +6,14 @@
 const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
+const { buildSpawnSpec } = require('./lazy-mcp-stdio-proxy');
+const rtkWrap = require('./rtk-wrap');
 
 const MAX_JOBS = 20;
 const DEFAULT_MAX_DURATION_SEC = 300;
 const HARD_MAX_DURATION_SEC = 900;
+const DEFAULT_START_WAIT_SEC = 15;
 const MAX_WAIT_SEC = 25;
 const TAIL_CHARS = 6000;
 const FINISHED_TTL_MS = 60 * 60 * 1000;
@@ -68,14 +72,26 @@ function createLocalJobManager(deps) {
   const jobs = new Map();
   const order = [];
 
+  function cleanupCaptureDirs(j, { sync = false } = {}) {
+    if (!j || !j.capture) return;
+    const cap = j.capture;
+    const targetDir = (!cap.explicitOutput && cap.outDir)
+      ? cap.outDir
+      : ((cap.explicitOutput && cap.captureDir) ? cap.captureDir : '');
+    if (!targetDir) return;
+    if (sync) {
+      try { fs.rmSync(targetDir, { recursive: true, force: true }); } catch { /* ignore */ }
+    } else {
+      fs.promises.rm(targetDir, { recursive: true, force: true }).catch(() => {});
+    }
+  }
+
   function dropJob(idx) {
     const id = order[idx];
     const j = jobs.get(id);
     order.splice(idx, 1);
     jobs.delete(id);
-    if (j && j.capture && !j.capture.explicitOutput && j.capture.outDir) {
-      fs.promises.rm(j.capture.outDir, { recursive: true, force: true }).catch(() => {});
-    }
+    cleanupCaptureDirs(j);
   }
 
   /** Running jobs are never evicted; finished ones expire by TTL, then oldest-first over the cap. */
@@ -134,6 +150,10 @@ function createLocalJobManager(deps) {
       clearTimeout(job.durationTimer);
       job.durationTimer = null;
     }
+    if (job.stopTimer) {
+      clearTimeout(job.stopTimer);
+      job.stopTimer = null;
+    }
     trimStore();
   }
 
@@ -144,30 +164,77 @@ function createLocalJobManager(deps) {
         : `/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${process.env.PATH || ''}`,
       ...(options.extraEnv || {}),
     });
-    const child = options.showWindow
-      ? spawn(cmd, cliArgs, { /* intentional-gui */
-        cwd: options.cwd,
-        windowsHide: false,
-        shell: false,
-        env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      })
-      : spawn(cmd, cliArgs, {
-        cwd: options.cwd,
-        windowsHide: true,
-        shell: false,
-        env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-    job.child = child;
-    job.pid = child.pid;
-    if (child.stdout) child.stdout.on('data', (d) => appendTail(job, 'stdout', d));
-    if (child.stderr) child.stderr.on('data', (d) => appendTail(job, 'stderr', d));
-    child.on('error', (err) => {
+    const spec = buildSpawnSpec(cmd, cliArgs);
+    let fellBack = false;
+    const handleSpawnError = (err) => {
+      if (
+        options.fallbackCmd &&
+        !fellBack &&
+        !job.stopped &&
+        !job._hitDurationLimit &&
+        !job.stdout &&
+        !job.stderr
+      ) {
+        fellBack = true;
+        job.usedRtk = false;
+        if (job.durationTimer) {
+          clearTimeout(job.durationTimer);
+          job.durationTimer = null;
+        }
+        spawnTracked(job, options.fallbackCmd, options.fallbackArgs || [], {
+          ...options,
+          fallbackCmd: null,
+          fallbackArgs: null,
+        });
+        return;
+      }
       appendTail(job, 'stderr', err && err.message ? err.message : String(err));
       finalizeJob(job, -1, false);
-    });
+    };
+    let child;
+    try {
+      child = options.showWindow
+        ? spawn(spec.command, spec.args, { /* intentional-gui */
+          cwd: options.cwd,
+          windowsHide: false,
+          shell: false,
+          env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          ...(spec.spawnOptions || {}),
+        })
+        : spawn(spec.command, spec.args, {
+          cwd: options.cwd,
+          windowsHide: true,
+          shell: false,
+          env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          ...(spec.spawnOptions || {}),
+        });
+    } catch (err) {
+      handleSpawnError(err);
+      return;
+    }
+    job.child = child;
+    job.pid = child.pid;
+    if (child.stdout) {
+      const stdoutDecoder = new StringDecoder('utf8');
+      child.stdout.on('data', (d) => appendTail(job, 'stdout', Buffer.isBuffer(d) ? stdoutDecoder.write(d) : String(d)));
+      child.stdout.on('end', () => {
+        const tail = stdoutDecoder.end();
+        if (tail) appendTail(job, 'stdout', tail);
+      });
+    }
+    if (child.stderr) {
+      const stderrDecoder = new StringDecoder('utf8');
+      child.stderr.on('data', (d) => appendTail(job, 'stderr', Buffer.isBuffer(d) ? stderrDecoder.write(d) : String(d)));
+      child.stderr.on('end', () => {
+        const tail = stderrDecoder.end();
+        if (tail) appendTail(job, 'stderr', tail);
+      });
+    }
+    child.on('error', handleSpawnError);
     child.on('close', (code, signal) => {
+      if (fellBack) return;
       finalizeJob(job, code == null ? (signal ? -1 : 0) : code, Boolean(job._hitDurationLimit));
     });
     job.durationTimer = setTimeout(() => {
@@ -273,11 +340,15 @@ function createLocalJobManager(deps) {
       if (tool === 'git') cliArgs = assertSafeGitArgs(cliArgs);
       if (tool === 'ffmpeg') cliArgs = assertSafeFfmpegArgs(cliArgs);
       if (tool === 'dotnet') cliArgs = assertSafeDotnetArgs(cliArgs);
+      const inv = rtkWrap.buildRtkInvocation(tool, bin, cliArgs);
       return {
         kind,
         devTool: tool,
-        cmd: bin,
-        cliArgs,
+        cmd: inv.bin,
+        cliArgs: inv.args,
+        rawCmd: inv.wrapped ? bin : null,
+        rawArgs: inv.wrapped ? cliArgs : null,
+        usedRtk: inv.wrapped,
         cwd: resolveAuthorizedCwd(args.cwd || ''),
         showWindow: false,
         extraEnv: { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
@@ -286,8 +357,8 @@ function createLocalJobManager(deps) {
     throw new Error(`不支持的 kind：${args.kind}（仅 godot_cli|godot_capture|blender_python|dev）`);
   }
 
-  function start(args) {
-    const exclusiveTag = args.exclusive_tag != null && String(args.exclusive_tag).trim()
+  async function start(args) {
+    const exclusiveTag = args && args.exclusive_tag != null && String(args.exclusive_tag).trim()
       ? String(args.exclusive_tag).trim()
       : '';
     if (exclusiveTag) {
@@ -297,6 +368,7 @@ function createLocalJobManager(deps) {
         return {
           ok: true,
           reused: true,
+          fastReturned: false,
           job_id: existing.id,
           state: existing.state,
           kind: existing.kind,
@@ -315,7 +387,7 @@ function createLocalJobManager(deps) {
     const launch = buildLaunch(args || {});
     const maxDurationSec = Math.min(
       HARD_MAX_DURATION_SEC,
-      Math.max(5, Number(args.max_duration_sec) || DEFAULT_MAX_DURATION_SEC)
+      Math.max(5, Number(args && args.max_duration_sec) || DEFAULT_MAX_DURATION_SEC)
     );
     const id = makeJobId();
     const job = {
@@ -333,10 +405,12 @@ function createLocalJobManager(deps) {
       stderr: '',
       exclusiveTag: exclusiveTag || null,
       maxDurationMs: maxDurationSec * 1000,
+      usedRtk: Boolean(launch.usedRtk),
       capture: launch.capture || null,
       child: null,
       pid: null,
       durationTimer: null,
+      stopTimer: null,
       _hitDurationLimit: false,
     };
     jobs.set(id, job);
@@ -346,16 +420,44 @@ function createLocalJobManager(deps) {
       cwd: launch.cwd,
       showWindow: launch.showWindow,
       extraEnv: launch.extraEnv,
+      fallbackCmd: launch.rawCmd || null,
+      fallbackArgs: launch.rawArgs || null,
     });
+
+    const hasExplicitWait = args && args.wait_sec !== undefined && args.wait_sec !== null && args.wait_sec !== '';
+    const rawWait = hasExplicitWait ? Number(args.wait_sec) : DEFAULT_START_WAIT_SEC;
+    const waitSec = Number.isFinite(rawWait)
+      ? Math.min(MAX_WAIT_SEC, Math.max(0, rawWait))
+      : DEFAULT_START_WAIT_SEC;
+    const watchPaths = Array.isArray(args && args.watch_paths) ? args.watch_paths.map(String) : [];
+    const includeImages = !(args && args.include_images === false);
+
+    if (waitSec > 0 && job.state === 'running') {
+      const deadline = Date.now() + waitSec * 1000;
+      while (job.state === 'running' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
+    if (job.state !== 'running') {
+      return buildJobResult(job, {
+        watchPaths,
+        includeImages,
+        extra: { reused: false, fastReturned: true },
+      });
+    }
+
     return {
       ok: true,
       reused: false,
+      fastReturned: false,
       job_id: id,
       state: 'running',
       kind: job.kind,
       exclusive_tag: job.exclusiveTag,
       startedAt: job.startedAt,
       max_duration_sec: maxDurationSec,
+      hint: '任务仍在后台运行，请用 local_job_status(job_id, wait_sec=20) 继续等待',
     };
   }
 
@@ -444,41 +546,11 @@ function createLocalJobManager(deps) {
     };
   }
 
-  async function status(args) {
-    const waitSec = Math.min(MAX_WAIT_SEC, Math.max(0, Number(args.wait_sec) || 0));
-    const includeImages = args.include_images !== false;
-    const watchPaths = Array.isArray(args.watch_paths) ? args.watch_paths.map(String) : [];
-
-    trimStore();
-    if (!args.job_id) {
-      const list = order.slice().reverse().map((id) => jobs.get(id)).filter(Boolean).map(summarize);
-      return {
-        ok: true,
-        jobs: list,
-        watchResults: watchPaths.map(watchOne),
-      };
-    }
-
-    const job = jobs.get(String(args.job_id));
-    if (!job) {
-      return {
-        ok: false,
-        error: 'job_not_found',
-        job_id: String(args.job_id),
-        watchResults: watchPaths.map(watchOne),
-      };
-    }
-
-    if (waitSec > 0 && job.state === 'running') {
-      const deadline = Date.now() + waitSec * 1000;
-      while (job.state === 'running' && Date.now() < deadline) {
-        await new Promise((r) => setTimeout(r, 200));
-      }
-    }
-
+  async function buildJobResult(job, { watchPaths = [], includeImages = true, extra = null } = {}) {
     const roots = getAuthorizedLocalRoots();
     const payload = {
       ok: true,
+      ...(extra && typeof extra === 'object' ? extra : {}),
       ...summarize(job),
       stdoutTail: privacy.sanitizeForRemoteClaude(job.stdout.slice(-TAIL_CHARS), roots, { mode: 'strict' }),
       stderrTail: privacy.sanitizeForRemoteClaude(job.stderr.slice(-TAIL_CHARS), roots, { mode: 'strict' }),
@@ -506,8 +578,43 @@ function createLocalJobManager(deps) {
     return payload;
   }
 
+  async function status(args) {
+    const waitSec = Math.min(MAX_WAIT_SEC, Math.max(0, Number(args && args.wait_sec) || 0));
+    const includeImages = !(args && args.include_images === false);
+    const watchPaths = Array.isArray(args && args.watch_paths) ? args.watch_paths.map(String) : [];
+
+    trimStore();
+    if (!args || !args.job_id) {
+      const list = order.slice().reverse().map((id) => jobs.get(id)).filter(Boolean).map(summarize);
+      return {
+        ok: true,
+        jobs: list,
+        watchResults: watchPaths.map(watchOne),
+      };
+    }
+
+    const job = jobs.get(String(args.job_id));
+    if (!job) {
+      return {
+        ok: false,
+        error: 'job_not_found',
+        job_id: String(args.job_id),
+        watchResults: watchPaths.map(watchOne),
+      };
+    }
+
+    if (waitSec > 0 && job.state === 'running') {
+      const deadline = Date.now() + waitSec * 1000;
+      while (job.state === 'running' && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+
+    return buildJobResult(job, { watchPaths, includeImages });
+  }
+
   function stop(args) {
-    const id = String(args.job_id || '');
+    const id = String((args && args.job_id) || '');
     const job = jobs.get(id);
     if (!job) return { ok: false, error: 'job_not_found', job_id: id };
     if (job.state !== 'running') {
@@ -516,9 +623,12 @@ function createLocalJobManager(deps) {
     job.stopped = true;
     if (job.pid) killProcessTree(job.pid);
     // close handler will finalize; nudge if needed
-    setTimeout(() => {
+    if (job.stopTimer) clearTimeout(job.stopTimer);
+    job.stopTimer = setTimeout(() => {
+      job.stopTimer = null;
       if (job.state === 'running') finalizeJob(job, -1, false);
     }, 3000);
+    if (job.stopTimer && typeof job.stopTimer.unref === 'function') job.stopTimer.unref();
     return { ok: true, job_id: id, state: 'stopping' };
   }
 
@@ -529,6 +639,15 @@ function createLocalJobManager(deps) {
         j.stopped = true;
         killProcessTree(j.pid, { sync: true });
       }
+      if (j && j.durationTimer) {
+        clearTimeout(j.durationTimer);
+        j.durationTimer = null;
+      }
+      if (j && j.stopTimer) {
+        clearTimeout(j.stopTimer);
+        j.stopTimer = null;
+      }
+      cleanupCaptureDirs(j, { sync: true });
     }
   }
 
@@ -538,6 +657,7 @@ function createLocalJobManager(deps) {
     stop,
     cleanupAll,
     watchOne,
+    DEFAULT_START_WAIT_SEC,
     MAX_WAIT_SEC,
     HARD_MAX_DURATION_SEC,
     MAX_JOBS,
@@ -548,6 +668,7 @@ module.exports = {
   createLocalJobManager,
   killProcessTree,
   MAX_JOBS,
+  DEFAULT_START_WAIT_SEC,
   MAX_WAIT_SEC,
   HARD_MAX_DURATION_SEC,
 };

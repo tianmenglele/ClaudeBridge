@@ -1,43 +1,78 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * Cross-platform syntax check (replaces inline bash -n in npm run check on Windows).
+ * Cross-platform recursive syntax check (replaces inline bash -n in npm run check on Windows).
+ * Scans all JS files in-process via vm.Script (with ESM fallback to node --check) and checks .sh files via bash -n.
  */
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 
-const root = path.join(__dirname, '..');
-const jsFiles = [
-  'config.js',
-  'server/server.js',
-  'server/claude-usage.js',
-  'server/ai-tool-limits.js',
-  'server/aionui-media-patch.js',
-  'server/aionui-remote-access.js',
-  'server/friday-bridge.js',
-  'server/collab-claude-bridge.js',
-  'server/acp-bridge.js',
-  'server/module-registry.js',
-  'server/ui-prefs.js',
-  'mcp-server/server.js',
-];
+const SKIP_DIRS = new Set([
+  'node_modules',
+  '.git',
+  'dist',
+  'releases',
+  'winapp',
+  'vendor',
+  'work',
+  'coverage',
+  '.cursor',
+  '.agents',
+]);
+
+function walkJsFiles(dir, root) {
+  const out = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      out.push(...walkJsFiles(full, root));
+    } else if (entry.isFile() && entry.name.endsWith('.js')) {
+      out.push(path.relative(root, full).replace(/\\/g, '/'));
+    }
+  }
+  return out;
+}
+
+function checkJsFile(full) {
+  const raw = fs.readFileSync(full, 'utf8');
+  const code = raw.startsWith('#!') ? raw.replace(/^#![^\r\n]*/, '') : raw;
+  try {
+    new vm.Script(code, { filename: full });
+    return { ok: true };
+  } catch (err) {
+    const msg = err && err.message ? String(err.message) : String(err);
+    if (/Illegal return statement|Cannot use import statement|Unexpected token 'export'|await is only valid in async functions/i.test(msg)) {
+      const r = spawnSync(process.execPath, ['--check', full], { encoding: 'utf8', windowsHide: true });
+      if (r.status === 0) return { ok: true };
+      return { ok: false, error: (r.stderr || r.stdout || msg).trim() };
+    }
+    return { ok: false, error: (err && err.stack ? String(err.stack).split('\n').slice(0, 5).join('\n') : msg) };
+  }
+}
 
 function fail(msg) {
   console.error(msg);
   process.exit(1);
 }
 
+const root = path.join(__dirname, '..');
+const jsFiles = walkJsFiles(root, root).sort();
+let jsFailed = 0;
+
 for (const rel of jsFiles) {
-  const r = spawnSync(process.execPath, ['--check', path.join(root, rel)], {
-    encoding: 'utf8',
-    windowsHide: true,
-  });
-  if (r.status !== 0) {
-    fail((r.stderr || r.stdout || `node --check ${rel} failed`).trim());
+  const res = checkJsFile(path.join(root, rel));
+  if (!res.ok) {
+    jsFailed += 1;
+    console.error(`FAIL syntax-check ${rel}\n${res.error}`);
   }
-  console.log(`ok node --check ${rel}`);
 }
+if (jsFailed) {
+  process.exit(1);
+}
+console.log(`ok syntax-check (${jsFiles.length} js files)`);
 
 function findBash() {
   if (process.env.BASH_PATH && fs.existsSync(process.env.BASH_PATH)) return process.env.BASH_PATH;

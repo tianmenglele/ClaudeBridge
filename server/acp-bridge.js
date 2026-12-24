@@ -8,9 +8,11 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn, execFileSync } = require('node:child_process');
+const cfg = require('../config');
 
 const AGENT_ID = 'vps_claude_cc_remote';
-const AGENT_NAME = 'VPS Claude (主脑)';
+const AGENT_NAME = 'VPS Claude';
+const LEGACY_AGENT_NAMES = ['VPS Claude (主脑)'];
 const CURSOR_AGENT_ID = 'a0dfb1ec';
 const DIRTY_ASSTDEF_IDS = [
   'asstdef_generated_vps_claude_cc_remote',
@@ -242,6 +244,11 @@ function resolveCcRemotePath() {
 
 function resolveNodePath() {
   if (typeof deps.resolveNodePath === 'function') return deps.resolveNodePath();
+  const installRoot = String(process.env.CLAUDEBRIDGE_INSTALL_ROOT || '').trim();
+  if (installRoot) {
+    const bundledNode = path.join(path.resolve(installRoot), 'runtime', 'node', process.platform === 'win32' ? 'node.exe' : 'node');
+    if (existsSync(bundledNode)) return bundledNode;
+  }
   const base = path.basename(String(process.execPath || '')).toLowerCase();
   if (base === 'node' || base === 'node.exe') return process.execPath;
   try {
@@ -268,6 +275,11 @@ function resolveNodePath() {
 
 function defaultProxyScriptPath() {
   if (typeof deps.defaultProxyScriptPath === 'function') return deps.defaultProxyScriptPath();
+  const installRoot = String(process.env.CLAUDEBRIDGE_INSTALL_ROOT || '').trim();
+  if (installRoot) {
+    const installedProxy = path.join(path.resolve(installRoot), 'server', 'acp-stdio-proxy.js');
+    if (existsSync(installedProxy)) return installedProxy;
+  }
   return path.resolve(__dirname, 'acp-stdio-proxy.js');
 }
 
@@ -426,10 +438,96 @@ function normalizePrefDirEntry(raw) {
 }
 
 /**
- * Build mounts.json entries from ui-prefs (extraDirs + optional workDir).
+ * Discover non-temporary project & team workspaces from AionUi's sqlite DB (read-only).
+ * Returns [{ path, name, source }] filtered by isSensitiveMountPath & existing directories.
+ */
+let _aionWorkspacesCache = { at: 0, dbPath: '', items: [] };
+function discoverAionUiWorkspaces(opts = {}) {
+  const skipEnv = process.env.CLAUDEBRIDGE_SKIP_AIONUI_DISCOVERY === '1';
+  if (skipEnv && !opts.dbPath) return [];
+  const dbPath = String(opts.dbPath || defaultAionUiDb({ appData: opts.appData }));
+  const now = nowMs();
+  if (!opts.force && _aionWorkspacesCache.dbPath === dbPath && (now - _aionWorkspacesCache.at) < 25000) {
+    return _aionWorkspacesCache.items;
+  }
+  if (!dbPath || !existsSync(dbPath)) {
+    return [];
+  }
+  let sqliteMod;
+  try {
+    sqliteMod = require('node:sqlite');
+  } catch {
+    return [];
+  }
+  if (!sqliteMod || typeof sqliteMod.DatabaseSync !== 'function') return [];
+
+  const isTempAionPath = (rawPath) => {
+    const norm = String(rawPath || '').replace(/\\/g, '/');
+    return /(?:^|\/)(?:custom|antigravity|cursor|claude|gemini|codex|aionui)-temp-/i.test(norm)
+      || /\/conversations\/users\//i.test(norm);
+  };
+
+  const results = [];
+  const seen = new Set();
+  const pushCandidate = (rawPath, label, source) => {
+    const cleaned = stripQuotes(rawPath);
+    if (!cleaned || isTempAionPath(cleaned)) return;
+    const sens = isSensitiveMountPath(cleaned);
+    if (sens.blocked) return;
+    const resolved = sens.path;
+    try {
+      if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) return;
+    } catch {
+      return;
+    }
+    const key = normalizePathKey(resolved);
+    if (seen.has(key)) return;
+    seen.add(key);
+    results.push({
+      path: resolved,
+      name: String(label || path.basename(resolved) || 'project').trim().slice(0, 60) || 'project',
+      source: source || 'aionui',
+    });
+  };
+
+  let db;
+  try {
+    db = new sqliteMod.DatabaseSync(dbPath, { readOnly: true });
+    try { db.exec('PRAGMA busy_timeout = 250;'); } catch { /* ignore */ }
+    const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
+    if (tables.includes('teams')) {
+      const teamRows = db.prepare("SELECT name, workspace FROM teams WHERE workspace IS NOT NULL AND workspace != ''").all();
+      for (const r of teamRows) {
+        pushCandidate(r.workspace, r.name, 'aionui-team');
+      }
+    }
+    if (tables.includes('conversations')) {
+      const convRows = db.prepare('SELECT name, extra FROM conversations ORDER BY updated_at DESC LIMIT 80').all();
+      for (const r of convRows) {
+        if (!r || !r.extra) continue;
+        try {
+          const ex = JSON.parse(String(r.extra));
+          if (ex && ex.workspace) {
+            pushCandidate(ex.workspace, path.basename(String(ex.workspace)), 'aionui-conv');
+          }
+        } catch { /* ignore */ }
+      }
+    }
+  } catch {
+    return [];
+  } finally {
+    try { if (db) db.close(); } catch { /* ignore */ }
+  }
+
+  _aionWorkspacesCache = { at: now, dbPath, items: results };
+  return results;
+}
+
+/**
+ * Build mounts.json entries from ui-prefs (extraDirs + optional workDir + projects + optional AionUi workspaces).
  * Sensitive paths are hard-filtered into skipped[].
  */
-function buildMountsFromPrefs(prefs) {
+function buildMountsFromPrefs(prefs, opts = {}) {
   const src = prefs && typeof prefs === 'object' ? prefs : {};
   const entries = [];
   const skipped = [];
@@ -461,6 +559,41 @@ function buildMountsFromPrefs(prefs) {
   if (src.workDir) pushEntry(typeof src.workDir === 'object' ? src.workDir : { path: src.workDir, writable: false }, 'workDir');
   const extras = Array.isArray(src.extraDirs) ? src.extraDirs : [];
   for (const ed of extras) pushEntry(ed, 'extra');
+  if (Array.isArray(src.projects)) {
+    for (const proj of src.projects) {
+      if (!proj || typeof proj !== 'object') continue;
+      if (proj.mainDir) pushEntry({ path: proj.mainDir, writable: false }, 'project');
+      if (Array.isArray(proj.subDirs)) {
+        for (const sd of proj.subDirs) pushEntry(sd, 'extra');
+      }
+    }
+  }
+  if (Array.isArray(src.projectRoots)) {
+    for (const pr of src.projectRoots) {
+      const norm = normalizePrefDirEntry(pr);
+      if (!norm) continue;
+      const cleaned = norm.path.replace(/[\\/]+$/, '');
+      if (/^[A-Za-z]:$/.test(cleaned) || !cleaned || norm.path === '/' || /^\\\\[^\\]+\\[^\\]+[\\/]?$/.test(norm.path)) {
+        skipped.push({ path: norm.path, reason: 'drive_root', role: 'project-root' });
+        continue;
+      }
+      pushEntry({ path: norm.path, writable: false, alias: norm.alias }, 'project-root');
+    }
+  }
+  if (opts && opts.includeAionUiWorkspaces) {
+    const discovered = discoverAionUiWorkspaces({
+      dbPath: opts.aionuiDbPath,
+      appData: opts.appData,
+      force: opts.force,
+    });
+    for (const ws of discovered) {
+      const candKey = normalizePathKey(ws.path);
+      const covered = entries.some((e) => isUnderOrEqual(candKey, normalizePathKey(e.host)));
+      if (!covered) {
+        pushEntry({ path: ws.path, writable: false }, ws.source || 'aionui');
+      }
+    }
+  }
 
   // cc-remote.exe mounts.json protocol: { virtual, host, writable }
   const mounts = entries.map((e) => ({
@@ -646,7 +779,7 @@ function detectEnvironment() {
 /**
  * Atomically write ~/.config/cc-remote/host and mounts.json.
  */
-function syncSandboxConfig({ sshHost, prefs } = {}) {
+function syncSandboxConfig({ sshHost, prefs, includeAionUiWorkspaces, aionuiDbPath } = {}) {
   const host = resolvePreferredSshHost(
     stripQuotes(sshHost).replace(/[\r\n\0]/g, '').slice(0, 256),
   );
@@ -662,7 +795,11 @@ function syncSandboxConfig({ sshHost, prefs } = {}) {
       skipped: [],
     };
   }
-  const built = buildMountsFromPrefs(prefs || {});
+  const built = buildMountsFromPrefs(prefs || {}, {
+    includeAionUiWorkspaces: includeAionUiWorkspaces !== false,
+    aionuiDbPath,
+    force: true,
+  });
   const hostPath = hostFilePath();
   const mountsPath = mountsFilePath();
   try {
@@ -831,22 +968,32 @@ def ensure_agent_table(con):
         """
     )
 
-def upsert_agent(con, row):
+def upsert_agent(con, row, preserve_existing_name=True, legacy_names=None):
     cols = set(table_cols(con, "agent_metadata"))
     if not cols or "agent_id" not in cols:
         ensure_agent_table(con)
         cols = set(table_cols(con, "agent_metadata"))
     agent_id = row.get("agent_id")
+    existing_row = None
     exists = False
     try:
-        exists = con.execute("SELECT 1 FROM agent_metadata WHERE agent_id=?", (agent_id,)).fetchone() is not None
+        if "name" in cols:
+            existing_row = con.execute("SELECT name FROM agent_metadata WHERE agent_id=?", (agent_id,)).fetchone()
+            exists = existing_row is not None
+        else:
+            exists = con.execute("SELECT 1 FROM agent_metadata WHERE agent_id=?", (agent_id,)).fetchone() is not None
     except Exception:
         exists = False
-    # UPDATE existing: only touch mutable launch columns; preserve id/user_id/created_at/capabilities/...
+        existing_row = None
+    # UPDATE existing: preserve user-customized name unless empty or legacy hardcoded name
     update_fields = ["name", "backend", "agent_type", "agent_source", "command", "args", "icon", "yolo_id", "behavior_policy", "updated_at"]
     # INSERT new: include NOT NULL columns for real AionUi schema; intersect with table_cols for legacy test DBs
     insert_fields = ["id", "agent_id", "name", "backend", "agent_type", "agent_source", "command", "args", "icon", "yolo_id", "behavior_policy", "enabled", "created_at", "updated_at"]
     if exists:
+        existing_name = str(existing_row[0] or "").strip() if existing_row is not None else ""
+        legacy_set = set(str(x).strip() for x in (legacy_names or ["VPS Claude (主脑)"]) if x)
+        if preserve_existing_name and existing_name and (existing_name not in legacy_set):
+            update_fields = [f for f in update_fields if f != "name"]
         use = [f for f in update_fields if f in cols]
         if not use:
             return
@@ -1141,7 +1288,7 @@ def main():
     agent = {
         "id": agent_id,
         "agent_id": agent_id,
-        "name": payload.get("agentName") or "VPS Claude (主脑)",
+        "name": payload.get("agentName") or "VPS Claude",
         "backend": "custom",
         "agent_type": "acp",
         "agent_source": "custom",
@@ -1158,7 +1305,12 @@ def main():
         con = sqlite3.connect(db, timeout=8)
         con.execute("PRAGMA busy_timeout=8000")
         ensure_agent_table(con)
-        upsert_agent(con, agent)
+        upsert_agent(
+            con,
+            agent,
+            preserve_existing_name=bool(payload.get("preserveExistingName", True)),
+            legacy_names=payload.get("legacyAgentNames"),
+        )
 
         # Cursor builtin: preserve team flags if row exists
         cur_id = payload.get("cursorAgentId") or "a0dfb1ec"
@@ -1307,6 +1459,7 @@ function syncToAionUi({
   nodePath,
   repairHistoryImages,
   installThumbnailCss,
+  forceAgentName,
 } = {}) {
   const sandbox = syncSandboxConfig({ sshHost, prefs });
   if (!sandbox.ok) {
@@ -1392,7 +1545,7 @@ function syncToAionUi({
       windowsHide: true,
       timeout: 30000,
       input: JSON.stringify(inputObj),
-      maxBuffer: 2 * 1024 * 1024,
+      maxBuffer: 8 * 1024 * 1024,
       env: { ...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' },
     });
   };
@@ -1411,8 +1564,9 @@ function syncToAionUi({
     try {
       return { ok: true, stdout: runPythonUtf8(script, inputObj) };
     } catch (err) {
-      const errText = `${err && err.stdout ? err.stdout : ''}\n${err && err.stderr ? err.stderr : ''}\n${err && err.message ? err.message : err}`;
-      const parsedErr = parsePythonJsonOutput(err.stdout || '') || parsePythonJsonOutput(errText);
+      const errStdout = err && err.stdout ? String(err.stdout) : '';
+      const errStderrAndMsg = `${err && err.stderr ? err.stderr : ''}\n${err && err.message ? err.message : err}`;
+      const parsedErr = parsePythonJsonOutput(errStdout) || parsePythonJsonOutput(errStderrAndMsg);
       if (parsedErr && parsedErr.needsRestart) {
         if (allowRestart) {
           trySoftCloseAionUi(defaultAionUiExe());
@@ -1440,7 +1594,7 @@ function syncToAionUi({
           }),
         };
       }
-      if (/busy|locked|SQLITE_BUSY/i.test(errText)) {
+      if (/SQLITE_BUSY|database(?: table)? is locked|\bEBUSY\b/i.test(errStderrAndMsg)) {
         return { ok: false, result: busyFail() };
       }
       return {
@@ -1520,6 +1674,8 @@ function syncToAionUi({
     proxied: launch.proxied === true,
     agentId: AGENT_ID,
     agentName: AGENT_NAME,
+    preserveExistingName: forceAgentName !== true,
+    legacyAgentNames: LEGACY_AGENT_NAMES,
     cursorAgentId: CURSOR_AGENT_ID,
     behaviorPolicy: DEFAULT_BEHAVIOR,
     cursorBehaviorKeep: CURSOR_BEHAVIOR_KEEP,
@@ -1656,11 +1812,29 @@ function openAionUi() {
     return { ok: false, error: '未找到 AionUi.exe', exePath: exe };
   }
   try {
-    const child = spawnCmd(exe, [], {
-      detached: true,
-      stdio: 'ignore',
-      windowsHide: true,
-    });
+    let child = null;
+    if (process.platform === 'win32' && !deps.spawn) {
+      // 通过 explorer.exe 脱离短命终端 Job Object 常驻拉起可见窗口；失败时回退直启
+      try {
+        child = spawn('explorer.exe', [exe], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+      } catch {
+        child = spawnCmd(exe, [], {
+          detached: true,
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+      }
+    } else {
+      child = spawnCmd(exe, [], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+    }
     if (child && typeof child.unref === 'function') child.unref();
     return { ok: true, exePath: exe, pid: child && child.pid ? child.pid : null };
   } catch (err) {
@@ -1675,6 +1849,7 @@ function openAionUi() {
 module.exports = {
   AGENT_ID,
   AGENT_NAME,
+  LEGACY_AGENT_NAMES,
   CURSOR_AGENT_ID,
   DIRTY_ASSTDEF_IDS,
   DEFAULT_BEHAVIOR,
@@ -1685,6 +1860,7 @@ module.exports = {
   isSensitiveMountPath,
   aliasFromPath,
   normalizeMountEntry,
+  discoverAionUiWorkspaces,
   buildMountsFromPrefs,
   detectEnvironment,
   syncSandboxConfig,

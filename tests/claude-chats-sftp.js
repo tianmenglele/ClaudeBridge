@@ -19,7 +19,7 @@ delete require.cache[require.resolve('../config')];
 delete require.cache[require.resolve('../server/claude-chats-mount')];
 const mount = require('../server/claude-chats-mount');
 const slim = require('../server/chats-jsonl-slim');
-const bridge = require('../server/cloudcli-bridge');
+const bridge = require('../integrations/cloudcli/cloudcli-bridge');
 
 function testChatsTunnelConnAndArgs() {
   const conn = bridge.resolveChatsTunnelConn(

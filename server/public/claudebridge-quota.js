@@ -65,6 +65,7 @@
 
   /** remPct from used%: clamp + round. */
   function remPctFromUsed(usedPct) {
+    if (usedPct == null || usedPct === '' || typeof usedPct === 'boolean') return NaN;
     var n = Number(usedPct);
     if (!isFinite(n)) return NaN;
     return Math.max(0, Math.min(100, Math.round(100 - n)));

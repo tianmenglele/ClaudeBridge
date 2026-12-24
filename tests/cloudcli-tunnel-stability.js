@@ -12,8 +12,8 @@ const {
   createCloudCliQuotaProxy,
   injectBeforeBodyClose,
   canLaunchOnHost,
-} = require('../server/cloudcli-quota-proxy');
-const bridge = require('../server/cloudcli-bridge');
+} = require('../integrations/cloudcli/cloudcli-quota-proxy');
+const bridge = require('../integrations/cloudcli/cloudcli-bridge');
 
 function listen(server) {
   return new Promise((resolve, reject) => {
@@ -394,7 +394,7 @@ async function testWatchdogHysteresis() {
 }
 
 function testChatsAndForwardBackoff() {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server', 'cloudcli-bridge.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'integrations', 'cloudcli', 'cloudcli-bridge.js'), 'utf8');
   const hotStart = src.indexOf('async function hotSwapCloudcliUpstream');
   const hotEnd = src.indexOf('async function startTunnel');
   const hot = src.slice(hotStart, hotEnd);
@@ -515,6 +515,72 @@ async function testMcpForwardClearAndHalfOpenHeal() {
     assert.strictEqual(h.mcp.localHealthy, true);
     assert.strictEqual(h.mcp.remoteHealthy, true);
     assert.ok(h.mcp.reconnectCount >= 1);
+
+    // (c) ensureMcpTunnelReady: 半开自愈 + 并发单飞 + 命中快缓存 + 秒级保活参数检查
+    bridge._testResetMcpHealth();
+    let readyFreeCalls = 0;
+    let readySpawnCalls = 0;
+    let readyAliveArgs = null;
+    let remoteCallIdx = 0;
+    bridge._testSetRemoteFreePort(async () => {
+      readyFreeCalls += 1;
+      return { ok: true };
+    });
+    bridge._testSetMcpLocalProbe(async () => ({ ok: true, ms: 4 }));
+    bridge._testSetMcpRemoteProbe(async () => {
+      remoteCallIdx += 1;
+      // 首次（半开检查）失败，重启后探活成功
+      return remoteCallIdx === 1 ? { ok: false, ms: 300, error: 'timeout' } : { ok: true, ms: 25 };
+    });
+    bridge._testSetMcpSpawnReverse(async (spOpts) => {
+      readySpawnCalls += 1;
+      readyAliveArgs = {
+        interval: spOpts && spOpts.serverAliveInterval,
+        count: spOpts && spOpts.serverAliveCountMax,
+      };
+      return {
+        logPath: ffLog,
+        child: { pid: 2147483104, killed: false, exitCode: null, on() {}, kill() { this.killed = true; }, unref() {} },
+      };
+    });
+    bridge._testArmMcpHealth({ childAlive: true, reset: true, mcpPort: 18765 });
+    const [rReady1, rReady2] = await Promise.all([
+      bridge.ensureMcpTunnelReady({ connection: { host: 'vps.example', authMethod: 'key', user: 'u' }, mcpPort: 18765 }),
+      bridge.ensureMcpTunnelReady({ connection: { host: 'vps.example', authMethod: 'key', user: 'u' }, mcpPort: 18765 }),
+    ]);
+    assert.strictEqual(rReady1.ok, true);
+    assert.strictEqual(rReady1.healed, true);
+    assert.strictEqual(rReady2.ok, true);
+    assert.strictEqual(readyFreeCalls, 1, 'concurrent ensureMcpTunnelReady must deduplicate single-flight');
+    assert.strictEqual(readySpawnCalls, 1, 'concurrent ensureMcpTunnelReady must spawn once');
+    assert.deepStrictEqual(readyAliveArgs, { interval: 10, count: 2 }, 'MCP tunnel uses 10s x 2 fast keepalive');
+
+    const rCached = await bridge.ensureMcpTunnelReady({ connection: { host: 'vps.example', authMethod: 'key', user: 'u' }, mcpPort: 18765 });
+    assert.strictEqual(rCached.ok, true);
+    assert.strictEqual(rCached.cached, true);
+    assert.strictEqual(readySpawnCalls, 1, 'cached fast hit must not respawn');
+
+    // (d) fast=true 隧道存活但缓存失效时：立即放行并在后台异步触发远端探活
+    bridge._testResetMcpHealth();
+    let bgRemoteCalls = 0;
+    let resolveBgRemote;
+    const bgRemoteDone = new Promise((res) => { resolveBgRemote = res; });
+    bridge._testSetMcpLocalProbe(async () => ({ ok: true, ms: 2 }));
+    bridge._testSetMcpRemoteProbe(async () => {
+      bgRemoteCalls += 1;
+      await new Promise((r) => setTimeout(r, 80));
+      resolveBgRemote();
+      return { ok: true, ms: 80 };
+    });
+    bridge._testArmMcpHealth({ childAlive: true, reset: true, mcpPort: 18765 });
+    const tFast0 = Date.now();
+    const rFast = await bridge.ensureMcpTunnelReady({ connection: { host: 'vps.example', authMethod: 'key', user: 'u' }, mcpPort: 18765, fast: true });
+    const fastElapsed = Date.now() - tFast0;
+    assert.strictEqual(rFast.ok, true);
+    assert.strictEqual(rFast.fast, true);
+    assert.ok(fastElapsed < 50, `fast mode must return before 80ms remote probe (got ${fastElapsed}ms)`);
+    await bgRemoteDone;
+    assert.ok(bgRemoteCalls >= 1, 'fast mode must trigger background remote probe');
   } finally {
     bridge._testResetMcpHealth();
     try { fs.unlinkSync(ffLog); } catch { /* ignore */ }

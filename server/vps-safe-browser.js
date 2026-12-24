@@ -16,6 +16,7 @@ const path = require('node:path');
 const net = require('node:net');
 const { spawn } = require('node:child_process');
 const cfg = require('../config');
+const { sleep } = require('./utils');
 
 const TARGET_URL = 'https://claude.ai/settings/usage';
 const PROFILE_DIR = path.join(cfg.TAKT_HOME, 'vps-safe-browser-profile');
@@ -41,10 +42,6 @@ function killChild(child) {
       spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     }
   } catch { /* ignore */ }
-}
-
-function sleep(ms) {
-  return new Promise((r) => setTimeout(r, ms));
 }
 
 function loadConnection(deps) {

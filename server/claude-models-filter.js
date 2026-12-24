@@ -246,7 +246,7 @@ async function getSupportedModelsCached({ force = false, vpsWizard } = {}) {
   if (_modelsInFlight) return _modelsInFlight;
 
   const wiz = vpsWizard || require('./vps-wizard');
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   _modelsInFlight = (async () => {
     try {
       const wst = wiz.loadState() || {};

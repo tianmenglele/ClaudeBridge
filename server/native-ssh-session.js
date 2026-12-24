@@ -9,6 +9,7 @@ const { spawn } = require('node:child_process');
 const path = require('node:path');
 const fs = require('node:fs');
 const trust = require('./ssh-trust');
+const { shSingleQuote } = require('./utils');
 
 const tabId = process.argv[2] || 'default';
 const targetCwd = process.argv[3] || '/root/work';
@@ -39,10 +40,6 @@ function findSsh() {
   return isWin ? 'ssh.exe' : 'ssh';
 }
 
-function shSingleQuote(str) {
-  return `'${String(str).replace(/'/g, `'\\''`)}'`;
-}
-
 /** Double-quote for use inside a single-quoted bash -lc payload (no nested '). */
 function shDoubleQuote(str) {
   return `"${String(str).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/`/g, '\\`')}"`;
@@ -52,6 +49,11 @@ if (!sshHost) {
   process.stdout.write('\r\n[ClaudeBridge] 此节点还没有绑定 SSH Host。请先运行 VPS 向导。\r\n');
   setInterval(() => {}, 1 << 30);
   return;
+}
+
+if (String(targetCwd).includes("'")) {
+  process.stderr.write('\r\n[ClaudeBridge] 远端工作区路径含非法单引号，已拒绝连接。\r\n');
+  process.exit(1);
 }
 
 try {
@@ -71,10 +73,12 @@ const cwdQ = shDoubleQuote(targetCwd);
 // "open terminal failed: terminal does not support clear" (exit 1).
 const remoteScript = [
   'export PATH="$HOME/.local/bin:$HOME/.npm-global/bin:/usr/local/bin:$PATH"',
+  'export ENABLE_TOOL_SEARCH="${ENABLE_TOOL_SEARCH:-auto:5}"',
   'export COLORTERM="${COLORTERM:-truecolor}"',
   // Windows PTY / some ssh clients arrive as TERM=dumb → tmux: "terminal does not support clear".
   'export TERM=xterm-256color',
   `CWD=${cwdQ}`,
+  'case "$CWD" in "~") CWD="$HOME" ;; "~/"*) CWD="$HOME/${CWD#~/}" ;; esac',
   'if ! mkdir -p "$CWD" 2>/dev/null || ! cd "$CWD" 2>/dev/null; then',
   '  if [ -d "$HOME/Documents/work" ]; then',
   '    CWD="$HOME/Documents/work"',
@@ -85,6 +89,7 @@ const remoteScript = [
   '  cd "$CWD" 2>/dev/null || cd "$HOME"',
   'fi',
   'if command -v tmux >/dev/null 2>&1; then',
+  '  tmux set-environment -g ENABLE_TOOL_SEARCH "$ENABLE_TOOL_SEARCH" 2>/dev/null || true',
   // -A on current tty (no detached create + attach).
   `  if tmux -u new-session -A -s ${tmuxSess} -c "$CWD" -- bash -l; then`,
   '    exit 0',
@@ -94,9 +99,8 @@ const remoteScript = [
   'exec bash -l',
 ].join('\n');
 if (remoteScript.includes("'")) {
-  process.stdout.write('\r\n[ClaudeBridge] 内部错误：远端启动脚本含单引号，已拒绝发送。\r\n');
-  setInterval(() => {}, 1 << 30);
-  return;
+  process.stderr.write('\r\n[ClaudeBridge] 内部错误：远端启动脚本含单引号，已拒绝发送。\r\n');
+  process.exit(1);
 }
 
 const sshBin = findSsh();
@@ -128,7 +132,7 @@ if (auth === 'password') {
 }
 if (sshIdentity) sshArgs.push('-i', sshIdentity, '-o', 'IdentitiesOnly=yes');
 if (sshUser) sshArgs.push('-l', sshUser);
-sshArgs.push(sshHost, `bash -lc ${shSingleQuote(remoteScript)}`);
+sshArgs.push('--', sshHost, `bash -lc ${shSingleQuote(remoteScript)}`);
 
 const who = `${sshUser || 'user'}@${sshTrustHost || sshHost}:${sshPort}`;
 process.stdout.write(`\r\n[ClaudeBridge] 正在连接 ${who}（远端工作区 ${targetCwd}）…\r\n`);

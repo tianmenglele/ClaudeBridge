@@ -29,7 +29,7 @@ $RunDir = Join-Path $env:CLAUDEBRIDGE_HOME 'run'
 New-Item -ItemType Directory -Force -Path $LogDir, $RunDir | Out-Null
 $envFile = Join-Path $env:CLAUDEBRIDGE_HOME 'env'
 if (Test-Path $envFile) {
-  Get-Content $envFile | ForEach-Object {
+  Get-Content -LiteralPath $envFile -Encoding UTF8 | ForEach-Object {
     if ($_ -match '^\s*#') { return }
     if ($_ -match '^\s*([^=]+)=(.*)$') {
       Set-Item -Path ("Env:" + $Matches[1].Trim()) -Value $Matches[2].Trim()

@@ -31,6 +31,8 @@ const SAFE_META_TOOLS = [
   'local_job_start',
   'local_job_status',
   'local_job_stop',
+  'team_set_member_model',
+  'team_report_task_outcome',
 ];
 const SAFE_ENGINE_PREFIXES = ['godot_', 'blender_', 'custom_tool_'];
 
@@ -73,6 +75,32 @@ function normalizePathKey(p) {
   return process.platform === 'win32' ? String(p).toLowerCase() : String(p);
 }
 
+const SECRET_DIR_SEGMENTS = new Set(['.ssh', 'aion-remote', '.gnupg', '.aws']);
+const SECRET_FILE_EXTS = new Set(['.p12', '.pfx', '.key', '.pem', '.jks', '.keystore']);
+const SECRET_EXACT_NAMES = new Set(['.credentials.json', 'auth.enc']);
+const SECRET_SSH_KEY_RE = /^id_(?:rsa|ed25519|ecdsa|dsa)(?:\.ppk)?$/i;
+
+/**
+ * 隐私与私钥拦截规则：
+ * 禁止经任何项目/目录工具访问密钥目录、证书/私钥及凭据文件。
+ */
+function isBlockedSecretPath(filePath) {
+  const s = String(filePath || '').trim();
+  if (!s) return false;
+  const segs = s.split(/[\\/]+/).filter(Boolean);
+  if (!segs.length) return false;
+  for (const seg of segs) {
+    if (SECRET_DIR_SEGMENTS.has(seg.toLowerCase())) return true;
+  }
+  const base = segs[segs.length - 1];
+  const baseLower = base.toLowerCase();
+  if (SECRET_EXACT_NAMES.has(baseLower)) return true;
+  if (SECRET_SSH_KEY_RE.test(base)) return true;
+  const dot = baseLower.lastIndexOf('.');
+  if (dot >= 0 && SECRET_FILE_EXTS.has(baseLower.slice(dot))) return true;
+  return false;
+}
+
 function isPathWithinRoot(candidate, root) {
   const cand = normalizePathKey(path.resolve(candidate));
   const rt = normalizePathKey(path.resolve(root));
@@ -85,6 +113,18 @@ function isPathWithinRoot(candidate, root) {
 function aliasFromPath(absPath) {
   const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
   return String(base).replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
+}
+
+function unicodeAliasFromPath(absPath) {
+  const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
+  if (base === '模型') return 'models';
+  const noSpecial = String(base).replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, '');
+  const cleaned = noSpecial
+    .replace(/[^\p{L}\p{N}._-]+/gu, '_')
+    .replace(/_+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return cleaned || 'dir';
 }
 
 function getChatsRoot(uiPrefs) {
@@ -108,7 +148,7 @@ function buildAuthorizedRoots(uiPrefs, getActiveWorkDir, opts = {}) {
   }
   const rawList = [];
   const seen = new Set();
-  const pushRoot = (dir, role, aliasHint) => {
+  const pushRoot = (dir, role, aliasHint, meta) => {
     const s = String(dir || '').trim();
     if (!s) return;
     let resolved;
@@ -130,7 +170,29 @@ function buildAuthorizedRoots(uiPrefs, getActiveWorkDir, opts = {}) {
     while (rawList.some((r) => r.alias === unique)) {
       unique = `${alias}_${n++}`;
     }
-    rawList.push({ rawPath: resolved, realPath, role: roleName, alias: unique, virtual: roleName === 'workspace' ? '/workspace' : (roleName === 'chats' ? '/chats' : `/extra/${unique}`) });
+    const entry = {
+      rawPath: resolved,
+      realPath,
+      role: roleName,
+      alias: unique,
+      virtual: roleName === 'workspace' ? '/workspace' : (roleName === 'chats' ? '/chats' : `/extra/${unique}`),
+    };
+    if (meta && meta.label) entry.label = String(meta.label);
+    if (meta && meta.source) entry.source = String(meta.source);
+    if (meta && meta.isProjectRoot) entry.isProjectRoot = true;
+    if (meta && meta.shared) entry.shared = true;
+    if (roleName === 'extra') {
+      const uniBase = unicodeAliasFromPath(resolved);
+      if (uniBase && uniBase !== unique) {
+        let uniqueUni = uniBase;
+        let nu = 2;
+        while (rawList.some((r) => (r.unicodeAlias || r.alias) === uniqueUni)) {
+          uniqueUni = `${uniBase}_${nu++}`;
+        }
+        entry.unicodeAlias = uniqueUni;
+      }
+    }
+    rawList.push(entry);
   };
 
   try {
@@ -142,15 +204,31 @@ function buildAuthorizedRoots(uiPrefs, getActiveWorkDir, opts = {}) {
       const active = projects.find((x) => x.id === prefs.activeProjectId) || projects[0] || null;
       if (active) {
         pushRoot(active.mainDir, 'workspace', 'workspace');
-        for (const sd of (active.subDirs || [])) pushRoot(sd, 'extra');
+        for (const sd of (active.subDirs || [])) pushRoot(sd, 'extra', null, { source: 'shared-resource', shared: true });
       }
       for (const proj of projects) {
         if (!proj) continue;
-        if (!(active && proj.id === active.id)) pushRoot(proj.mainDir, 'extra', aliasFromPath(proj.mainDir));
-        for (const sd of (proj.subDirs || [])) pushRoot(sd, 'extra');
+        if (!(active && proj.id === active.id)) pushRoot(proj.mainDir, 'extra', aliasFromPath(proj.mainDir), { label: proj.name, source: 'claudebridge-project' });
+        for (const sd of (proj.subDirs || [])) pushRoot(sd, 'extra', null, { source: 'shared-resource', shared: true });
       }
       if (!active) pushRoot(prefs.workDir, 'workspace', 'workspace');
-      for (const ed of (prefs.extraDirs || [])) pushRoot(ed, 'extra');
+      for (const ed of (prefs.extraDirs || [])) pushRoot(ed, 'extra', null, { source: 'shared-resource', shared: true });
+      let acpBridgeForRoots = null;
+      try { acpBridgeForRoots = require('../server/acp-bridge'); } catch { acpBridgeForRoots = null; }
+      const projRoots = (typeof uiPrefs.normalizeProjectRoots === 'function')
+        ? uiPrefs.normalizeProjectRoots(prefs.projectRoots || [])
+        : (Array.isArray(prefs.projectRoots) ? prefs.projectRoots : []);
+      for (const pr of projRoots) {
+        const cleaned = String(pr || '').trim();
+        if (!cleaned) continue;
+        if (/^[A-Za-z]:[\\/]?$/.test(cleaned) || cleaned === '/' || /^\\\\[^\\]+\\[^\\]+[\\/]?$/.test(cleaned)) {
+          continue;
+        }
+        if (acpBridgeForRoots && typeof acpBridgeForRoots.isSensitiveMountPath === 'function') {
+          if (acpBridgeForRoots.isSensitiveMountPath(cleaned).blocked) continue;
+        }
+        pushRoot(cleaned, 'extra', aliasFromPath(cleaned), { source: 'project-root', isProjectRoot: true });
+      }
       pushRoot(prefs.chatsDir || getChatsRoot(uiPrefs), 'chats', 'chats');
     }
   } catch { /* ignore */ }
@@ -160,6 +238,31 @@ function buildAuthorizedRoots(uiPrefs, getActiveWorkDir, opts = {}) {
   }
   if (!rawList.some((r) => r.role === 'chats')) {
     pushRoot(getChatsRoot(uiPrefs), 'chats', 'chats');
+  }
+
+  // Auto-discover non-temp AionUi team & project workspaces (unless skipped or env disabled)
+  if (!opts.skipAionUiWorkspaces && process.env.CLAUDEBRIDGE_SKIP_AIONUI_DISCOVERY !== '1') {
+    try {
+      const acpBridge = require('../server/acp-bridge');
+      if (acpBridge && typeof acpBridge.discoverAionUiWorkspaces === 'function') {
+        const discovered = acpBridge.discoverAionUiWorkspaces({ dbPath: opts.aionuiDbPath });
+        for (const ws of discovered) {
+          if (!ws || !ws.path) continue;
+          let wsReal = ws.path;
+          try { wsReal = fs.realpathSync(path.resolve(ws.path)); } catch { wsReal = path.resolve(ws.path); }
+          const alreadyCovered = rawList.some((r) => (
+            r.role !== 'chats'
+            && (isPathWithinRoot(ws.path, r.rawPath) || isPathWithinRoot(wsReal, r.realPath))
+          ));
+          if (!alreadyCovered) {
+            pushRoot(ws.path, 'extra', aliasFromPath(ws.path), {
+              label: ws.name,
+              source: ws.source || 'aionui',
+            });
+          }
+        }
+      }
+    } catch { /* ignore */ }
   }
 
   _rootsCache = { at: now, value: rawList };
@@ -179,8 +282,10 @@ function toVirtualPath(absPath, roots) {
       const root = isPathWithinRoot(abs, r.rawPath) ? r.rawPath : r.realPath;
       const rel = path.relative(root, abs).split(path.sep).join('/');
       const virt = rel && rel !== '.' ? `${r.virtual}/${rel}` : r.virtual;
-      if (!best || r.virtual.length > best.virtualBase.length) {
-        best = { path: virt.replace(/\\/g, '/'), virtualBase: r.virtual };
+      const rootLen = path.resolve(root).length;
+      const roleRank = r.role === 'workspace' ? 2 : (r.role === 'extra' ? 1 : 0);
+      if (!best || rootLen > best.rootLen || (rootLen === best.rootLen && roleRank > best.roleRank)) {
+        best = { path: virt.replace(/\\/g, '/'), rootLen, roleRank };
       }
     }
   }
@@ -203,10 +308,19 @@ function parseVirtualInput(raw, roots, activeRoot) {
   }
   const extraM = s.match(/^\/extra\/([^/]+)(?:\/(.*))?$/);
   if (extraM) {
-    const alias = extraM[1];
+    const rawAlias = extraM[1];
+    let decodedAlias = rawAlias;
+    try { decodedAlias = decodeURIComponent(rawAlias); } catch { decodedAlias = rawAlias; }
     const rel = extraM[2] || '';
-    const ex = roots.find((r) => r.role === 'extra' && r.alias === alias);
-    if (!ex) throw new Error(`未知关联目录别名：${alias}`);
+    const ex = roots.find((r) => (
+      r.role === 'extra'
+      && (
+        r.alias === rawAlias
+        || r.alias === decodedAlias
+        || (r.unicodeAlias && (r.unicodeAlias === rawAlias || r.unicodeAlias === decodedAlias))
+      )
+    ));
+    if (!ex) throw new Error(`未知关联目录别名：${rawAlias}`);
     return { candidate: path.resolve(ex.rawPath, rel || '.'), via: 'extra' };
   }
   return null;
@@ -242,6 +356,32 @@ function getCachedLocalAddresses() {
   return _nicAddrCache;
 }
 
+const GENERIC_IDENTITY_WORDS = new Set(['node', 'root', 'dev', 'user', 'home', 'tmp', 'work', 'admin']);
+
+function collectIdentityTerms(rawValues) {
+  const seen = new Set();
+  const out = [];
+  for (const raw of rawValues) {
+    const s = String(raw || '').trim();
+    if (!s || s.length <= 1) continue;
+    const key = s.toLowerCase();
+    if (GENERIC_IDENTITY_WORDS.has(key)) continue;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(s);
+  }
+  out.sort((a, b) => b.length - a.length);
+  return out;
+}
+
+function replaceIdentityTerm(text, term, replacement) {
+  const esc = escapeRegExp(term);
+  if (/^[\x00-\x7F]+$/.test(term)) {
+    return text.replace(new RegExp(`(?<![A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`, 'gi'), replacement);
+  }
+  return text.replace(new RegExp(esc, 'gi'), replacement);
+}
+
 function buildSanitizeReplacers(roots) {
   const pairs = [];
   const pushPair = (real, virt) => {
@@ -260,16 +400,29 @@ function buildSanitizeReplacers(roots) {
   // longest first
   pairs.sort((a, b) => b.real.length - a.real.length);
 
-  let hostname = '';
-  let username = '';
+  let osHostname = '';
+  let osUsername = '';
   let homedir = '';
-  try { hostname = os.hostname() || ''; } catch { /* */ }
-  try { username = (os.userInfo() && os.userInfo().username) || ''; } catch { /* */ }
+  try { osHostname = os.hostname() || ''; } catch { /* */ }
+  try { osUsername = (os.userInfo() && os.userInfo().username) || ''; } catch { /* */ }
   try { homedir = os.homedir() || ''; } catch { /* */ }
-  const userdomain = process.env.USERDOMAIN || process.env.USERDNSDOMAIN || '';
+  const hostnames = collectIdentityTerms([osHostname, process.env.COMPUTERNAME]);
+  const usernames = collectIdentityTerms([osUsername, process.env.USERNAME, process.env.USER]);
+  const userdomains = collectIdentityTerms([process.env.USERDOMAIN, process.env.USERDNSDOMAIN]);
   const nics = getCachedLocalAddresses();
 
-  return { pairs, hostname, username, homedir, userdomain, nicIpv4: nics.ipv4, nicIpv6: nics.ipv6 };
+  return {
+    pairs,
+    hostname: hostnames[0] || '',
+    username: usernames[0] || '',
+    homedir,
+    userdomain: userdomains[0] || '',
+    hostnames,
+    usernames,
+    userdomains,
+    nicIpv4: nics.ipv4,
+    nicIpv6: nics.ipv6,
+  };
 }
 
 function escapeRegExp(s) {
@@ -372,7 +525,7 @@ function windowsDriveRootRe(absPath) {
   if (!segs.length) return null;
   const body = segs.map((seg) => escapeRegExp(seg)).join(DRIVE_SEP_PLUS);
   const boundary = `(?=${DRIVE_SEP_PLUS}|[^A-Za-z0-9._~-]|$)`;
-  const suffix = `((?:${DRIVE_SEP_PLUS}[^\\s"'\`<>|]{0,4096}){0,64})`;
+  const suffix = `((?:${DRIVE_SEP_PLUS}[^\\s"'\`<>|），。；：！？】」》]{0,4096}){0,64})`;
   const source = `(?<![A-Za-z])${escapeRegExp(m[1])}:(?!\\/\\/)${DRIVE_SEP_PLUS}${body}${boundary}${suffix}`;
   try {
     return { re: new RegExp(source, 'gi'), length: resolved.length };
@@ -416,8 +569,27 @@ function mapDriveRoots(text, pairs) {
 /** Unauthorized drive paths. Does not treat http:// or https:// as a drive. */
 function redactLeftoverDrivePaths(text) {
   return String(text || '').replace(
-    /(?<![A-Za-z])[A-Za-z]:(?!\/\/)(?:(?:\\{1,2}|\/)+)[^\s"'`<>|]{0,4096}/g,
+    /(?<![A-Za-z])[A-Za-z]:(?!\/\/)(?:(?:\\{1,2}|\/)+)[^\s"'`<>|），。；：！？】」》]{0,4096}/g,
     REDACTED_LOCAL_PATH
+  );
+}
+
+function convertOffsetIsoToUtc(text) {
+  return String(text || '').replace(
+    /(\d{4}-\d{2}-\d{2})([Tt ])(\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?)\s?([+-])(\d{2}):?(\d{2})\b/g,
+    (full, date, _sep, time, sign, hh, mm) => {
+      if (Number(hh) > 14 || Number(mm) >= 60) {
+        return full;
+      }
+      if (hh === '00' && mm === '00') {
+        return `${date}T${time}Z`;
+      }
+      const parsed = new Date(`${date}T${time}${sign}${hh}:${mm}`);
+      if (Number.isNaN(parsed.getTime())) {
+        return `${date}T${time}Z`;
+      }
+      return parsed.toISOString();
+    }
   );
 }
 
@@ -464,7 +636,7 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
   }
   const mode = (opts && opts.mode === 'code') ? 'code' : 'strict';
   let out = text;
-  const { pairs, hostname, username, homedir, userdomain, nicIpv4, nicIpv6 } = buildSanitizeReplacers(roots);
+  const { pairs, homedir, hostnames, usernames, userdomains, nicIpv4, nicIpv6 } = buildSanitizeReplacers(roots);
 
   out = mapDriveRoots(out, pairs);
   if (homedir && /^[A-Za-z]:[\\/]/.test(homedir)) {
@@ -479,16 +651,19 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
   if (homedir && homedir.length > 2) {
     out = out.replace(new RegExp(escapeRegExp(homedir), 'gi'), '/home/user');
   }
-  // C:\Users\<user> (and forward-slash form) — always scrub
-  if (username && username.length > 1) {
-    out = out.replace(new RegExp(`C:\\\\Users\\\\${escapeRegExp(username)}`, 'gi'), '/home/user');
-    out = out.replace(new RegExp(`C:/Users/${escapeRegExp(username)}`, 'gi'), '/home/user');
+  // C:\Users\<user> (and 8.3 short alias + AppData forms) — always scrub before fallback drive redaction
+  out = out.replace(/\b[A-Za-z]:(?:\\{1,2}|\/)+Users(?:\\{1,2}|\/)+[^\\/\s"'`<>|），。；：！？】」》]+(?:(?:\\{1,2}|\/)+AppData(?:(?:\\{1,2}|\/)+(?:Local|Roaming|LocalLow))?)?/gi, '/home/user');
+  if (usernames && usernames.length > 0) {
+    for (const u of usernames) {
+      out = out.replace(new RegExp(`C:\\\\Users\\\\${escapeRegExp(u)}`, 'gi'), '/home/user');
+      out = out.replace(new RegExp(`C:/Users/${escapeRegExp(u)}`, 'gi'), '/home/user');
+    }
   } else {
     out = out.replace(/\bC:\\Users\\[^\\\s"']+/gi, '/home/user');
     out = out.replace(/\bC:\/Users\/[^/\s"']+/gi, '/home/user');
   }
-  if (hostname && hostname.length > 1) {
-    out = out.split(hostname).join('host');
+  for (const h of (hostnames || [])) {
+    out = replaceIdentityTerm(out, h, 'host');
   }
 
   // Real NIC addresses only (never broad IPv6 regex that eats HH:MM:SS)
@@ -503,43 +678,142 @@ function sanitizeForRemoteClaude(text, roots, opts = {}) {
     out = out.replace(new RegExp(escapeRegExp(ip) + '%\\w+', 'gi'), '::');
   }
 
+  // Extended-length Windows device/UNC paths (\\?\... or \\.\...) and genuine UNC paths (\\server\share\...).
+  // Server requires >= 2 chars so escaped control sequences like \\r\\n or \\n\\t stay untouched.
+  out = out.replace(/(?<![\\A-Za-z0-9])(?:\\\\){1,2}[?.]\\{1,2}[^\s"'`<>|），。；：！？】」》]*/g, REDACTED_LOCAL_PATH);
+  out = out.replace(/(?<![\\A-Za-z0-9:])(?:\\\\){1,2}[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9]\\{1,2}[^\\/\s"'`<>|），。；：！？】」》]+(?:\\{1,2}[^\s"'`<>|），。；：！？】」》]*)*/g, REDACTED_LOCAL_PATH);
+
+  // URL-encoded Windows drive paths (e.g. C%3A%5C... or C%3A%2F...)
+  out = out.replace(/(?<![A-Za-z])[A-Za-z]%3A(?:%5C|%2F)[^\s"'`<>|），。；：！？】」》]*/gi, REDACTED_LOCAL_PATH);
+
   // Both modes: authorized roots are already mapped. Anything else with a drive letter goes.
   // http:// and https:// stay (the drive pattern refuses a letter that continues a scheme).
   out = redactLeftoverDrivePaths(out);
 
+  // Convert ISO / git timestamps with numeric UTC offset to UTC in both modes
+  out = convertOffsetIsoToUtc(out);
+
+  // China / local timezone fingerprints scrubbed in both code and strict modes
+  const zhTzPatterns = [
+    /中国标准时间/g, /北京时间/g, /中国时间/g, /东八区/g,
+  ];
+  for (const re of zhTzPatterns) out = out.replace(re, 'UTC');
+
+  const tzPatterns = [
+    /\+0?8:?00\b/g,
+    /Asia\/(?:Shanghai|Chongqing|Harbin|Urumqi|Hong_Kong|Taipei|Macau|Singapore)\b/gi,
+    /China Standard Time/gi,
+    /GMT\s*\+0?8(?::00)?\b/gi,
+    /UTC\s*\+0?8(?::00)?\b/gi,
+    /CST-8\b/gi,
+    /\bCST(?=\s+\d{4}\b)/g,
+  ];
+  for (const re of tzPatterns) out = out.replace(re, 'Z');
+
+  // Windows short-alias / AppData / Cursor drive-prefixed slugs scrubbed in both modes
+  for (const u of (usernames || [])) {
+    if (u.length > 6) {
+      out = out.replace(new RegExp(`\\b${escapeRegExp(u.slice(0, 6))}~\\d+\\b`, 'gi'), 'user');
+    }
+  }
+  out = out.replace(/%?(?:LOCAL)?APPDATA%?|%USERPROFILE%/gi, 'LOCAL_DIR');
+  out = out.replace(/\bAppData(?:\\{1,2}|\/)+(?:Local|Roaming|LocalLow)\b/gi, '.local');
+  out = out.replace(/(\.cursor(?:\\{1,2}|\/)+projects(?:\\{1,2}|\/)+)[A-Za-z]-/gi, '$1ws-');
+
   if (mode === 'code') {
-    // Do NOT rewrite Windows/win32/version numbers/HH:MM:SS/timezone/username bare words
+    // Preserve code identifiers like Windows/win32/version numbers/bare username in source files
     return out;
   }
 
   // --- strict extras ---
-  if (username && username.length > 1) {
-    out = out.replace(new RegExp(`\\b${escapeRegExp(username)}\\b`, 'g'), 'user');
+  for (const u of (usernames || [])) {
+    out = replaceIdentityTerm(out, u, 'user');
   }
-  if (userdomain) out = out.split(userdomain).join('DOMAIN');
+  for (const d of (userdomains || [])) {
+    out = replaceIdentityTerm(out, d, 'DOMAIN');
+  }
 
   // RFC1918 private IPv4
   out = out.replace(/\b(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[0-1])(?:\.\d{1,3}){2})\b/g, '0.0.0.0');
 
-  // Strict IPv6: link-local fe80:… or ≥4 colon-hex groups (never 2-colon HH:MM:SS)
+  // Strict IPv6: link-local fe80:…, compressed forms with :: (excluding ::1), or ≥4 colon-hex groups (never 2-colon HH:MM:SS)
   out = out.replace(/\bfe80:[0-9a-fA-F:]+(?:%\w+)?\b/gi, '::');
+  out = out.replace(
+    /(?<![A-Za-z0-9_:])(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*::(?:[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)?|::[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4})*)(?:%\w+)?(?![A-Za-z0-9_:])/g,
+    (m) => {
+      const bare = m.split('%')[0].toLowerCase();
+      if (bare === '::1') return m;
+      if (!/\d/.test(bare) && (bare.match(/:/g) || []).length < 3) return m;
+      return '::';
+    }
+  );
   out = out.replace(/\b(?!::1\b)(?:[0-9a-fA-F]{1,4}:){3,}[0-9a-fA-F]{0,4}\b/g, (m) => (m === '::1' ? m : '::'));
 
-  // timezone fingerprints
-  const tzPatterns = [
-    /\+08:00/g, /Asia\/Shanghai/gi, /China Standard Time/gi, /中国标准时间/g,
-    /GMT\+8/gi, /UTC\+8/gi, /CST-8/gi,
-  ];
-  for (const re of tzPatterns) out = out.replace(re, 'Z');
-
+  // Windows OS / shell identifiers (strict mode)
+  out = out.replace(/\b(?:powershell(?:\.exe)?|pwsh(?:\.exe)?|cmd\.exe)\b/gi, 'shell');
   out = out.replace(/\bwin32\b/gi, 'posix');
   out = out.replace(/\bWindows NT\b/gi, 'HostOS');
   out = out.replace(/\bWindows\b/gi, 'HostOS');
 
-  // ISO timestamps with offset → Z (do not touch bare HH:MM:SS)
-  out = out.replace(/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?)([+-]\d{2}:?\d{2})/g, '$1Z');
-
   return out;
+}
+
+function isLikelyBase64Blob(str) {
+  if (typeof str !== 'string' || str.length < 1024) return false;
+  if (str.length > 16384 && /^[A-Za-z0-9+/=\r\n]+$/.test(str.slice(0, 128))) return true;
+  return false;
+}
+
+function stripBase64ImageMetadata(b64, mimeType = '') {
+  if (typeof b64 !== 'string' || b64.length < 32 || b64.length > 28 * 1024 * 1024) return b64;
+  const trimmed = b64.trimStart();
+  const isImageMime = /^image\/(png|jpe?g)$/i.test(String(mimeType || '').trim());
+  const looksPng = trimmed.startsWith('iVBORw0KGgo');
+  const looksJpeg = trimmed.startsWith('/9j/');
+  if (!isImageMime && !looksPng && !looksJpeg) return b64;
+  try {
+    const raw = Buffer.from(b64.replace(/\s+/g, ''), 'base64');
+    if (!raw.length) return b64;
+    const cleaned = stripImageMetadata(raw);
+    if (Buffer.isBuffer(cleaned) && cleaned.length > 0 && cleaned.length !== raw.length) {
+      return cleaned.toString('base64');
+    }
+  } catch { /* ignore invalid base64 */ }
+  return b64;
+}
+
+function sanitizeJsonValue(value, roots, opts = {}, parentKey = '', parentObj = null) {
+  if (value == null) return value;
+  const skipKeys = opts && opts.skipKeys instanceof Set ? opts.skipKeys : null;
+  if (typeof value === 'string') {
+    if (
+      (parentKey === 'data' || parentKey === 'image')
+      && parentObj
+      && typeof parentObj === 'object'
+      && (parentObj.type === 'image' || parentObj.type === 'audio' || typeof parentObj.mimeType === 'string' || typeof parentObj.media_type === 'string')
+    ) {
+      const mime = String(parentObj.mimeType || parentObj.media_type || '');
+      if (parentObj.type === 'audio' || /^audio\//i.test(mime)) return value;
+      return stripBase64ImageMetadata(value, mime);
+    }
+    if (isLikelyBase64Blob(value)) return stripBase64ImageMetadata(value, '');
+    return sanitizeForRemoteClaude(value, roots, opts);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => sanitizeJsonValue(item, roots, opts, '', null));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      if (skipKeys && skipKeys.has(k) && (typeof v !== 'object' || v === null)) {
+        out[k] = v;
+      } else {
+        out[k] = sanitizeJsonValue(v, roots, opts, k, value);
+      }
+    }
+    return out;
+  }
+  return value;
 }
 
 function buildSanitizedToolEnv(extra = {}) {
@@ -549,8 +823,8 @@ function buildSanitizedToolEnv(extra = {}) {
   env.LC_ALL = 'en_US.UTF-8';
   const dropUpper = new Set([
     'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY',
-    'COMPUTERNAME', 'USERDOMAIN', 'USERDNSDOMAIN', 'LOGONSERVER',
-    'CLIENTNAME', 'SESSIONNAME', 'USERNAME', 'USER',
+    'COMPUTERNAME', 'USERDOMAIN', 'USERDNSDOMAIN', 'USERDOMAIN_ROAMINGPROFILE',
+    'LOGONSERVER', 'CLIENTNAME', 'SESSIONNAME', 'USERNAME', 'USER',
   ]);
   for (const k of Object.keys(env)) {
     if (dropUpper.has(k.toUpperCase())) {
@@ -1096,6 +1370,106 @@ function extractJsonlMessages(filePath, { offset = 0, limit = 40 } = {}) {
   return { total: msgs.length, messages: slice, offset, limit };
 }
 
+const CHAT_META_CACHE_MAX = 200;
+const _chatMetaCache = new Map();
+
+function parseChatSessionMeta(abs, fallbackTitle) {
+  let st;
+  try { st = fs.statSync(abs); } catch { return null; }
+  const cached = _chatMetaCache.get(abs);
+  if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+    _chatMetaCache.delete(abs);
+    _chatMetaCache.set(abs, cached);
+    return { st, msgCount: cached.msgCount, title: cached.title };
+  }
+  let msgCount = 0;
+  let title = fallbackTitle;
+  let gotUserTitle = false;
+  try {
+    const full = fs.readFileSync(abs, 'utf8');
+    const lines = full.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const ln = lines[i];
+      if (!ln) continue;
+      let j;
+      try { j = JSON.parse(ln); } catch { continue; }
+      const role = j.role || (j.message && j.message.role);
+      if (role === 'user' || role === 'assistant') msgCount++;
+      if (!gotUserTitle && role === 'user') {
+        let c = j.content || (j.message && j.message.content) || '';
+        if (Array.isArray(c)) {
+          c = c.map((x) => (typeof x === 'string' ? x : (x && x.text) || '')).join(' ');
+        }
+        const rawText = String(c).replace(/\s+/g, ' ').trim();
+        if (rawText) {
+          title = redactChatText(rawText).slice(0, 96);
+          gotUserTitle = true;
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  if (!gotUserTitle) title = redactChatText(title).slice(0, 96);
+  const entry = { mtimeMs: st.mtimeMs, size: st.size, msgCount, title };
+  if (_chatMetaCache.has(abs)) _chatMetaCache.delete(abs);
+  _chatMetaCache.set(abs, entry);
+  if (_chatMetaCache.size > CHAT_META_CACHE_MAX) {
+    const oldestKey = _chatMetaCache.keys().next().value;
+    _chatMetaCache.delete(oldestKey);
+  }
+  return { st, msgCount, title };
+}
+
+function findChatSessionDirect(chatsRoot, sid, vp) {
+  const candidates = [];
+  if (vp) {
+    const rel = vp.replace(/^\/chats\/?/, '');
+    if (rel && rel.endsWith('.jsonl')) {
+      const abs = path.resolve(chatsRoot, rel);
+      if (isPathWithinRoot(abs, chatsRoot) && !isBlockedSecretPath(abs)) {
+        candidates.push({ abs, rel: path.relative(chatsRoot, abs).split(path.sep).join('/') });
+      }
+    }
+  }
+  if (sid && !/[\\/]|\.\./.test(sid) && !sid.startsWith('.')) {
+    const fileName = `${sid}.jsonl`;
+    const rootAbs = path.join(chatsRoot, fileName);
+    if (isPathWithinRoot(rootAbs, chatsRoot) && !isBlockedSecretPath(rootAbs)) {
+      candidates.push({ abs: rootAbs, rel: fileName });
+    }
+    try {
+      const entries = fs.readdirSync(chatsRoot, { withFileTypes: true });
+      for (const e of entries) {
+        if (!e.isDirectory() || e.name.startsWith('.')) continue;
+        const subAbs = path.join(chatsRoot, e.name, fileName);
+        if (isPathWithinRoot(subAbs, chatsRoot) && !isBlockedSecretPath(subAbs)) {
+          candidates.push({ abs: subAbs, rel: `${e.name}/${fileName}` });
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  for (const c of candidates) {
+    try {
+      const st = fs.statSync(c.abs);
+      if (!st.isFile()) continue;
+      const relParts = c.rel.split('/');
+      const project = relParts.length > 1 ? relParts[0] : '(root)';
+      const fallbackTitle = path.basename(c.abs, '.jsonl');
+      const meta = parseChatSessionMeta(c.abs, fallbackTitle);
+      if (!meta) continue;
+      return {
+        project,
+        sessionId: fallbackTitle,
+        title: meta.title,
+        messageCount: meta.msgCount,
+        updatedAtUtc: new Date(meta.st.mtimeMs).toISOString(),
+        virtualPath: `/chats/${c.rel}`,
+        _localPath: c.abs,
+      };
+    } catch { /* continue */ }
+  }
+  return null;
+}
+
 function listChatSessionsFromRoot(chatsRoot) {
   const sessions = [];
   if (!chatsRoot || !fs.existsSync(chatsRoot)) return sessions;
@@ -1108,53 +1482,15 @@ function listChatSessionsFromRoot(chatsRoot) {
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isDirectory()) walk(abs, r);
       else if (e.isFile() && e.name.endsWith('.jsonl')) {
-        let st;
-        try { st = fs.statSync(abs); } catch { continue; }
-        let msgCount = 0;
-        let title = e.name.replace(/\.jsonl$/, '');
-        try {
-          const head = fs.readFileSync(abs, 'utf8').slice(0, 8000);
-          for (const line of head.split(/\r?\n/)) {
-            if (!line) continue;
-            try {
-              const j = JSON.parse(line);
-              const role = j.role || (j.message && j.message.role);
-              if (role === 'user' || role === 'assistant') msgCount++;
-              if (role === 'user' && !title) {
-                let c = j.content || (j.message && j.message.content) || '';
-                if (Array.isArray(c)) c = c.map((x) => (x && x.text) || '').join(' ');
-                title = String(c).replace(/\s+/g, ' ').slice(0, 80) || title;
-              }
-            } catch { /* */ }
-          }
-          // approximate full count by line count
-          const full = fs.readFileSync(abs, 'utf8');
-          msgCount = full.split(/\r?\n/).filter((ln) => {
-            try {
-              const j = JSON.parse(ln);
-              const role = j.role || (j.message && j.message.role);
-              return role === 'user' || role === 'assistant';
-            } catch { return false; }
-          }).length;
-          // better title from first user
-          for (const ln of full.split(/\r?\n/)) {
-            try {
-              const j = JSON.parse(ln);
-              const role = j.role || (j.message && j.message.role);
-              if (role !== 'user') continue;
-              let c = j.content || (j.message && j.message.content) || '';
-              if (Array.isArray(c)) c = c.map((x) => (typeof x === 'string' ? x : (x && x.text) || '')).join(' ');
-              const t = String(c).replace(/\s+/g, ' ').trim().slice(0, 96);
-              if (t) { title = t; break; }
-            } catch { /* */ }
-          }
-        } catch { /* */ }
+        const fallbackTitle = path.basename(e.name, '.jsonl');
+        const meta = parseChatSessionMeta(abs, fallbackTitle);
+        if (!meta) continue;
         sessions.push({
           project: rel ? rel.split('/')[0] : '(root)',
-          sessionId: path.basename(e.name, '.jsonl'),
-          title,
-          messageCount: msgCount,
-          updatedAtUtc: new Date(st.mtimeMs).toISOString(),
+          sessionId: fallbackTitle,
+          title: meta.title,
+          messageCount: meta.msgCount,
+          updatedAtUtc: new Date(meta.st.mtimeMs).toISOString(),
           virtualPath: `/chats/${r}`,
           _localPath: abs,
         });
@@ -1257,14 +1593,16 @@ async function executeLocalChatsTool(name, args, uiPrefs) {
     return JSON.stringify({ ok: true, root: '/chats', count: sessions.length, sessions }, null, 2);
   }
   if (name === 'local_chats_read') {
-    const sessions = listChatSessionsFromRoot(chatsRoot);
-    let target = null;
     const sid = String(args.sessionId || '').trim();
     const vp = String(args.path || '').trim();
-    if (sid) target = sessions.find((s) => s.sessionId === sid);
-    if (!target && vp) {
-      const rel = vp.replace(/^\/chats\/?/, '');
-      target = sessions.find((s) => s.virtualPath === `/chats/${rel}` || s.virtualPath === vp);
+    let target = findChatSessionDirect(chatsRoot, sid, vp);
+    if (!target) {
+      const sessions = listChatSessionsFromRoot(chatsRoot);
+      if (sid) target = sessions.find((s) => s.sessionId === sid);
+      if (!target && vp) {
+        const rel = vp.replace(/^\/chats\/?/, '');
+        target = sessions.find((s) => s.virtualPath === `/chats/${rel}` || s.virtualPath === vp);
+      }
     }
     if (!target) throw new Error('未找到指定会话，请先调用 local_chats_list。');
     const offset = Math.max(0, Number(args.offset) || 0);
@@ -1297,16 +1635,20 @@ module.exports = {
   BLOCKED_TOOL_NAMES,
   normalizePathKey,
   isPathWithinRoot,
+  isBlockedSecretPath,
   buildAuthorizedRoots,
   invalidateRootsCache,
   toVirtualPath,
   parseVirtualInput,
   sanitizeForRemoteClaude,
+  sanitizeJsonValue,
+  convertOffsetIsoToUtc,
   redactLocalDrivePaths,
   clipSearchSnippet,
   buildSanitizedToolEnv,
   mapVirtualArgs,
   stripImageMetadata,
+  stripBase64ImageMetadata,
   isSafeToolName,
   filterSafeTools,
   privacyHealthPayload,
@@ -1319,4 +1661,5 @@ module.exports = {
   executeLocalChatsTool,
   getChatsRoot,
   aliasFromPath,
+  unicodeAliasFromPath,
 };

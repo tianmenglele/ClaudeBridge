@@ -122,6 +122,7 @@ module.exports = {
   IS_WIN,
   IS_DARWIN,
   IS_LINUX,
+  resolveDataHome,
   getMcpToken,
   requireMcpToken,
   defaultPrimaryNode,
@@ -130,6 +131,7 @@ module.exports = {
   CLAUDEBRIDGE_HOME,
   TAKT_HOME,
   REPO_ROOT: __dirname,
+  INSTALL_ROOT: envFirst('CLAUDEBRIDGE_INSTALL_ROOT') ? path.resolve(envFirst('CLAUDEBRIDGE_INSTALL_ROOT')) : __dirname,
 
   PORT: Number(envFirst('CLAUDEBRIDGE_PORT', 'TAKT_PORT', 'PORT') || 3080),
   MCP_PORT: Number(envFirst('CLAUDEBRIDGE_MCP_PORT', 'TAKT_MCP_PORT', 'MAC_MCP_PORT') || 18765),

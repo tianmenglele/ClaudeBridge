@@ -43,6 +43,8 @@ sealed partial class MainForm : Form
     bool _httpReady;
     bool _httpChecked;
     int _httpFailStreak;
+    ServiceManager.CompatProbeResult? _compatProbeCache;
+    DateTime _compatProbeAt;
     bool _firstPaintCaptured;
     bool _firstPaintPortUp;
     bool _firstPaintOverlayVisible;
@@ -100,6 +102,11 @@ sealed partial class MainForm : Form
         MinimumSize = new Size(900, 600);
         ShowInTaskbar = true;
         Icon = _appIcon;
+        if (_opts.StartMinimized && !_opts.MainFormE2E && !_opts.GuiVerify)
+        {
+            WindowState = FormWindowState.Minimized;
+            Opacity = 0;
+        }
         UiTheme.ApplyDarkForm(this);
         var caption = UiTheme.AttachDarkCaption(this);
         HandleCreated += (_, _) =>
@@ -127,6 +134,7 @@ sealed partial class MainForm : Form
             if (WindowState == FormWindowState.Minimized)
                 HideToTray();
         };
+        _web.DefaultBackgroundColor = Color.FromArgb(31, 31, 31);
         _status.Name = "taktStatusBar";
         _status.AutoSize = false;
         _status.Dock = DockStyle.Fill;
@@ -207,6 +215,12 @@ sealed partial class MainForm : Form
         _poll.Tick += (_, _) => { try { RefreshStatus(); } catch { } };
         Shown += async (_, _) =>
         {
+            if (_opts.StartMinimized && !_opts.MainFormE2E && !_opts.GuiVerify)
+            {
+                _trayBalloonShownThisRun = true;
+                HideToTray();
+                Opacity = 1;
+            }
             _poll.Start();
             await Safe(InitAsync);
             if (_opts.MainFormE2E)
@@ -553,6 +567,7 @@ sealed partial class MainForm : Form
             Program.LogSingleInstance($"mainform: ShowFromTray start vis={Visible} state={WindowState} bounds={Bounds}");
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
+            if (Opacity < 1.0) Opacity = 1.0;
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized)
                 WindowState = FormWindowState.Normal;
@@ -624,20 +639,7 @@ sealed partial class MainForm : Form
             ?.SetValue(_overlay, true);
         _overlay.Paint += (_, e) =>
         {
-            var g = e.Graphics;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var brush = new LinearGradientBrush(
-                       new Rectangle(0, 0, Math.Max(1, _overlay.Width), Math.Max(1, _overlay.Height)),
-                       Color.FromArgb(28, 48, 88),
-                       UiTheme.Bg,
-                       LinearGradientMode.ForwardDiagonal))
-            {
-                g.FillRectangle(brush, _overlay.ClientRectangle);
-            }
-            using var glow = new SolidBrush(Color.FromArgb(55, 91, 157, 255));
-            g.FillEllipse(glow, -120, -160, 420, 360);
-            using var glow2 = new SolidBrush(Color.FromArgb(28, 72, 210, 150));
-            g.FillEllipse(glow2, _overlay.Width - 280, _overlay.Height - 220, 360, 300);
+            e.Graphics.Clear(UiTheme.Bg);
         };
 
         var stack = new TableLayoutPanel
@@ -662,8 +664,8 @@ sealed partial class MainForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             Padding = new Padding(0, 0, 0, 10),
-            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold),
-            ForeColor = UiTheme.AccHi,
+            Font = new Font("Microsoft YaHei UI", 9F),
+            ForeColor = UiTheme.Muted,
             BackColor = Color.Transparent
         };
 
@@ -671,7 +673,7 @@ sealed partial class MainForm : Form
         _overlayTitle.AutoSize = true;
         _overlayTitle.MaximumSize = new Size(720, 0);
         _overlayTitle.Padding = new Padding(0, 0, 0, 12);
-        _overlayTitle.Font = new Font("Microsoft YaHei UI", 22F, FontStyle.Bold);
+        _overlayTitle.Font = new Font("Microsoft YaHei UI", 18F);
         _overlayTitle.ForeColor = UiTheme.Text;
         _overlayTitle.BackColor = Color.Transparent;
         _overlayTitle.Text = "本机服务还没启动";
@@ -702,12 +704,12 @@ sealed partial class MainForm : Form
 
         var btnRow = new Panel { Dock = DockStyle.Top, Height = 52, BackColor = Color.Transparent };
         _overlayBtn.Text = "启动并开始使用";
-        _overlayBtn.Width = 228;
-        _overlayBtn.Height = 44;
+        _overlayBtn.Width = 200;
+        _overlayBtn.Height = 36;
         _overlayBtn.Location = new Point(0, 0);
         _overlayBtn.Anchor = AnchorStyles.Left | AnchorStyles.Top;
         UiTheme.StyleOverlay(_overlay, _overlayText, _overlayBtn);
-        SoftRound(_overlayBtn, 10);
+        SoftRound(_overlayBtn, 4);
         _overlayBtn.Click += async (_, _) => await Safe(StartAndNavigateHomeAsync);
         btnRow.Controls.Add(_overlayBtn);
 
@@ -819,7 +821,7 @@ sealed partial class MainForm : Form
             Name = "taktBrandName",
             Text = AppI18n.IsEn ? AppBrand.NameEn : AppBrand.Name,
             Dock = DockStyle.Fill,
-            Font = new Font("Microsoft YaHei UI", 13.5F, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold),
             ForeColor = UiTheme.Text,
             BackColor = UiTheme.Panel,
             TextAlign = ContentAlignment.BottomLeft,
@@ -854,8 +856,8 @@ sealed partial class MainForm : Form
         _navSteps.BackColor = UiTheme.Panel;
         var stepDefs = new (string Text, string Key, EventHandler Click)[]
         {
-            (AppI18n.T("1  开始", "1  Start"), "welcome", async (_, _) => { if (WizardBusyBlocks(AppI18n.T("开始", "Start"))) return; await Safe(OpenWelcomeAsync); }),
-            (AppI18n.T("2  配置向导", "2  Wizard"), "wizard", async (_, _) => { if (WizardBusyBlocks(AppI18n.T("配置向导", "Wizard"))) return; await Safe(OpenWizardAsync); }),
+            (AppI18n.T("1. 开始", "1. Start"), "welcome", async (_, _) => { if (WizardBusyBlocks(AppI18n.T("开始", "Start"))) return; await Safe(OpenWelcomeAsync); }),
+            (AppI18n.T("2. 配置向导", "2. Wizard"), "wizard", async (_, _) => { if (WizardBusyBlocks(AppI18n.T("配置向导", "Wizard"))) return; await Safe(OpenWizardAsync); }),
         };
         for (var i = stepDefs.Length - 1; i >= 0; i--)
         {
@@ -919,7 +921,7 @@ sealed partial class MainForm : Form
         };
         _localeBtn.FlatAppearance.BorderSize = 1;
         _localeBtn.FlatAppearance.BorderColor = UiTheme.Line;
-        _localeBtn.FlatAppearance.MouseOverBackColor = Color.FromArgb(28, 36, 52);
+        _localeBtn.FlatAppearance.MouseOverBackColor = UiTheme.AccGlow;
         _localeBtn.Click += async (_, _) => await ToggleLocaleAsync();
 
         _sidebarRoot = root;
@@ -938,17 +940,17 @@ sealed partial class MainForm : Form
 
     static string NavLabel(string key) => key switch
     {
-        "home" => AppI18n.T("◈  概览主页", "◈  Overview"),
-        "settings" => AppI18n.T("⊞  目录与设置", "⊞  Paths and Settings"),
-        "bridge" => AppI18n.T("⇄  本机桥接", "⇄  Local Bridge"),
-        "modules" => AppI18n.T("▦  模块中心", "▦  Modules"),
-        "updates" => AppI18n.T("↑  组件更新", "↑  Updates"),
-        "monitor" => AppI18n.T("◎  环境监测", "◎  Monitor"),
-        "rescue" => AppI18n.T("✚  网络急救", "✚  Rescue"),
-        "maintain" => AppI18n.T("⚙  远程维护", "⚙  Maintenance"),
-        "more" => AppI18n.T("⋯  系统更多", "⋯  More"),
-        "welcome" => AppI18n.T("1  开始", "1  Start"),
-        "wizard" => AppI18n.T("2  配置向导", "2  Wizard"),
+        "home" => AppI18n.T("概览", "Overview"),
+        "settings" => AppI18n.T("目录与设置", "Paths and Settings"),
+        "bridge" => AppI18n.T("本机工具", "Local Tools"),
+        "modules" => AppI18n.T("模块", "Modules"),
+        "updates" => AppI18n.T("更新", "Updates"),
+        "monitor" => AppI18n.T("环境检测", "Monitor"),
+        "rescue" => AppI18n.T("网络修复", "Network Fix"),
+        "maintain" => AppI18n.T("远程维护", "Maintenance"),
+        "more" => AppI18n.T("更多", "More"),
+        "welcome" => AppI18n.T("1. 开始", "1. Start"),
+        "wizard" => AppI18n.T("2. 配置向导", "2. Wizard"),
         _ => key
     };
 
@@ -1134,12 +1136,12 @@ sealed partial class MainForm : Form
             Name = "nav_" + (navKey ?? text),
             Text = text,
             Tag = navKey,
-            Height = 34,
+            Height = 32,
             FlatStyle = FlatStyle.Flat,
             TextAlign = ContentAlignment.MiddleLeft,
             Padding = new Padding(12, 0, 8, 0),
-            Font = new Font("Microsoft YaHei UI", stepStyle ? 9.5F : 9.25F),
-            ForeColor = stepStyle ? UiTheme.Text : Color.FromArgb(164, 174, 192),
+            Font = new Font("Microsoft YaHei UI", 9.25F),
+            ForeColor = stepStyle ? UiTheme.Text : Color.FromArgb(206, 206, 206),
             BackColor = UiTheme.Panel,
             Cursor = Cursors.Hand,
             TabStop = true
@@ -1158,27 +1160,27 @@ sealed partial class MainForm : Form
             if (selected || hovered)
             {
                 g.Clear(UiTheme.Panel);
-                var rc = new Rectangle(2, 2, Math.Max(10, b.Width - 4), Math.Max(10, b.Height - 4));
+                var rc = new Rectangle(4, 2, Math.Max(10, b.Width - 8), Math.Max(10, b.Height - 4));
                 using var path = new GraphicsPath();
-                const int d = 14;
+                const int d = 8;
                 path.AddArc(rc.X, rc.Y, d, d, 180, 90);
                 path.AddArc(rc.Right - d, rc.Y, d, d, 270, 90);
                 path.AddArc(rc.Right - d, rc.Bottom - d, d, d, 0, 90);
                 path.AddArc(rc.X, rc.Bottom - d, d, d, 90, 90);
                 path.CloseFigure();
+                using var fill = new SolidBrush(selected ? Color.FromArgb(45, 45, 45) : Color.FromArgb(37, 37, 37));
+                g.FillPath(fill, path);
                 if (selected)
                 {
-                    using var fill = new SolidBrush(Color.FromArgb(26, 42, 70));
-                    g.FillPath(fill, path);
-                    using var border = new Pen(Color.FromArgb(66, 114, 192), 1f);
-                    g.DrawPath(border, path);
+                    // Windows 11 style: short accent pill on the left edge, no outline.
+                    var barH = Math.Min(16, Math.Max(10, b.Height - 16));
                     using var bar = new SolidBrush(UiTheme.Acc);
-                    g.FillRectangle(bar, 2, 7, 3, Math.Max(10, b.Height - 14));
-                }
-                else
-                {
-                    using var fill = new SolidBrush(Color.FromArgb(21, 27, 40));
-                    g.FillPath(fill, path);
+                    using var barPath = new GraphicsPath();
+                    var br0 = new Rectangle(5, (b.Height - barH) / 2, 3, barH);
+                    barPath.AddArc(br0.X, br0.Y, 3, 3, 180, 180);
+                    barPath.AddArc(br0.X, br0.Bottom - 3, 3, 3, 0, 180);
+                    barPath.CloseFigure();
+                    g.FillPath(bar, barPath);
                 }
                 var textW = string.Equals(navKey, "updates", StringComparison.Ordinal) && _pendingUpdatesCount > 0
                     ? Math.Max(40, b.Width - 50)
@@ -1187,8 +1189,8 @@ sealed partial class MainForm : Form
                     g,
                     b.Text,
                     b.Font,
-                    new Rectangle(14, 0, textW, b.Height),
-                    selected ? UiTheme.AccHi : UiTheme.Text,
+                    new Rectangle(16, 0, textW, b.Height),
+                    UiTheme.Text,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
             }
             if (string.Equals(navKey, "updates", StringComparison.Ordinal) && _pendingUpdatesCount > 0)
@@ -1202,11 +1204,9 @@ sealed partial class MainForm : Form
                 bpath.AddArc(br.Right - 12, br.Bottom - 12, 12, 12, 0, 90);
                 bpath.AddArc(br.X, br.Bottom - 12, 12, 12, 90, 90);
                 bpath.CloseFigure();
-                using var bfill = new SolidBrush(Color.FromArgb(64, 46, 16));
+                using var bfill = new SolidBrush(Color.FromArgb(58, 46, 24));
                 g.FillPath(bfill, bpath);
-                using var bring = new Pen(Color.FromArgb(180, 134, 44), 1f);
-                g.DrawPath(bring, bpath);
-                using var bf = new Font("Microsoft YaHei UI", 7.5F, FontStyle.Bold);
+                using var bf = new Font("Microsoft YaHei UI", 7.5F);
                 TextRenderer.DrawText(g, badgeText, bf, br, UiTheme.Warn,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
             }
@@ -1226,15 +1226,15 @@ sealed partial class MainForm : Form
             {
                 b.BackColor = UiTheme.AccSoft;
                 b.ForeColor = UiTheme.Acc; // E2E/shell-chrome asserts Acc
-                b.Font = new Font("Microsoft YaHei UI", step ? 9.75F : 9.25F, FontStyle.Bold);
+                b.Font = new Font("Microsoft YaHei UI", 9.25F, FontStyle.Regular);
                 b.FlatAppearance.MouseOverBackColor = UiTheme.AccSoft;
             }
             else
             {
                 b.BackColor = UiTheme.Panel;
-                b.ForeColor = step ? UiTheme.Text : Color.FromArgb(164, 174, 192);
-                b.Font = new Font("Microsoft YaHei UI", step ? 9.5F : 9.25F, FontStyle.Regular);
-                b.FlatAppearance.MouseOverBackColor = Color.FromArgb(24, 30, 44);
+                b.ForeColor = step ? UiTheme.Text : Color.FromArgb(206, 206, 206);
+                b.Font = new Font("Microsoft YaHei UI", 9.25F, FontStyle.Regular);
+                b.FlatAppearance.MouseOverBackColor = UiTheme.AccGlow;
             }
             b.Invalidate();
         }
@@ -1320,6 +1320,7 @@ sealed partial class MainForm : Form
             RefreshStatus();
 
             var webTask = EnsureWebViewAsync();
+            _compatProbeCache = null;
             var startTask = Task.Run(() => _svc.StartServices());
             await webTask;
             try
@@ -1500,7 +1501,8 @@ sealed partial class MainForm : Form
     {
         try
         {
-            var st = _svc.StartServices();
+            _compatProbeCache = null;
+            var st = await Task.Run(() => _svc.StartServices());
             _lastFailUi = "";
             _lastNote = "";
             RefreshStatus(st);
@@ -1564,22 +1566,38 @@ sealed partial class MainForm : Form
     /// <summary>Open an in-app page inside the TAKT window. Workbench (/) always opens in the system browser.</summary>
     async Task OpenAppPageAsync(string path)
     {
-        if (!_svc.IsReady())
+        if (!_httpReady)
         {
-            UpdateOverlay(false);
-            if (_opts.MainFormE2E)
+            var ready = await Task.Run(() => _svc.IsReady());
+            if (!ready)
             {
-                _lastNote = "E2E：服务未运行，跳过 " + path;
-                RefreshStatus();
-                return;
+                UpdateOverlay(false);
+                if (_opts.MainFormE2E)
+                {
+                    _lastNote = "E2E：服务未运行，跳过 " + path;
+                    RefreshStatus();
+                    return;
+                }
+                throw new InvalidOperationException("服务未运行。请先点窗口内「启动并开始使用」。");
             }
-            throw new InvalidOperationException("服务未运行。请先点窗口内「启动并开始使用」。");
+            _httpReady = true;
         }
         var st = _svc.ReadStatus();
         RefreshStatus(st);
-        var probe = _svc.ProbeRequiredAssets(st);
-        if (!probe.Ok)
+        var probe = _compatProbeCache;
+        var cacheValid = probe != null && probe.Ok && (DateTime.UtcNow - _compatProbeAt) < TimeSpan.FromMinutes(10);
+        if (!cacheValid)
         {
+            probe = await Task.Run(() => _svc.ProbeRequiredAssets(st));
+            if (probe.Ok)
+            {
+                _compatProbeCache = probe;
+                _compatProbeAt = DateTime.UtcNow;
+            }
+        }
+        if (!probe!.Ok)
+        {
+            _compatProbeCache = null;
             await ShowCompatUpgradePageAsync(probe);
             return;
         }
@@ -2343,6 +2361,7 @@ sealed partial class MainForm : Form
         RefreshStatus();
         try
         {
+            _compatProbeCache = null;
             var st = await Task.Run(() => _svc.RestartServicesForUpgrade());
             _lastNote = "";
             RefreshStatus(st);
@@ -2368,6 +2387,8 @@ sealed partial class MainForm : Form
         _showingUpgradePage = false;
         _urlBox.Text = url;
         if (_web.CoreWebView2 is null) return;
+        if (!_opts.MainFormE2E && string.Equals(_web.CoreWebView2.Source, url, StringComparison.OrdinalIgnoreCase))
+            return;
         _web.CoreWebView2.Navigate(url);
         await Task.CompletedTask;
     }
@@ -2621,6 +2642,7 @@ sealed partial class MainForm : Form
             RefreshStatus();
             return;
         }
+        _compatProbeCache = null;
         _svc.StopServices();
         await Task.Delay(500);
         _lastNote = "已请求停止（仅本工具 PID；请以下方实时状态为准）";
@@ -2697,6 +2719,7 @@ sealed partial class MainForm : Form
             {
                 _ = Safe(async () =>
                 {
+                    _compatProbeCache = null;
                     var st = _svc.IsReady() ? _svc.ReadStatus() : _svc.StartServices();
                     await ShowCompatUpgradePageAsync(_svc.ProbeRequiredAssets(st));
                 });

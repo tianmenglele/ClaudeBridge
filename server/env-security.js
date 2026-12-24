@@ -1,7 +1,6 @@
 'use strict';
 /**
- * Windows security / environment monitoring (read-only).
- * Inspired by cc-hahaeasy 1.0.13 daemon diagnostics:
+ * Windows security / environment monitoring (read-only):
  * - root/SecurityCenter2 AntivirusProduct displayName
  * - OS build / DisplayVersion / PROCESSOR_ARCHITECTURE
  * - third-party NetAdapterBinding (ComponentID not like ms_*)
@@ -368,7 +367,7 @@ function inspectSecurity() {
   return {
     at: new Date().toISOString(),
     platform: process.platform,
-    source: 'cc-hahaeasy-1.0.13-compatible-readonly',
+    source: 'claudebridge-readonly',
     probe,
     assessment,
     // Flattened fields for rescue.html

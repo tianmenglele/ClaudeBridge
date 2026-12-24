@@ -4,12 +4,26 @@
  * via vpsWizard.runRemoteScript. Windows host never dials anthropic.com.
  */
 const fs = require('node:fs');
+const fsp = fs.promises;
 const os = require('node:os');
 const path = require('node:path');
 
 const USAGE_TTL_MS = 180 * 1000;
-const FORCE_COOLDOWN_MS = 15 * 1000;
+const FORCE_COOLDOWN_MS = 8 * 1000;
 const RATE_LIMIT_DEFAULT_SEC = 300;
+const _usageRefreshListeners = new Set();
+
+function onUsageRefreshed(fn) {
+  if (typeof fn !== 'function') return () => {};
+  _usageRefreshListeners.add(fn);
+  return () => { _usageRefreshListeners.delete(fn); };
+}
+
+function emitUsageRefreshed(result) {
+  for (const fn of Array.from(_usageRefreshListeners)) {
+    try { fn(result); } catch { /* isolate listener errors */ }
+  }
+}
 const ACCOUNT_PUBLIC_KEYS = [
   'loggedIn', 'authType', 'subscription', 'tier', 'maskedEmail', 'tokenValid', 'tokenExpiresAt',
 ];
@@ -19,6 +33,7 @@ let _usageCache = { at: 0, value: null, forceAt: 0 };
 let _rateLimitUntil = 0;
 let _lastGood = null;
 let _refreshInFlight = null;
+let _usageInFlight = null;
 let _refreshGen = 0;
 
 function getCachedUsage() {
@@ -136,6 +151,118 @@ function countLocalTokens(chatsRoot) {
   return { fiveHour, today, sevenDay };
 }
 
+const MAX_LOCAL_JSONL_BYTES = 30 * 1024 * 1024;
+const MAX_LOCAL_TOKEN_CACHE_ENTRIES = 256;
+const _localTokensFileCache = new Map();
+const _localTokensInflight = new Map();
+
+/** Async variant of countLocalTokens: non-blocking fs + per-file mtime/size cache + 7d skip + event-loop yield. */
+async function countLocalTokensAsync(chatsRoot) {
+  const key = chatsRoot ? String(chatsRoot) : '';
+  if (_localTokensInflight.has(key)) {
+    return _localTokensInflight.get(key);
+  }
+  const run = (async () => {
+    const fiveHour = emptyTokenBucket();
+    const today = emptyTokenBucket();
+    const sevenDay = emptyTokenBucket();
+    const now = Date.now();
+    const fiveAgo = now - 5 * 3600 * 1000;
+    const dayStart = Date.UTC(
+      new Date(now).getUTCFullYear(),
+      new Date(now).getUTCMonth(),
+      new Date(now).getUTCDate()
+    );
+    const sevenAgo = now - 7 * 24 * 3600 * 1000;
+    if (!chatsRoot) return { fiveHour, today, sevenDay };
+    try {
+      await fsp.access(chatsRoot);
+    } catch {
+      return { fiveHour, today, sevenDay };
+    }
+
+    const seenFiles = new Set();
+    async function walk(dir) {
+      let entries;
+      try {
+        entries = await fsp.readdir(dir, { withFileTypes: true });
+      } catch {
+        return;
+      }
+      for (const e of entries) {
+        if (e.name === '.ssh' || e.name.startsWith('.')) continue;
+        const abs = path.join(dir, e.name);
+        if (e.isDirectory()) {
+          await walk(abs);
+        } else if (e.isFile() && e.name.endsWith('.jsonl')) {
+          seenFiles.add(abs);
+          let st;
+          try { st = await fsp.stat(abs); } catch { continue; }
+          if (st.mtimeMs < sevenAgo) continue;
+          // 跳过超大 jsonl，避免单文件整读拖垮事件循环和内存。
+          if (st.size > MAX_LOCAL_JSONL_BYTES) {
+            _localTokensFileCache.delete(abs);
+            continue;
+          }
+
+          const cached = _localTokensFileCache.get(abs);
+          let records;
+          if (cached && cached.mtimeMs === st.mtimeMs && cached.size === st.size) {
+            records = cached.records;
+          } else {
+            let raw;
+            try { raw = await fsp.readFile(abs, 'utf8'); } catch { continue; }
+            records = [];
+            for (const line of raw.split(/\n/)) {
+              if (!line) continue;
+              let j;
+              try { j = JSON.parse(line); } catch { continue; }
+              const msg = (j && j.message) || j;
+              const usage = (msg && msg.usage) || j.usage || null;
+              if (!usage) continue;
+              const ts = j.timestamp || j.ts || (msg && msg.timestamp) || null;
+              let ms = ts ? (typeof ts === 'number' ? (ts > 1e12 ? ts : ts * 1000) : Date.parse(String(ts))) : 0;
+              if (!Number.isFinite(ms) || ms <= 0) {
+                ms = Number.isFinite(st.mtimeMs) && st.mtimeMs > 0 ? st.mtimeMs : now;
+              }
+              const model = (msg && msg.model) || j.model || null;
+              records.push({ ms, usage, model });
+            }
+            if (_localTokensFileCache.has(abs)) _localTokensFileCache.delete(abs);
+            _localTokensFileCache.set(abs, { mtimeMs: st.mtimeMs, size: st.size, records });
+            // 按 FIFO 顺序淘汰最老插入项，控制缓存上限为 256 条。
+            while (_localTokensFileCache.size > MAX_LOCAL_TOKEN_CACHE_ENTRIES) {
+              const oldestKey = _localTokensFileCache.keys().next().value;
+              if (oldestKey === undefined) break;
+              _localTokensFileCache.delete(oldestKey);
+            }
+          }
+
+          for (const rec of records) {
+            if (rec.ms >= fiveAgo) accumulateUsage(fiveHour, rec.usage, rec.model);
+            if (rec.ms >= dayStart) accumulateUsage(today, rec.usage, rec.model);
+            if (rec.ms >= sevenAgo) accumulateUsage(sevenDay, rec.usage, rec.model);
+          }
+          await new Promise((resolve) => setImmediate(resolve));
+        }
+      }
+    }
+
+    await walk(chatsRoot);
+    for (const k of _localTokensFileCache.keys()) {
+      if (!seenFiles.has(k)) _localTokensFileCache.delete(k);
+    }
+    return { fiveHour, today, sevenDay };
+  })();
+
+  _localTokensInflight.set(key, run);
+  try {
+    return await run;
+  } finally {
+    _localTokensInflight.delete(key);
+  }
+}
+
 function isReadableDir(dir) {
   if (!dir) return false;
   try {
@@ -250,7 +377,7 @@ except Exception:
 oauth_note = ""
 http_status = None
 retry_after_sec = None
-windows = {"fiveHour": None, "sevenDay": None, "sonnet": None, "opus": None, "extraUsage": None}
+windows = {"fiveHour": None, "sevenDay": None, "sonnet": None, "opus": None, "scoped": [], "extraUsage": None}
 source = "offline"
 
 def pick(u, key):
@@ -260,8 +387,71 @@ def pick(u, key):
     util = v.get("utilization")
     if util is None:
         util = v.get("pct")
+    if util is None:
+        util = v.get("percent")
     resets = v.get("resets_at") or v.get("resetsAt")
     return {"utilization": util, "resets_at": resets, "pct": util}
+
+def pick_limit_kind(u, want_kind):
+    limits = u.get("limits") if isinstance(u, dict) else None
+    if not isinstance(limits, list):
+        return None
+    for item in limits:
+        if not isinstance(item, dict) or item.get("kind") != want_kind:
+            continue
+        util = item.get("percent")
+        if util is None:
+            util = item.get("utilization")
+        if util is None:
+            util = item.get("percent_precise")
+        if util is None:
+            continue
+        return {"utilization": util, "resets_at": item.get("resets_at") or item.get("resetsAt"), "pct": util}
+    return None
+
+def pick_scoped(u):
+    limits = u.get("limits") if isinstance(u, dict) else None
+    if not isinstance(limits, list):
+        return []
+    shares = {}
+    raw_shares = u.get("weekly_scoped_shares")
+    if isinstance(raw_shares, list):
+        for sh in raw_shares:
+            if isinstance(sh, dict) and isinstance(sh.get("limit_index"), int):
+                shares[sh["limit_index"]] = sh
+    out = []
+    for idx, item in enumerate(limits):
+        if not isinstance(item, dict):
+            continue
+        kind = str(item.get("kind") or "")
+        scope = item.get("scope") if isinstance(item.get("scope"), dict) else {}
+        model = scope.get("model") if isinstance(scope.get("model"), dict) else {}
+        if kind != "weekly_scoped" and not model:
+            continue
+        name = str(model.get("display_name") or model.get("id") or "").strip()
+        if not name:
+            continue
+        util = item.get("percent")
+        if util is None:
+            util = item.get("utilization")
+        if util is None:
+            util = item.get("percent_precise")
+        if num_or_none(util) is None:
+            continue
+        slug = re.sub(r"[^a-z0-9_-]+", "-", name.lower()).strip("-") or ("scoped-" + str(idx))
+        sh = shares.get(idx) or {}
+        out.append({
+            "id": slug,
+            "name": name,
+            "kind": kind or "weekly_scoped",
+            "group": str(item.get("group") or "weekly"),
+            "utilization": num_or_none(util),
+            "pct": num_or_none(util),
+            "resets_at": item.get("resets_at") or item.get("resetsAt"),
+            "allowancePercentOfWeekly": num_or_none(sh.get("allowance_percent_of_weekly")),
+            "usedPercentOfWeekly": num_or_none(sh.get("used_percent_of_weekly")),
+        })
+    return out
 
 def num_or_none(x):
     if isinstance(x, bool) or x is None:
@@ -480,10 +670,11 @@ reset_card = {
     "eligible": None, "ineligibleReason": None,
 }
 if isinstance(u, dict):
-    windows["fiveHour"] = pick(u, "five_hour")
-    windows["sevenDay"] = pick(u, "seven_day")
+    windows["fiveHour"] = pick(u, "five_hour") or pick_limit_kind(u, "session")
+    windows["sevenDay"] = pick(u, "seven_day") or pick_limit_kind(u, "weekly_all")
     windows["sonnet"] = pick(u, "seven_day_sonnet")
     windows["opus"] = pick(u, "seven_day_opus")
+    windows["scoped"] = pick_scoped(u)
     windows["extraUsage"] = pick_extra(u)
     reset_card = pick_reset_card(u)
 
@@ -644,14 +835,45 @@ function normalizeResetCard(raw) {
   };
 }
 
+function normalizeScopedItem(v, idx = 0) {
+  if (!v || typeof v !== 'object') return null;
+  const rawPct = v.utilization != null ? v.utilization : (v.pct != null ? v.pct : v.percent);
+  const pct = rawPct != null && typeof rawPct !== 'boolean' && Number.isFinite(Number(rawPct)) ? Number(rawPct) : null;
+  if (pct === null) return null;
+  const name = String(v.name || v.displayName || v.id || '').trim();
+  if (!name) return null;
+  const id = String(v.id || name).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || `scoped-${idx}`;
+  const toNum = (x) => (x == null || typeof x === 'boolean' || !Number.isFinite(Number(x)) ? null : Number(x));
+  const resets = v.resets_at || v.resetsAt || null;
+  return {
+    id,
+    name,
+    kind: String(v.kind || 'weekly_scoped'),
+    group: String(v.group || 'weekly'),
+    utilization: pct,
+    pct,
+    resets_at: resets,
+    resetInText: resetInText(resets),
+    allowancePercentOfWeekly: toNum(v.allowancePercentOfWeekly != null ? v.allowancePercentOfWeekly : v.allowance_percent_of_weekly),
+    usedPercentOfWeekly: toNum(v.usedPercentOfWeekly != null ? v.usedPercentOfWeekly : v.used_percent_of_weekly),
+  };
+}
+
 function enrichWindows(windows) {
   const out = {};
   for (const [k, v] of Object.entries(windows || {})) {
+    if (k === 'scoped') {
+      out.scoped = Array.isArray(v)
+        ? v.map((item, idx) => normalizeScopedItem(item, idx)).filter(Boolean)
+        : [];
+      continue;
+    }
     if (!v || typeof v !== 'object') {
       out[k] = null;
       continue;
     }
-    const pct = v.utilization != null ? Number(v.utilization) : (v.pct != null ? Number(v.pct) : null);
+    const rawPct = v.utilization != null ? v.utilization : v.pct;
+    const pct = rawPct != null && typeof rawPct !== 'boolean' && Number.isFinite(Number(rawPct)) ? Number(rawPct) : null;
     out[k] = {
       utilization: pct,
       pct,
@@ -775,6 +997,19 @@ function rehydrateWindows(windows, now = Date.now()) {
   const out = {};
   let any = false;
   for (const [k, v] of Object.entries(src)) {
+    if (k === 'scoped') {
+      const kept = (Array.isArray(v) ? v : []).filter((item) => {
+        if (!windowHasPct(item)) return false;
+        const exp = resetsAtMs(item);
+        return exp == null || exp > now;
+      }).map((item) => ({
+        ...item,
+        resetInText: resetInText(item.resets_at || item.resetsAt),
+      }));
+      out.scoped = kept;
+      if (kept.length) any = true;
+      continue;
+    }
     if (!windowHasPct(v)) {
       out[k] = null;
       continue;
@@ -800,21 +1035,26 @@ function windowsLookValid(windows) {
 function resetUsageProbeStateForTests() {
   _refreshGen += 1;
   _refreshInFlight = null;
+  _usageInFlight = null;
   _usageCache = { at: 0, value: null, forceAt: 0 };
   _rateLimitUntil = 0;
   _lastGood = null;
 }
 
 function staleUsageSnapshot() {
-  if (_usageCache.value && windowsLookValid(_usageCache.value.windows)) {
-    return {
-      ..._usageCache.value,
-      cached: true,
-      windowsStale: true,
-      refreshing: true,
-      windowsFetchedAt: _usageCache.value.windowsFetchedAt || _usageCache.value.fetchedAt || null,
-      cooldownRemainingSec: 0,
-    };
+  if (_usageCache.value) {
+    const hydrated = rehydrateWindows(_usageCache.value.windows);
+    if (hydrated.any) {
+      return {
+        ..._usageCache.value,
+        windows: hydrated.windows,
+        cached: true,
+        windowsStale: true,
+        refreshing: true,
+        windowsFetchedAt: _usageCache.value.windowsFetchedAt || _usageCache.value.fetchedAt || null,
+        cooldownRemainingSec: 0,
+      };
+    }
   }
   const snap = loadLastGood();
   if (!snap || !windowsLookValid(snap.windows)) return null;
@@ -843,6 +1083,7 @@ function staleUsageSnapshot() {
 
 function scheduleUsageRefresh(deps) {
   if (_refreshInFlight) return _refreshInFlight;
+  if (_usageInFlight) return _usageInFlight;
   const gen = _refreshGen;
   let done;
   const pending = new Promise((resolve) => { done = resolve; });
@@ -880,7 +1121,7 @@ function applyLastGoodWindows(result) {
 }
 
 function degradedSource(source) {
-  return source === 'oauth-error' || source === 'local-fallback' || source === 'offline' || source === 'cache-fallback';
+  return source === 'oauth-error' || source === 'local-fallback' || source === 'offline' || source === 'cache-fallback' || source === 'cache';
 }
 
 /**
@@ -895,8 +1136,9 @@ async function fetchClaudeUsage(deps, opts = {}) {
 
   if (_rateLimitUntil > now) {
     const remain = Math.ceil((_rateLimitUntil - now) / 1000);
-    const base = (_usageCache.value && windowsLookValid(_usageCache.value.windows))
-      ? { ..._usageCache.value }
+    const cachedHydrated = _usageCache.value ? rehydrateWindows(_usageCache.value.windows, now) : null;
+    const base = (cachedHydrated && cachedHydrated.any)
+      ? { ..._usageCache.value, windows: cachedHydrated.windows }
       : applyLastGoodWindows({
         ok: true,
         source: 'oauth-error',
@@ -916,19 +1158,30 @@ async function fetchClaudeUsage(deps, opts = {}) {
     };
   }
 
-  if (!force && _usageCache.value && (now - _usageCache.at) < USAGE_TTL_MS) {
+  const effectiveTtlMs = (opts && Number(opts.maxAgeMs) > 0)
+    ? Math.min(USAGE_TTL_MS, Number(opts.maxAgeMs))
+    : USAGE_TTL_MS;
+  if (!force && _usageCache.value && (now - _usageCache.at) < effectiveTtlMs) {
+    const hydrated = rehydrateWindows(_usageCache.value.windows, now);
     return {
       ..._usageCache.value,
+      windows: hydrated.windows,
       cached: true,
       cooldownRemainingSec: 0,
     };
   }
 
+  if (force && _usageInFlight) {
+    return _usageInFlight;
+  }
+
   if (force && _usageCache.forceAt && (now - _usageCache.forceAt) < FORCE_COOLDOWN_MS) {
     const remain = Math.ceil((FORCE_COOLDOWN_MS - (now - _usageCache.forceAt)) / 1000);
     if (_usageCache.value) {
+      const hydrated = rehydrateWindows(_usageCache.value.windows, now);
       return {
         ..._usageCache.value,
+        windows: hydrated.windows,
         cached: true,
         cooldownRemainingSec: remain,
         oauthNote: (_usageCache.value.oauthNote || '') || `刷新冷却中，请 ${remain} 秒后再试。`,
@@ -948,7 +1201,7 @@ async function fetchClaudeUsage(deps, opts = {}) {
     };
   }
 
-  if (!force && !opts._background) {
+  if (!force && !opts._background && !(opts && opts.awaitRefresh)) {
     const stale = staleUsageSnapshot();
     if (stale) {
       scheduleUsageRefresh(deps);
@@ -956,117 +1209,149 @@ async function fetchClaudeUsage(deps, opts = {}) {
     }
   }
 
-  const vpsWizard = deps.vpsWizard;
-  const chatsRoot = typeof deps.getChatsRoot === 'function' ? deps.getChatsRoot() : '';
-  const localTokens = countLocalTokens(chatsRoot);
-
-  let remote = null;
-  let oauthNote = '';
-  try {
-    const wst = vpsWizard.loadState() || {};
-    if (!wst.connection || !(wst.fingerprint && wst.fingerprint.confirmed)) {
-      throw new Error('尚未完成 VPS SSH 与指纹确认');
-    }
-    const py = buildRemoteUsagePy({ skipRemoteJsonl: isReadableDir(chatsRoot) });
-    const b64 = Buffer.from(py, 'utf8').toString('base64');
-    const rem = await vpsWizard.runRemoteScript(
-      `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
-      { timeoutMs: 18000, keepTail: true }
-    );
-    const text = String((rem && rem.output) || '');
-    const m = text.match(/TAKT_CLAUDE_USAGE:(\{[\s\S]*\})/);
-    if (m) {
-      try { remote = JSON.parse(m[1]); } catch { remote = null; }
-    }
-    if (!remote) {
-      oauthNote = 'VPS 探测未返回额度数据，已使用本机归档会话统计。';
-    }
-    if (rem && (rem.timedOut || Number(rem.exitCode) === 124)) {
-      const tip = '远端额度探测超时。';
-      oauthNote = oauthNote ? (String(oauthNote).includes('超时') ? oauthNote : `${oauthNote} ${tip}`) : tip;
-    }
-  } catch (e) {
-    oauthNote = '无法连接 VPS 查询额度：' + (e && e.message ? e.message : String(e));
+  if (_usageInFlight) {
+    return _usageInFlight;
   }
 
-  const windows = enrichWindows((remote && remote.windows) || {});
-  const remoteTokens = (remote && remote.tokens) || {};
-  // Prefer VPS project stats; if empty, fall back / merge with local chatsDir
-  const pickTok = (key) => {
-    const r = remoteTokens[key];
-    const l = localTokens[key];
-    if (r && Number(r.total) > 0) return r;
-    if (l && Number(l.total) > 0) return mergeTokenBuckets(r, l);
-    return r || l || emptyTokenBucket();
-  };
-
-  const resetCard = normalizeResetCard(
-    (remote && remote.resetCard)
-      || (oauthNote
-        ? emptyResetCard('无法经 VPS 核验重置卡：' + oauthNote)
-        : emptyResetCard('尚未核验重置卡'))
-  );
-
-  const result = {
-    ok: true,
-    source: (remote && remote.source) || (oauthNote ? 'local-fallback' : 'offline'),
-    cached: false,
-    fetchedAt: (remote && remote.fetchedAt) || new Date().toISOString(),
-    cooldownRemainingSec: 0,
-    oauthNote: (remote && remote.oauthNote) || oauthNote || '',
-    account: sanitizeAccount((remote && remote.account) || {
-      loggedIn: false,
-      authType: 'unknown',
-      subscription: null,
-      tier: null,
-      maskedEmail: null,
-      tokenValid: false,
-      tokenExpiresAt: null,
-    }),
-    windows,
-    windowsStale: false,
-    windowsFetchedAt: null,
-    resetCard,
-    tokens: {
-      fiveHour: pickTok('fiveHour'),
-      today: pickTok('today'),
-      sevenDay: pickTok('sevenDay'),
-    },
-  };
-
-  const accept = opts._gen == null || opts._gen === _refreshGen;
-  const freshWindows = windowsLookValid(result.windows);
-  if (accept && freshWindows && !degradedSource(result.source)) {
-    result.windowsFetchedAt = result.fetchedAt;
-    saveLastGood(result.windows, result.account, result.fetchedAt);
-    _rateLimitUntil = 0;
-  } else if (!freshWindows) {
-    applyLastGoodWindows(result);
-  } else if (accept) {
-    result.windowsFetchedAt = result.fetchedAt;
-    saveLastGood(result.windows, result.account, result.fetchedAt);
+  // 强制刷新一旦发起立即记录 forceAt，防止并发点击打爆 SSH。
+  if (force) {
+    _usageCache.forceAt = Date.now();
   }
 
-  const httpStatus = Number(remote && (remote.httpStatus != null ? remote.httpStatus : remote.http_status));
-  const noted429 = /429/.test(String(result.oauthNote || ''));
-  if (accept && (httpStatus === 429 || noted429)) {
-    let sec = Number(remote && (remote.retryAfterSec != null ? remote.retryAfterSec : remote.retry_after_sec));
-    if (!Number.isFinite(sec) || sec <= 0) sec = RATE_LIMIT_DEFAULT_SEC;
-    sec = Math.min(3600, Math.max(1, Math.floor(sec)));
-    _rateLimitUntil = Date.now() + sec * 1000;
-    result.cooldownRemainingSec = sec;
-    if (!freshWindows) result.windowsStale = true;
-  }
+  const run = (async () => {
+    try {
+      const vpsWizard = deps.vpsWizard;
+      const chatsRoot = typeof deps.getChatsRoot === 'function' ? deps.getChatsRoot() : '';
+      const localTokens = await countLocalTokensAsync(chatsRoot);
 
-  if (accept) {
-    _usageCache = {
-      at: Date.now(),
-      value: { ...result, cached: false, refreshing: false },
-      // Always stamp forceAt so the first successful fetch also starts the 15s force cooldown
-      forceAt: Date.now(),
-    };
-  }
-  return result;
+      let remote = null;
+      let oauthNote = '';
+      try {
+        const wst = vpsWizard.loadState() || {};
+        if (!wst.connection || !(wst.fingerprint && wst.fingerprint.confirmed)) {
+          throw new Error('尚未完成 VPS SSH 与指纹确认');
+        }
+        const py = buildRemoteUsagePy({ skipRemoteJsonl: isReadableDir(chatsRoot) });
+        const b64 = Buffer.from(py, 'utf8').toString('base64');
+        const rem = await vpsWizard.runRemoteScript(
+          `python3 -c "import base64;exec(base64.b64decode('${b64}'))"`,
+          { timeoutMs: 18000, keepTail: true }
+        );
+        const text = String((rem && rem.output) || '');
+        // 按行精准匹配并取最后一行，避免 motd 尾部花括号污染 JSON 解析。
+        const lineRe = /^TAKT_CLAUDE_USAGE:(\{[^\r\n]+\})\s*$/gm;
+        let lastJsonLine = null;
+        let m;
+        while ((m = lineRe.exec(text)) !== null) {
+          lastJsonLine = m[1];
+        }
+        if (lastJsonLine) {
+          try { remote = JSON.parse(lastJsonLine); } catch { remote = null; }
+        }
+        if (!remote) {
+          oauthNote = 'VPS 探测未返回额度数据，已使用本机归档会话统计。';
+        }
+        if (rem && (rem.timedOut || Number(rem.exitCode) === 124)) {
+          const tip = '远端额度探测超时。';
+          oauthNote = oauthNote ? (String(oauthNote).includes('超时') ? oauthNote : `${oauthNote} ${tip}`) : tip;
+        }
+      } catch (e) {
+        oauthNote = '无法连接 VPS 查询额度：' + (e && e.message ? e.message : String(e));
+      }
+
+      const windows = enrichWindows((remote && remote.windows) || {});
+      const remoteTokens = (remote && remote.tokens) || {};
+      // Prefer VPS project stats; if empty, fall back / merge with local chatsDir
+      const pickTok = (key) => {
+        const r = remoteTokens[key];
+        const l = localTokens[key];
+        if (r && Number(r.total) > 0) return r;
+        if (l && Number(l.total) > 0) return mergeTokenBuckets(r, l);
+        return r || l || emptyTokenBucket();
+      };
+
+      const resetCard = normalizeResetCard(
+        (remote && remote.resetCard)
+          || (oauthNote
+            ? emptyResetCard('无法经 VPS 核验重置卡：' + oauthNote)
+            : emptyResetCard('尚未核验重置卡'))
+      );
+
+      const result = {
+        ok: true,
+        source: (remote && remote.source) || (oauthNote ? 'local-fallback' : 'offline'),
+        cached: false,
+        fetchedAt: (remote && remote.fetchedAt) || new Date().toISOString(),
+        cooldownRemainingSec: 0,
+        oauthNote: (remote && remote.oauthNote) || oauthNote || '',
+        account: sanitizeAccount((remote && remote.account) || {
+          loggedIn: false,
+          authType: 'unknown',
+          subscription: null,
+          tier: null,
+          maskedEmail: null,
+          tokenValid: false,
+          tokenExpiresAt: null,
+        }),
+        windows,
+        windowsStale: false,
+        windowsFetchedAt: null,
+        resetCard,
+        tokens: {
+          fiveHour: pickTok('fiveHour'),
+          today: pickTok('today'),
+          sevenDay: pickTok('sevenDay'),
+        },
+      };
+
+      const accept = opts._gen == null || opts._gen === _refreshGen;
+      const freshWindows = windowsLookValid(result.windows);
+      if (accept && freshWindows && !degradedSource(result.source)) {
+        result.windowsFetchedAt = result.fetchedAt;
+        saveLastGood(result.windows, result.account, result.fetchedAt);
+        _rateLimitUntil = 0;
+      } else if (!freshWindows) {
+        applyLastGoodWindows(result);
+      } else if (result.source === 'cache-fallback' || result.source === 'cache') {
+        // 缓存兜底不得覆盖 claude-usage-last-good.json，且须标记为过期窗口。
+        result.windowsStale = true;
+        const snap = loadLastGood();
+        result.windowsFetchedAt = (snap && snap.windowsFetchedAt) || result.fetchedAt;
+      } else if (accept) {
+        result.windowsFetchedAt = result.fetchedAt;
+        saveLastGood(result.windows, result.account, result.fetchedAt);
+      }
+
+      const httpStatus = Number(remote && (remote.httpStatus != null ? remote.httpStatus : remote.http_status));
+      const noted429 = /429/.test(String(result.oauthNote || ''));
+      if (accept && (httpStatus === 429 || noted429)) {
+        let sec = Number(remote && (remote.retryAfterSec != null ? remote.retryAfterSec : remote.retry_after_sec));
+        if (!Number.isFinite(sec) || sec <= 0) sec = RATE_LIMIT_DEFAULT_SEC;
+        sec = Math.min(3600, Math.max(1, Math.floor(sec)));
+        _rateLimitUntil = Date.now() + sec * 1000;
+        result.cooldownRemainingSec = sec;
+        if (!freshWindows) result.windowsStale = true;
+      }
+
+      if (accept) {
+        _usageCache = {
+          at: Date.now(),
+          value: { ...result, cached: false, refreshing: false },
+          // Always stamp forceAt so the first successful fetch also starts the force cooldown
+          forceAt: Date.now(),
+        };
+        if (freshWindows && !degradedSource(result.source)) {
+          emitUsageRefreshed(result);
+        }
+      }
+      return result;
+    } finally {
+      if (_usageInFlight === run) _usageInFlight = null;
+    }
+  })();
+
+  _usageInFlight = run;
+  return run;
 }
 
 /**
@@ -1088,6 +1373,7 @@ async function checkResetCards(deps, opts = {}) {
 module.exports = {
   USAGE_TTL_MS,
   FORCE_COOLDOWN_MS,
+  onUsageRefreshed,
   getCachedUsage,
   peekCachedUsage,
   fetchClaudeUsage,
@@ -1097,6 +1383,7 @@ module.exports = {
   maskEmail,
   resetInText,
   countLocalTokens,
+  countLocalTokensAsync,
   buildRemoteUsagePy,
   isReadableDir,
   usageLastGoodPath,

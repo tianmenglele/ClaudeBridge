@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN"><head>
 <meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/>
 <meta http-equiv="Cache-Control" content="no-store"/>
@@ -24,10 +24,10 @@ body{
 .appnav a.on{background:var(--acc-soft);color:#94c4ff;font-weight:650;box-shadow:inset 0 0 0 1px rgba(91,157,255,.28)}
 .appnav .spacer{flex:1}
 
-main{flex:1;min-height:0;overflow:auto;padding:16px 22px 12px}
+main{flex:1;min-height:0;overflow:auto;padding:7px 18px 6px}
 .shell{
-  max-width:1340px;width:100%;height:100%;min-height:100%;margin:0 auto;
-  display:flex;flex-direction:column;gap:15px;
+  max-width:1340px;width:100%;min-height:100%;margin:0 auto;
+  display:flex;flex-direction:column;gap:7px;
 }
 @media (max-width:860px){.shell{height:auto}}
 
@@ -56,13 +56,13 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 22px 12px}
     linear-gradient(170deg, #141d30 0%, #101624 72%, #0d121d 100%);
   border:1px solid rgba(91,157,255,.24);
   border-radius:14px;
-  padding:18px 22px 14px;
+  padding:8px 16px 8px;
   display:flex;
   flex-direction:column;
   align-items:stretch;
   justify-content:flex-start;
   flex:0 0 auto;
-  gap:14px;
+  gap:6px;
   box-shadow:inset 0 1px 0 rgba(165,205,255,.08);
 }
 .hero-left{display:grid;gap:6px;min-width:0;flex:1 1 auto}
@@ -114,17 +114,17 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .dual-cards{
   display:grid;
   grid-template-columns:repeat(2,minmax(0,1fr));
-  gap:14px;
+  gap:10px;
   align-items:stretch;
-  flex:1.15 1 0;min-height:208px;max-height:278px;
+  flex:0 0 auto;
 }
-@media (max-width:860px){.dual-cards{grid-template-columns:1fr;flex:0 0 auto;min-height:0;max-height:none}}
+@media (max-width:860px){.dual-cards{grid-template-columns:1fr}}
 
 .stat-card{
   position:relative;overflow:hidden;
   background:linear-gradient(180deg,var(--card-hi) 0%,var(--card) 100%);
-  border:1px solid var(--line);border-radius:14px;padding:18px 20px 14px;
-  display:flex;flex-direction:column;gap:10px;height:100%;min-height:0;min-width:0;
+  border:1px solid var(--line);border-radius:14px;padding:9px 16px 8px;
+  display:flex;flex-direction:column;gap:5px;height:100%;min-height:0;min-width:0;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
   transition:border-color .15s,background .15s;
 }
@@ -137,7 +137,7 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .stat-title{font-size:13px;font-weight:700;color:#c2cee0;margin:0;display:inline-flex;align-items:center;gap:7px}
 .stat-title svg{width:15px;height:15px;color:#7cb0ff;flex:0 0 auto}
 .stat-head-actions{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
-.stat-big{font-size:24px;font-weight:750;line-height:1.15;color:#f4f7fc;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.25px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.stat-big{font-size:21px;font-weight:750;line-height:1.15;color:#f4f7fc;font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;letter-spacing:-.25px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .stat-big-row{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
 .stat-big-row .stat-big{flex:0 1 auto;min-width:0}
 .hero-metric-row{display:flex;align-items:baseline;justify-content:space-between;gap:12px;min-width:0;flex:0 0 auto}
@@ -145,7 +145,7 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .vps-top-block{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:0 0 auto}
 .vps-inline-meta{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:0 1 auto}
 .vps-disk-inline{
-  display:flex;flex-direction:column;gap:7px;padding:10px 12px;border-radius:10px;
+  display:flex;flex-direction:column;gap:4px;padding:6px 10px;border-radius:10px;
   background:rgba(9,13,22,.58);border:1px solid rgba(255,255,255,.06);
   margin-top:auto;flex:0 0 auto;transition:border-color .15s;
 }
@@ -158,7 +158,7 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .vps-disk-bar-row .disk-meter-bar{flex:1 1 auto;height:7.5px}
 .vps-disk-inline .disk-clean-btn{padding:3px 10px;font-size:11px;border-radius:6px}
 .card-subfoot{
-  margin-top:auto;padding-top:8px;border-top:1px solid rgba(255,255,255,.055);
+  margin-top:auto;padding-top:6px;border-top:1px solid rgba(255,255,255,.055);
   display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0;flex:0 0 auto;
 }
 .subfoot-left{display:inline-flex;align-items:center;gap:7px;min-width:0;flex:1 1 auto;overflow:hidden}
@@ -208,23 +208,64 @@ button.subtle:hover,a.subtle:hover{color:var(--fg);background:rgba(255,255,255,.
 .disk-meter-bar.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)}
 .disk-meter-bar.bad>i{background:linear-gradient(90deg,#ef4444,#f87171)}
 .disk-clean-btn{
-  padding:4px 11px;font-size:11.5px;border-radius:6px;flex:0 0 auto;
-  background:rgba(59,124,245,.16);border-color:rgba(91,157,255,.4);color:#dceaff;font-weight:650;
+  display:inline-flex;align-items:center;gap:5px;
+  padding:4px 11px;font-size:11.5px;border-radius:6px;flex:0 0 auto;white-space:nowrap;cursor:pointer;
+  background:rgba(59,124,245,.16);border:1px solid rgba(91,157,255,.4);color:#dceaff;font-weight:650;
+  transition:all .16s ease;
 }
 .disk-clean-btn:hover:not(:disabled){background:rgba(59,124,245,.28);color:#fff}
+.disk-clean-btn.is-tight{
+  background:rgba(245,158,11,.20);border-color:rgba(245,180,60,.58);color:#ffe299;
+}
+.disk-clean-btn.is-tight:hover:not(:disabled){background:rgba(245,158,11,.32);color:#fff}
+.disk-clean-btn.is-critical{
+  background:rgba(239,68,68,.22);border-color:rgba(248,113,113,.62);color:#ffd4d4;
+}
+.disk-clean-btn.is-critical:hover:not(:disabled){background:rgba(239,68,68,.34);color:#fff}
+.disk-clean-btn.is-done{
+  background:rgba(16,185,129,.22);border-color:rgba(52,211,153,.55);color:#aef2ce;
+}
+.disk-clean-btn.is-busy{opacity:.88;cursor:wait}
+.disk-clean-ico{width:12px;height:12px;flex:0 0 auto;display:block}
+@keyframes diskSpin{to{transform:rotate(360deg)}}
+.disk-clean-btn.is-busy .disk-clean-ico{animation:diskSpin .8s linear infinite}
 .disk-feedback{margin:0;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;flex:1 1 auto}
+.disk-feedback.ok{color:#8fd99f}
+.disk-feedback.warn{color:var(--warn)}
+.disk-feedback.info{color:#9ec7ff}
 .disk-feedback[hidden]{display:none}
 
-/* 底区通透一体化当前工作区（去掉 3 个套娃方盒，改为柔和细分隔线） */
+/* 第 3 排：底区通透一体化当前工作区 */
 .board-card{
   background:linear-gradient(180deg,#121826 0%,var(--card) 100%);
-  border:1px solid var(--line);border-radius:14px;padding:16px 20px 14px;
-  display:flex;flex-direction:column;gap:12px;
-  flex:0.9 1 0;min-height:156px;max-height:212px;overflow:hidden;
+  border:1px solid var(--line);border-radius:14px;padding:8px 16px 7px;
+  display:flex;flex-direction:column;gap:5px;
+  flex:0 0 auto;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
 }
-@media (max-width:860px){.board-card{flex:0 0 auto;min-height:0;max-height:none}}
-.board-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:9px;border-bottom:1px solid rgba(255,255,255,.06);flex:0 0 auto}
+/* 第 4 排：安全底座与多端规则（隐私盾/MCP 聚合 | 多端 AI 规则与守卫中心） */
+.infra-dual{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:stretch;flex:0 0 auto;
+}
+@media (max-width:860px){.infra-dual{grid-template-columns:1fr}}
+.infra-card{
+  background:linear-gradient(180deg,#121826 0%,var(--card) 100%);
+  border:1px solid var(--line);border-radius:14px;padding:8px 16px;
+  display:flex;flex-direction:column;gap:5px;min-width:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.04);
+}
+.infra-card:hover{border-color:rgba(140,190,255,.22)}
+.infra-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.infra-title{margin:0;font-size:13px;font-weight:700;color:#d6e2f5;display:inline-flex;align-items:center;gap:6px}
+.infra-title svg{width:14px;height:14px;color:#7cb0ff;flex:0 0 auto}
+.infra-chips{display:flex;flex-wrap:wrap;gap:4px 5px;align-items:center}
+.infra-chips .pill{padding:1px 7px;font-size:10px}
+.infra-foot{
+  margin-top:auto;padding-top:4px;border-top:1px solid rgba(255,255,255,.055);
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+}
+.infra-desc{font-size:11.5px;color:var(--muted);margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1 1 auto;min-width:0}
+.board-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-bottom:5px;border-bottom:1px solid rgba(255,255,255,.06);flex:0 0 auto}
 .board-head-left{display:flex;align-items:center;gap:8px;min-width:0}
 .board-head h2{margin:0;font-size:13px;font-weight:700;color:#e5edf9;display:inline-flex;align-items:center;gap:6px}
 .board-head h2 svg{width:14px;height:14px;color:#7cb0ff}
@@ -244,8 +285,8 @@ a.jump-btn:hover{background:rgba(91,157,255,.22);color:#fff}
 }
 @media (max-width:820px){.ws-grid{grid-template-columns:1fr;gap:10px}}
 .ws-cell{
-  background:transparent;border:0;border-radius:0;padding:4px 18px 2px;
-  display:flex;flex-direction:column;gap:6px;height:100%;min-width:0;min-height:0;overflow:hidden;
+  background:transparent;border:0;border-radius:0;padding:2px 14px 1px;
+  display:flex;flex-direction:column;gap:4px;height:100%;min-width:0;min-height:0;overflow:hidden;
 }
 .ws-cell:first-child{padding-left:2px}
 .ws-cell:last-child{padding-right:2px}
@@ -262,7 +303,7 @@ a.jump-btn:hover{background:rgba(91,157,255,.22);color:#fff}
 .ws-chip{font-size:10.5px;color:#a9c7f2;background:rgba(91,157,255,.09);border:1px solid rgba(91,157,255,.22);border-radius:5px;padding:1.5px 6px;font-family:ui-monospace,Consolas,monospace;display:inline-flex;align-items:center;gap:3px;white-space:nowrap;flex:0 0 auto}
 .ws-btn{padding:2.5px 9px;font-size:10.5px;flex:0 0 auto;border-radius:6px}
 .ws-cell-foot{
-  margin-top:auto;padding-top:6px;
+  margin-top:auto;padding-top:4px;
   display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;flex:0 0 auto;
 }
 .ws-note{font-size:11px;color:var(--hint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -284,13 +325,12 @@ body.takt-locale-en.takt-dashboard .board-card{padding:13px 16px 11px;gap:9px}
 body.takt-locale-en.takt-dashboard .one-job{font-size:10.5px;max-width:72%}
 @media (max-height:730px){
   main{padding:11px 18px 8px}
-  .shell{gap:11px}
+  .shell{gap:10px}
   .cmd-hero{padding:14px 18px 11px;gap:10px}
   .hero-cta,.hero-sec{height:35px}
-  .dual-cards{min-height:186px;max-height:232px}
   .stat-card{padding:13px 16px 11px;gap:7px}
   .stat-big{font-size:21px}
-  .board-card{padding:12px 16px 10px;gap:8px;min-height:142px;max-height:184px}
+  .board-card{padding:12px 16px 10px;gap:8px}
 }
 #taktLocaleBtn{flex:0 0 auto}
 
@@ -349,11 +389,11 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
 .quota-bar.ok>i{background:linear-gradient(90deg,#10b981,#34d399)!important}
 .quota-bar.warn>i{background:linear-gradient(90deg,#f59e0b,#fbbf24)!important}
 .quota-bar.bad>i{background:linear-gradient(90deg,#ef4444,#f87171)!important}
-.qm-pct.ok{color:#34d399}.qm-pct.warn{color:#fbbf24}.qm-pct.bad{color:#f87171}
+.qm-pct.ok{color:#7fe0a4}.qm-pct.warn{color:#f5cc6b}.qm-pct.bad{color:#ff9e9e}
 .tier-legend{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:6px 0 2px;padding:6px 8px;border-radius:8px;background:#0d121c;border:1px solid var(--line);font-size:11px;color:var(--muted)}
 .tier-legend .tl{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
 .tier-legend .tl.ok{color:#34d399}.tier-legend .tl.warn{color:#fbbf24}.tier-legend .tl.bad{color:#f87171}
-#cardClaude{gap:9px}
+#cardClaude{gap:6px}
 #cardClaude .stat-head{gap:6px;flex-wrap:nowrap}
 #cardClaude .stat-head-actions{display:inline-flex;align-items:center;gap:6px;flex:0 0 auto}
 #btnOpenClaudeQuota{
@@ -362,21 +402,38 @@ dialog.takt-dialog code{background:#0b0f17;border:1px solid var(--line);border-r
   cursor:pointer;white-space:nowrap;line-height:1.2;
 }
 #btnOpenClaudeQuota:hover{background:rgba(91,157,255,.2);color:#fff}
-.quota-mini{display:grid;gap:8px;margin:2px 0;font-size:12px;color:var(--muted)}
-.quota-mini .qm-item{display:flex;flex-direction:column;gap:3px;min-width:0}
-.quota-mini .kv-row{align-items:center;gap:12px}
-.quota-mini .qm-track{
-  display:inline-flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto;justify-content:flex-end;
+#btnReauthClaudeRdp{
+  appearance:none;border:1px solid rgba(245,180,60,.55);background:rgba(245,158,11,.18);
+  color:#ffe299;border-radius:999px;padding:2px 9px;font:650 10.5px "Microsoft YaHei UI",system-ui;
+  cursor:pointer;white-space:nowrap;line-height:1.2;
 }
-.quota-mini .quota-bar{flex:1 1 auto;width:auto;min-width:90px;margin:0;height:6.5px}
-.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:#d5deec;font-size:11.5px;min-width:10ch;white-space:nowrap;flex:0 0 auto;text-align:right}
-html[lang="en"] .quota-mini .qm-pct,body.takt-locale-en .quota-mini .qm-pct{min-width:13ch}
+#btnReauthClaudeRdp:hover:not(:disabled){background:rgba(245,158,11,.32);color:#fff}
+#btnReauthClaudeRdp[hidden]{display:none!important}
+#btnRefreshClaudeAuth{
+  appearance:none;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.045);
+  color:#cfdcf0;border-radius:999px;padding:2px 8px;font:650 10.5px "Microsoft YaHei UI",system-ui;
+  cursor:pointer;white-space:nowrap;line-height:1.2;display:inline-flex;align-items:center;gap:3px;
+}
+#btnRefreshClaudeAuth:hover:not(:disabled){background:rgba(91,157,255,.16);border-color:rgba(91,157,255,.42);color:#fff}
+#btnRefreshClaudeAuth.is-busy svg{animation:diskSpin .8s linear infinite}
+.quota-mini{display:grid;gap:5px;margin:1px 0;font-size:12px;color:var(--muted)}
+.quota-mini .qm-item{display:flex;flex-direction:column;gap:2px;min-width:0}
+.quota-mini .kv-row{align-items:center;gap:8px}
+.quota-mini .kv-k{flex:0 0 48px;width:48px;white-space:nowrap}
+html[lang="en"] .quota-mini .kv-k,body.takt-locale-en .quota-mini .kv-k{flex-basis:56px;width:56px}
+.quota-mini .qm-track{
+  display:inline-flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto;justify-content:flex-end;
+}
+.quota-mini .quota-bar{flex:1 1 0;width:0;min-width:72px;margin:0;height:6px}
+.quota-mini .qm-pct{font-family:ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums;color:#d5deec;font-size:11.5px;font-weight:650;flex:0 0 56px;width:56px;min-width:0;white-space:nowrap;text-align:right}
+html[lang="en"] .quota-mini .qm-pct,body.takt-locale-en .quota-mini .qm-pct{flex-basis:72px;width:72px}
 .quota-mini .qm-reset{
-  font-size:13px;font-weight:600;line-height:1.35;color:#dce6f5;
+  font-size:10.5px;font-weight:500;line-height:1.2;color:var(--hint);
   font-family:ui-monospace,Consolas,"Microsoft YaHei UI",monospace;font-variant-numeric:tabular-nums;
-  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 0 116px;width:116px;min-width:0;
 }
 .quota-mini .qm-reset[hidden]{display:none}
+.quota-mini.has-reset .qm-reset[hidden]{display:block!important;visibility:hidden}
 @media (max-height:730px){
   #cardClaude{gap:7px}
   .quota-mini{gap:5px}
@@ -435,7 +492,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
   background:rgba(91,157,255,.15);border:1px solid rgba(91,157,255,.32);color:#9ccbff;
 }
 .hero-title-ico svg{width:14px;height:14px;display:block}
-.hero-title{margin:0;font-size:19px;font-weight:750;letter-spacing:-.25px;color:#f4f7fd;white-space:nowrap}
+.hero-title{margin:0;font-size:17.5px;font-weight:750;letter-spacing:-.25px;color:#f4f7fd;white-space:nowrap}
 .hero-info .tag.micro{
   padding:2px 8px;font-size:10.5px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
   background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.08);color:var(--muted);
@@ -456,21 +513,25 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 .hero-inline-link:hover{background:rgba(255,255,255,.06);color:#e6eefb}
 .hero-inline-link b{color:#dce7f7;font-weight:650}
 
-.hero-cta-group{display:inline-flex;align-items:center;gap:10px;flex:0 0 auto;flex-wrap:nowrap}
+.hero-cta-group{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;flex-wrap:nowrap}
 .hero-cta{
-  height:38px;padding:0 20px;border-radius:9px;font-size:13px;font-weight:750;white-space:nowrap;
+  height:34px;padding:0 16px;border-radius:9px;font-size:12.5px;font-weight:750;white-space:nowrap;
   background:linear-gradient(180deg,#3d7df6 0%,#2658c4 100%);
   border:1px solid #6ca4ff;color:#fff;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 4px 16px rgba(45,108,223,.30);
 }
 .hero-cta:hover:not(:disabled){background:linear-gradient(180deg,#4c8bff 0%,#2e64d8 100%)}
 .hero-sec{
-  height:38px;padding:0 15px;border-radius:9px;font-size:12.5px;font-weight:650;white-space:nowrap;
+  height:34px;padding:0 12px;border-radius:9px;font-size:12px;font-weight:650;white-space:nowrap;
   background:rgba(255,255,255,.045);border:1px solid rgba(140,185,255,.26);color:#dce8fa;
 }
 .hero-sec:hover:not(:disabled){background:rgba(91,157,255,.14);border-color:rgba(140,190,255,.48);color:#fff}
+.hero-sec.is-reauth{
+  background:rgba(245,158,11,.20);border-color:rgba(245,180,60,.58);color:#ffe299;
+}
+.hero-sec.is-reauth:hover:not(:disabled){background:rgba(245,158,11,.34);border-color:rgba(251,191,36,.75);color:#fff}
 .hero-off-btn{
-  height:36px;padding:0 13px;border-radius:9px;font-size:11.5px;font-weight:600;white-space:nowrap;
+  height:34px;padding:0 12px;border-radius:9px;font-size:11.5px;font-weight:600;white-space:nowrap;
   background:rgba(255,255,255,.03);border:1px dashed rgba(255,255,255,.14);color:var(--muted);
 }
 .hero-off-btn:hover{color:#e8f0fc;border-color:rgba(91,157,255,.38);background:rgba(91,157,255,.08)}
@@ -478,7 +539,7 @@ html[lang="en"].takt-en-compact .shell{gap:8px}
 
 #fridayPrefBar.hero-bar{
   display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
-  padding-top:10px;border-top:1px solid rgba(255,255,255,.06);min-width:0;
+  padding-top:6px;border-top:1px solid rgba(255,255,255,.06);min-width:0;
 }
 .hero-ext-group,.hero-util-group{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
 .hero-bar-lbl{font-size:11.5px;color:var(--hint);font-weight:650;white-space:nowrap}
@@ -682,19 +743,268 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
 }
 </style>
 <link rel="stylesheet" href="/claudebridge-shell.css">
+<style id="homeNativeTheme">
+/* 概览主页 · 原生桌面风覆盖层
+ * 原则：中性灰底、单一蓝色强调、无渐变/发光/投影；状态用「小圆点 + 文字」，不用满屏胶囊。
+ * 只改视觉，不改任何 id / 结构，JS 逻辑不受影响。
+ */
+:root{
+  --bg:#1f1f1f;
+  --card:#272727;
+  --card-hi:#272727;
+  --panel:#191919;
+  --fg:#ececec;
+  --muted:#a3a3a3;
+  --hint:#7c7c7c;
+  --line:#353535;
+  --line-soft:rgba(255,255,255,.07);
+  --acc:#4a9eff;
+  --acc-deep:#2b6fc2;
+  --acc-soft:rgba(74,158,255,.12);
+  --ok:#6cc08b;
+  --warn:#d9a441;
+  --bad:#e06c6c;
+  --btn:#333333;
+  --btn-hover:#3b3b3b;
+  --btn-line:#404040;
+}
+body.takt-dashboard{font:13px/1.5 "Microsoft YaHei UI","Segoe UI",system-ui,sans-serif;background:var(--bg)!important;color:var(--fg)}
+body.takt-dashboard main{padding:12px 18px 8px}
+body.takt-dashboard .shell{gap:10px}
+
+/* ——— 卡片：纯色 + 细边，无渐变无内阴影 ——— */
+.cmd-hero,.stat-card,.board-card,.infra-card{
+  background:var(--card)!important;
+  border:1px solid var(--line-soft)!important;
+  border-radius:8px!important;
+  box-shadow:none!important;
+}
+.cmd-hero{padding:12px 16px 10px!important;gap:8px!important}
+.stat-card{padding:12px 16px 10px!important;gap:6px!important}
+.board-card{padding:10px 16px 8px!important}
+.infra-card{padding:10px 16px!important}
+.stat-card:hover,.infra-card:hover{border-color:var(--line-soft)!important}
+.stat-card.tight,.vps-disk-inline.tight{border-color:rgba(217,164,65,.35)!important;background:var(--card)!important}
+
+/* 标题：白字，图标降为灰色，去掉彩色图标底座 */
+.hero-title-ico{display:none!important}
+.hero-title{font-size:16px!important;font-weight:600!important;letter-spacing:0!important;color:var(--fg)!important}
+.stat-title,.board-head h2,.infra-title{font-size:13px!important;font-weight:600!important;color:var(--fg)!important}
+.stat-title svg,.board-head h2 svg,.infra-title svg{color:var(--hint)!important;width:14px!important;height:14px!important}
+.stat-big{font-size:20px!important;font-weight:600!important;color:var(--fg)!important;letter-spacing:0!important}
+.metric-sub,.subfoot-txt,.ws-note,.infra-desc,.hero-meta-line{color:var(--muted)!important}
+.ws-label,.kv-k,.vps-disk-lbl,.hero-bar-lbl{color:var(--muted)!important;font-weight:400!important}
+.ws-val,.mono-inline,.kv-v{color:var(--fg)!important}
+.board-head{border-bottom:1px solid var(--line-soft)!important}
+.card-subfoot,.infra-foot{border-top:1px solid var(--line-soft)!important}
+.ws-cell+.ws-cell{border-left:1px solid var(--line-soft)!important}
+#fridayPrefBar.hero-bar{border-top:1px solid var(--line-soft)!important}
+
+/* ——— 按钮：一种普通样式 + 一种主按钮，统一 4px 圆角 ——— */
+body.takt-dashboard button,
+body.takt-dashboard a.btn{
+  background:var(--btn);border:1px solid var(--btn-line);color:var(--fg);
+  border-radius:4px;font-weight:400;box-shadow:none;
+}
+body.takt-dashboard button:hover:not(:disabled),
+body.takt-dashboard a.btn:hover{background:var(--btn-hover);border-color:#4a4a4a;color:var(--fg)}
+body.takt-dashboard button:active{transform:none}
+body.takt-dashboard button.primary,
+body.takt-dashboard a.primary,
+.hero-cta{
+  background:var(--acc-deep)!important;border:1px solid var(--acc-deep)!important;color:#fff!important;
+  box-shadow:none!important;font-weight:500!important;
+}
+body.takt-dashboard button.primary:hover:not(:disabled),
+body.takt-dashboard a.primary:hover,
+.hero-cta:hover:not(:disabled){background:#3479cf!important;border-color:#3479cf!important}
+.hero-cta,.hero-sec,.hero-off-btn{height:32px!important;border-radius:4px!important;font-size:12.5px!important}
+.hero-cta{padding:0 16px!important}
+.hero-sec{
+  padding:0 12px!important;background:var(--btn)!important;border:1px solid var(--btn-line)!important;
+  color:var(--fg)!important;font-weight:400!important;
+}
+.hero-sec:hover:not(:disabled){background:var(--btn-hover)!important;border-color:#4a4a4a!important}
+.hero-sec svg{color:var(--muted)}
+.hero-sec.is-reauth{background:var(--btn)!important;border-color:rgba(217,164,65,.6)!important;color:var(--warn)!important}
+.hero-off-btn{background:transparent!important;border:1px dashed var(--btn-line)!important;color:var(--muted)!important}
+.hero-manage-btn{padding:3px 10px!important;font-size:12px!important;border-radius:4px!important;background:var(--btn)!important;border:1px solid var(--btn-line)!important;color:var(--fg)!important;font-weight:400!important}
+.ws-btn,.mini-copy,.ip-toggle-btn{
+  background:var(--btn)!important;border:1px solid var(--btn-line)!important;color:var(--fg)!important;
+  border-radius:4px!important;font-weight:400!important;
+}
+.ws-btn{padding:2px 9px!important;font-size:11.5px!important}
+.mini-copy{padding:1px 6px!important;font-size:11px!important}
+.ws-btn:hover,.mini-copy:hover,.ip-toggle-btn:hover{background:var(--btn-hover)!important}
+.ip-toggle-btn[aria-pressed="true"]{color:var(--fg)!important}
+
+/* 卡片头部的小按钮：做成文字链接，不再是彩色胶囊 */
+#btnOpenClaudeQuota,#btnRefreshClaudeAuth,#btnReauthClaudeRdp{
+  background:transparent!important;border:0!important;padding:2px 4px!important;
+  color:var(--acc)!important;font:400 12px "Microsoft YaHei UI",system-ui!important;border-radius:3px!important;
+}
+#btnOpenClaudeQuota:hover,#btnRefreshClaudeAuth:hover:not(:disabled){background:rgba(255,255,255,.06)!important;color:#8cc4ff!important}
+#btnRefreshClaudeAuth svg{color:currentColor}
+#btnReauthClaudeRdp{color:var(--warn)!important}
+#btnReauthClaudeRdp:hover:not(:disabled){background:rgba(217,164,65,.12)!important}
+
+/* 链接：蓝色文字，无底色无边框 */
+.ws-mini-link,a.acc-modules-link,a.jump-btn{
+  color:var(--acc)!important;background:transparent!important;border:0!important;
+  padding:0!important;font-weight:400!important;font-size:12px!important;
+}
+.ws-mini-link:hover,a.acc-modules-link:hover,a.jump-btn:hover{text-decoration:underline!important;color:#8cc4ff!important}
+.acc-link-btn{background:transparent!important;border:0!important;color:var(--muted)!important;font-size:12px!important}
+.acc-link-btn:hover{color:var(--fg)!important;background:transparent!important;text-decoration:underline}
+
+/* ——— 状态标签：小圆点 + 文字，取消胶囊外框 ——— */
+body.takt-dashboard .pill,
+body.takt-dashboard .tag,
+body.takt-dashboard .tag.micro{
+  border:0!important;background:transparent!important;padding:0!important;border-radius:0!important;
+  font-size:12px!important;color:var(--muted)!important;gap:5px;
+}
+body.takt-dashboard .pill.ok,body.takt-dashboard .tag.ok,body.takt-dashboard .tag.micro.ok{color:var(--fg)!important}
+body.takt-dashboard .pill.warn,body.takt-dashboard .tag.warn,body.takt-dashboard .tag.micro.warn{color:var(--warn)!important}
+body.takt-dashboard .pill.bad,body.takt-dashboard .tag.bad{color:var(--bad)!important}
+body.takt-dashboard .pill.ok::before,body.takt-dashboard .pill.warn::before,body.takt-dashboard .pill.bad::before,
+body.takt-dashboard .tag.ok::before,body.takt-dashboard .tag.warn::before,body.takt-dashboard .tag.bad::before{
+  content:"";width:6px;height:6px;border-radius:50%;flex:0 0 auto;display:inline-block;
+}
+body.takt-dashboard .pill.ok::before,body.takt-dashboard .tag.ok::before{background:var(--ok)}
+body.takt-dashboard .pill.warn::before,body.takt-dashboard .tag.warn::before{background:var(--warn)}
+body.takt-dashboard .pill.bad::before,body.takt-dashboard .tag.bad::before{background:var(--bad)}
+.st-dot.ok,.st-dot.warn{box-shadow:none!important}
+.foot-clock::before{box-shadow:none!important}
+
+/* 客户端状态：普通小按钮 + 圆点 */
+.ext-pill{
+  border-radius:4px!important;background:transparent!important;border:1px solid transparent!important;
+  padding:2px 6px!important;font-weight:400!important;color:var(--fg)!important;
+}
+.ext-pill:hover{background:rgba(255,255,255,.06)!important;border-color:transparent!important}
+.ext-pill .ext-name{font-weight:500!important;color:var(--fg)!important}
+.ext-pill .ext-st{color:var(--muted)!important}
+.ext-pill.ok .ext-st{color:var(--muted)!important}
+.ext-pill.ok .ext-dot,.ext-pill.warn .ext-dot{box-shadow:none!important}
+
+/* ——— 进度条：纯色、细、无渐变 ——— */
+.quota-bar,.disk-meter-bar{background:#3a3a3a!important;border:0!important;border-radius:3px!important}
+.quota-mini .quota-bar{height:6px!important}
+.vps-disk-bar-row .disk-meter-bar{height:6px!important}
+.quota-bar>i,.disk-meter-bar>i{border-radius:3px!important;background:var(--ok)!important}
+.quota-bar.ok>i{background:var(--ok)!important}
+.quota-bar.warn>i,.disk-meter-bar.warn>i{background:var(--warn)!important}
+.quota-bar.bad>i,.disk-meter-bar.bad>i{background:var(--bad)!important}
+.qm-pct{color:var(--fg)!important;font-weight:500!important}
+.qm-pct.ok{color:var(--fg)!important}
+.qm-pct.warn{color:var(--warn)!important}
+.qm-pct.bad{color:var(--bad)!important}
+.quota-mini .qm-reset{color:var(--hint)!important}
+
+/* 硬盘区块 */
+.vps-disk-inline{background:#222222!important;border:1px solid var(--line-soft)!important;border-radius:6px!important}
+.vps-disk-pct{font-weight:600!important;color:var(--fg)!important}
+.disk-snap.disk-ok{color:var(--muted)!important}
+.disk-clean-btn{
+  background:var(--btn)!important;border:1px solid var(--btn-line)!important;color:var(--fg)!important;
+  border-radius:4px!important;font-weight:400!important;
+}
+.disk-clean-btn:hover:not(:disabled){background:var(--btn-hover)!important}
+.disk-clean-btn.is-tight{color:var(--warn)!important;border-color:rgba(217,164,65,.5)!important}
+.disk-clean-btn.is-critical{color:var(--bad)!important;border-color:rgba(224,108,108,.5)!important}
+.disk-clean-btn.is-done{color:var(--ok)!important}
+.disk-feedback.ok{color:var(--ok)!important}
+.disk-feedback.info{color:var(--muted)!important}
+
+/* 本机工具 / 规则同步两张卡：取消标签墙，改一行说明 */
+.infra-chips .pill{font-size:12px!important}
+.ws-chip{background:var(--btn)!important;border:1px solid var(--btn-line)!important;color:var(--fg)!important;border-radius:4px!important;font-family:inherit!important;font-size:11.5px!important}
+.infra-lines{display:grid;gap:3px;font-size:12px;color:var(--muted);line-height:1.5}
+.infra-lines b{color:var(--fg);font-weight:500}
+
+/* 横幅、提示、弹窗：纯色 */
+.setup-banner{background:#2d2a22!important;border:1px solid rgba(217,164,65,.35)!important;border-radius:6px!important}
+.setup-banner b{color:var(--warn)!important}
+#newbieGuideBar{background:var(--card)!important;border:1px solid var(--line-soft)!important}
+#newbieGuideBar b{color:var(--fg)!important}
+.update-banner{background:var(--card)!important;border:1px solid rgba(217,164,65,.35)!important;border-radius:6px!important}
+.update-banner .up-left{color:var(--fg)!important}
+#wbEmptyBar{background:var(--card)!important;border:1px dashed var(--btn-line)!important;color:var(--muted)!important;border-radius:6px!important}
+#homeLaunchFeedback{background:#2b2b2b!important;border:1px solid var(--btn-line)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)!important;backdrop-filter:none!important;border-radius:6px!important}
+.home-toast{background:#2b2b2b!important;border:1px solid var(--btn-line)!important;border-radius:6px!important;color:var(--fg)!important;box-shadow:0 4px 12px rgba(0,0,0,.35)!important;backdrop-filter:none!important}
+.home-toast.ok{border-left:3px solid var(--ok)!important;color:var(--fg)!important}
+.home-toast.err{border-left:3px solid var(--bad)!important;color:var(--fg)!important}
+.home-toast.info,.home-toast.warn{border-left:3px solid var(--acc)!important;color:var(--fg)!important}
+.home-toast button{background:var(--btn)!important;border-color:var(--btn-line)!important;color:var(--fg)!important}
+
+dialog.takt-dialog,#dlgAccessManage{
+  background:#2b2b2b!important;border:1px solid #3c3c3c!important;border-radius:8px!important;
+  box-shadow:0 8px 28px rgba(0,0,0,.5)!important;
+}
+dialog.takt-dialog h2,.dlg-head h2{color:var(--fg)!important;font-weight:600!important}
+.rule-box,.quota-item,#quotaResetCardBox,.tier-legend,.quota-extra-line,#dlgRemoteInfo details.adv{
+  background:#232323!important;border-color:var(--line-soft)!important;
+}
+.rule-box b,.quota-item b,#quotaResetCardBox b.rc-title,#dlgClaudeQuota .token-title{color:var(--fg)!important}
+dialog.takt-dialog code{background:#1e1e1e!important;color:#d4d4d4!important}
+#dlgAccessManage .wb-card{background:#232323!important;border:1px solid var(--line-soft)!important;box-shadow:none!important;border-radius:6px!important}
+#dlgAccessManage .wb-card.is-on{border-color:var(--btn-line)!important}
+.dlg-switch[aria-checked="true"]{background:var(--acc-deep)!important;border-color:var(--acc-deep)!important}
+.dlg-switch[aria-checked="true"]::after{background:#fff!important}
+.dlg-preset-btn.active,.wb-open-mode .wb-mode-btn[aria-pressed="true"],#dlgRemoteInfo .ra-tab.on{
+  background:var(--btn-hover)!important;border-color:#4a4a4a!important;color:var(--fg)!important;
+}
+.dlg-preset-btn,#dlgRemoteInfo .ra-tab{border-radius:4px!important}
+
+/* 底栏：只留同步时间 */
+.foot-bar{color:var(--hint)!important}
+.foot-bar .one-job:empty{display:none}
+
+/* 布局节奏：8px 网格 */
+body.takt-dashboard .shell{gap:12px}
+.dual-cards,.infra-dual{gap:12px!important}
+.cmd-hero,.stat-card,.board-card,.infra-card{padding:14px 16px 12px!important}
+.stat-head,.board-head,.infra-head{min-height:24px;align-items:center}
+.stat-head-actions{gap:12px!important}
+.infra-head{flex-wrap:nowrap!important}
+.infra-head-right{display:inline-flex;align-items:center;gap:12px;flex:0 0 auto}
+.infra-card{gap:8px!important}
+.infra-lines{gap:4px}
+.board-head{padding-bottom:8px!important;margin-bottom:2px}
+.ws-cell{gap:6px!important;padding-top:4px!important}
+.ws-cell-foot{gap:8px}
+.ws-sub-chips{margin-top:0!important;height:auto!important;flex:0 1 auto!important;min-width:0}
+.hero-inline-link{background:transparent!important;border:0!important;padding:0 4px!important;color:var(--muted)!important}
+.hero-inline-link b{color:var(--fg)!important;font-weight:500!important}
+.hero-inline-link:hover{background:rgba(255,255,255,.06)!important}
+#fridayPrefBar.hero-bar{padding-top:10px!important}
+.card-subfoot{padding-top:8px!important}
+@media (max-height:700px){
+  body.takt-dashboard main{padding:8px 16px 6px!important}
+  body.takt-dashboard .shell{gap:8px!important}
+  .dual-cards,.infra-dual{gap:8px!important}
+  .cmd-hero,.stat-card,.board-card,.infra-card{padding:10px 14px 9px!important}
+  #fridayPrefBar.hero-bar{padding-top:7px!important}
+  .card-subfoot{padding-top:6px!important}
+}
+</style>
 <script src="/claudebridge-i18n.js"></script>
 <script src="/claudebridge-shell.js"></script>
+<script src="/claudebridge-rules-modal.js"></script>
 </head><body class="takt-compact takt-dashboard">
 <nav class="appnav" aria-label="日常工具">
-  <a class="on" href="/home.html">概览主页</a>
+  <a class="on" href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" id="cfgLink" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -711,11 +1021,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       </div>
     </section>
 
-    <section class="setup-banner" id="newbieGuideBar" role="status" style="border-color:rgba(91,157,255,.42);background:linear-gradient(90deg,rgba(91,157,255,.12),rgba(16,20,30,.95))">
-      <div><b style="color:#9ec7ff">新手就绪引导</b> · 点此直达尚未完成的步骤（本地目录 / 聊天归档 / 方案 A 桥接）。</div>
+    <section class="setup-banner" id="newbieGuideBar" role="status">
+      <div><b>还有几项没设置</b> · 项目目录、对话归档或本机工具共享尚未配好。</div>
       <div class="cta-main-row">
         <a class="btn" href="/settings.html#paths">配置目录</a>
-        <a class="btn" href="/bridge.html">开启方案 A</a>
+        <a class="btn" href="/bridge.html">共享本机工具</a>
         <a class="btn" href="/wizard.html">打开向导</a>
       </div>
     </section>
@@ -723,9 +1033,9 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     <section class="update-banner" id="updateNoticeBar" role="status">
       <div class="up-left">
         <span class="up-dot"></span>
-        <span id="updateNoticeText">检测到可用组件或安全规则更新</span>
+        <span id="updateNoticeText">有可用更新</span>
       </div>
-      <a class="btn subtle" href="/updates.html">查看并更新 →</a>
+      <a class="btn subtle" href="/updates.html">查看更新</a>
     </section>
 
     <!-- 排 1：Hero 主焦点舞台（突出核心入口 + 合并扩展客户端状态栏） -->
@@ -734,8 +1044,8 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
         <div class="hero-info">
           <div class="hero-top-line">
             <span class="hero-title-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="M4.2 10.6a2.7 2.7 0 0 1 .4-5.4 3.6 3.6 0 0 1 7 .9A2.4 2.4 0 1 1 11.7 11H4.8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg></span>
-            <h1 class="hero-title" data-i18n="home.hero.title">云桥台工作空间</h1>
-            <span class="tag micro" id="privacyShieldBadge" title="隐私防风控盾">隐私盾：检测中</span>
+            <h1 class="hero-title" data-i18n="home.hero.title">云桥台</h1>
+            <span class="tag micro" id="privacyShieldBadge" title="发往 VPS 的内容会隐藏本机路径、用户名和时区">隐私保护：检测中</span>
           </div>
           <div class="hero-meta-line">
             <span class="hero-status-chip"><i class="st-dot" id="heroCloudDot" aria-hidden="true"></i><span id="tileCloudcliSub">CloudCLI :3001 · 检测中</span></span>
@@ -744,23 +1054,28 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
           </div>
         </div>
         <div class="hero-cta-group">
-          <button type="button" class="hero-cta" id="btnLaunchWorkbench" data-open-workbench>▶ 启动工作台</button>
-          <button type="button" class="hero-off-btn" data-open-manage="cloudcli" hidden data-i18n="home.hero.cloudOffBtn">CloudCLI 已停用 · 开启</button>
-          <button type="button" class="hero-sec" id="btnOpenSsh" data-i18n="home.access.openSshBtn">⌨ 打开终端</button>
+          <button type="button" class="hero-cta" id="btnHeroLaunchAion" hidden>启动 AionUi</button>
+          <button type="button" class="hero-cta" id="btnLaunchWorkbench" data-open-workbench>启动工作台</button>
+          <button type="button" class="hero-off-btn" data-open-manage="cloudcli" hidden>开启 CloudCLI</button>
+          <button type="button" class="hero-sec" id="btnOpenSsh" data-i18n="home.access.openSshBtn">打开终端</button>
+          <button type="button" class="hero-sec" id="btnOpenRdp" title="打开 VPS 远程桌面">
+            <svg viewBox="0 0 16 16" width="13" height="13" fill="none" aria-hidden="true"><rect x="1.8" y="2.6" width="12.4" height="8.6" rx="1.4" stroke="currentColor" stroke-width="1.35"/><path d="M5.5 13.4h5M8 11.2v2.2" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
+            <span id="btnOpenRdpLbl">远程桌面</span>
+          </button>
           <button type="button" class="hero-off-btn" data-open-manage="terminal" hidden data-i18n="home.hero.sshOffBtn">SSH 已停用 · 开启</button>
         </div>
       </div>
 
       <div class="hero-bar" id="fridayPrefBar" role="group" aria-label="接入方式">
         <div class="hero-ext-group">
-          <span class="hero-bar-lbl" data-i18n="home.clients.title">扩展客户端</span>
+          <span class="hero-bar-lbl" data-i18n="home.clients.title">客户端</span>
           <div class="ext-status-list" role="group" aria-label="扩展客户端状态">
             <button type="button" class="ext-pill" id="extPillAcp" data-open-manage="acp-bridge" title="点击查看或管理 AionUi">
               <i class="ext-dot" aria-hidden="true"></i>
               <span class="ext-name">AionUi</span>
               <span class="ext-st" id="extStAcp">检测中</span>
             </button>
-            <button type="button" class="ext-pill" id="extPillFriday" data-open-manage="friday" title="点击查看或管理 Friday">
+            <button type="button" class="ext-pill" id="extPillFriday" data-open-manage="friday" title="点击查看或管理 Friday" hidden>
               <i class="ext-dot" aria-hidden="true"></i>
               <span class="ext-name">Friday</span>
               <span class="ext-st" id="extStFriday">检测中</span>
@@ -772,7 +1087,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
           <button type="button" class="acc-link-btn" id="btnUserGuide" data-i18n="home.access.guide">使用指南</button>
           <button type="button" class="acc-link-btn" id="btnAntiBan" data-i18n="home.access.antiBanPlain">防封指南</button>
           <span class="acc-head-sep" aria-hidden="true"></span>
-          <a class="acc-modules-link" href="/modules" data-i18n="home.modules.gotoPlain">模块中心 →</a>
+          <a class="acc-modules-link" href="/modules" data-i18n="home.modules.gotoPlain">模块中心</a>
         </div>
       </div>
 
@@ -790,9 +1105,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     <section class="dual-cards core-dual" aria-label="运行状态总览">
       <div class="stat-card" id="cardClaude">
         <div class="stat-head">
-          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2v11.6M2.8 5.2l10.4 5.6M13.2 5.2 2.8 10.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Claude 远端引擎</h2>
+          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 2.2v11.6M2.8 5.2l10.4 5.6M13.2 5.2 2.8 10.8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Claude</h2>
           <div class="stat-head-actions">
             <span class="pill" id="pillClaude">检测中</span>
+            <button type="button" id="btnReauthClaudeRdp" hidden title="打开 VPS 远程桌面并复制 claude auth login 完成重新授权">远程重登</button>
+            <button type="button" id="btnRefreshClaudeAuth" title="重新检查登录状态和额度"><svg viewBox="0 0 16 16" width="11" height="11" fill="none" aria-hidden="true"><path d="M13.2 8a5.2 5.2 0 1 1-1.4-3.5M13.2 2.8v2.6h-2.6" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg><span>刷新</span></button>
             <button type="button" id="btnOpenClaudeQuota">额度详情</button>
           </div>
         </div>
@@ -807,9 +1124,9 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
               <span class="qm-track">
                 <span class="quota-bar" id="qMini5hBar"><i id="qMini5hFill"></i></span>
                 <span class="qm-pct" id="qMini5hPct">—</span>
+                <span class="qm-reset" id="qMini5hReset" hidden></span>
               </span>
             </div>
-            <div class="qm-reset" id="qMini5hReset" hidden></div>
           </div>
           <div class="qm-item">
             <div class="kv-row">
@@ -817,23 +1134,23 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
               <span class="qm-track">
                 <span class="quota-bar" id="qMini7dBar"><i id="qMini7dFill"></i></span>
                 <span class="qm-pct" id="qMini7dPct">—</span>
+                <span class="qm-reset" id="qMini7dReset" hidden></span>
               </span>
             </div>
-            <div class="qm-reset" id="qMini7dReset" hidden></div>
           </div>
         </div>
         <div class="card-subfoot">
           <span class="subfoot-txt" id="guardAppVer">读取中…</span>
-          <a class="ws-mini-link" href="/updates.html" id="guardUpdatesLink"><span id="guardUpdatesPill">检测中</span> →</a>
+          <a class="ws-mini-link" href="/updates.html" id="guardUpdatesLink"><span id="guardUpdatesPill">检测中</span></a>
         </div>
       </div>
 
       <div class="stat-card" id="cardVps">
         <div class="stat-head">
-          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="8.8" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="5.1" r=".8" fill="currentColor"/><circle cx="5" cy="10.9" r=".8" fill="currentColor"/></svg><span data-i18n="home.vps.serverTitle">VPS 服务器与硬盘</span></h2>
+          <h2 class="stat-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.5" y="3" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><rect x="2.5" y="8.8" width="11" height="4.2" rx="1.2" stroke="currentColor" stroke-width="1.3"/><circle cx="5" cy="5.1" r=".8" fill="currentColor"/><circle cx="5" cy="10.9" r=".8" fill="currentColor"/></svg><span data-i18n="home.vps.serverTitle">服务器</span></h2>
           <div class="stat-head-actions">
             <span class="pill" id="pillVps">检测中</span>
-            <a class="ws-mini-link" id="linkDiskGuard" href="/maintain.html#diskGuard">高级 →</a>
+            <a class="ws-mini-link" id="linkDiskGuard" href="/maintain.html#diskGuard">磁盘设置</a>
           </div>
         </div>
         <div class="vps-top-block">
@@ -861,7 +1178,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
             <div class="disk-meter-bar" id="vpsDiskBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
               <i id="vpsDiskBarFill"></i>
             </div>
-            <button type="button" class="disk-clean-btn" id="btnVpsDiskCleanup">一键清理</button>
+            <button type="button" class="disk-clean-btn" id="btnVpsDiskCleanup"><svg class="disk-clean-ico" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M9.8 2.2 13.8 6.2M6.2 5.8l4 4M3.1 12.9l3.3-3.3c.7-.7 1.1-1.6.9-2.5L6.7 5.2 2.4 9.5c-.5.5-.5 1.3 0 1.8l.7.7c.5.5 1.3.5 1.8 0z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="disk-clean-lbl">清理</span></button>
           </div>
         </div>
         <div class="card-subfoot">
@@ -870,7 +1187,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
             <span class="mono-inline" id="cloudRouteBig">:3001 → :3101</span>
             <span class="pill" id="pillCloud">检测中</span>
           </span>
-          <span class="hint disk-feedback" id="vpsDiskHint">旧版 Claude · npm · 日志</span>
+          <span class="hint disk-feedback" id="vpsDiskHint">清理缓存和日志，不碰项目文件</span>
           <span class="hint disk-feedback" id="vpsDiskMsg" hidden></span>
         </div>
       </div>
@@ -883,47 +1200,79 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
           <h2><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.2 4.5a1.3 1.3 0 0 1 1.3-1.3h3l1.3 1.4h4.7a1.3 1.3 0 0 1 1.3 1.3v5.8a1.3 1.3 0 0 1-1.3 1.3h-9a1.3 1.3 0 0 1-1.3-1.3V4.5z" stroke="currentColor" stroke-width="1.3"/></svg>当前工作区</h2>
           <span class="pill ok" id="badgeProjectCount">1 个项目</span>
         </div>
-        <a class="jump-btn" id="btnGoPathSettings" href="/settings.html#paths">配置项目目录 →</a>
+        <a class="jump-btn" id="btnGoPathSettings" href="/settings.html#paths">目录设置</a>
       </div>
 
       <div class="ws-grid">
         <div class="ws-cell">
           <div class="ws-cell-head">
-            <span class="ws-label">当前激活项目</span>
-            <button type="button" class="ws-btn" id="btnOpenLocalWork">打开目录</button>
+            <span class="ws-label">当前项目</span>
           </div>
           <span class="ws-val ws-val-wrap" id="valLocalWork">加载中…</span>
-          <div class="ws-sub-chips" id="subDirChips" hidden></div>
+          <div class="ws-cell-foot">
+            <button type="button" class="ws-btn" id="btnOpenLocalWork">打开文件夹</button>
+            <div class="ws-sub-chips" id="subDirChips" hidden></div>
+          </div>
         </div>
 
         <div class="ws-cell">
           <div class="ws-cell-head">
             <span class="ws-label">对话归档 <span class="pill" id="badgeChatsCount">会话 —</span></span>
-            <a class="ws-mini-link" href="/settings.html#chatsCard">管理 →</a>
+            <a class="ws-mini-link" href="/settings.html#chatsCard">管理</a>
           </div>
           <span class="ws-val ws-val-wrap" id="valChatsDir">加载中…</span>
           <div class="ws-cell-foot">
-            <button type="button" class="ws-btn" id="btnOpenChatsHome">打开归档目录</button>
-            <span class="ws-note">本机独立存储 · 防丢失</span>
+            <button type="button" class="ws-btn" id="btnOpenChatsHome">打开文件夹</button>
           </div>
         </div>
 
         <div class="ws-cell">
           <div class="ws-cell-head">
-            <span class="ws-label">本机桥接 <span class="pill" id="badgeHomeBridge">检测中</span></span>
-            <a class="ws-mini-link" href="/bridge.html">配置 →</a>
+            <span class="ws-label">本机工具 <span class="pill" id="badgeHomeBridge">检测中</span><button type="button" class="mini-copy" id="btnReconnectMcpHome" hidden title="重新连接到 VPS">重连</button></span>
+            <a class="ws-mini-link" href="/bridge.html">设置</a>
           </div>
-          <span class="ws-val ws-val-wrap" id="valHomeBridge">方案 A (MCP) / 方案 B (SSH)</span>
+          <span class="ws-val ws-val-wrap" id="valHomeBridge">检测中…</span>
           <div class="ws-cell-foot">
-            <span class="ws-note">纯本地直读写 · 零上传 VPS</span>
+            <span class="ws-note">代码留在本机，VPS 只远程调用</span>
           </div>
         </div>
       </div>
     </section>
 
+    <!-- 排 4：安全底座与多端规则 -->
+    <section class="infra-dual" aria-label="工具共享与规则同步">
+      <div class="infra-card" id="cardHomePrivacyMcp">
+        <div class="infra-head">
+          <h2 class="infra-title"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.8 13 3.9v3.6c0 3.2-2.1 5.6-5 6.4-2.9-.8-5-3.2-5-6.4V3.9L8 1.8z" stroke="currentColor" stroke-width="1.3"/></svg>共享给 VPS 的本机工具</h2>
+          <div class="infra-head-right">
+            <span class="pill" id="homeMcpAggPill">检测中</span>
+            <a class="ws-mini-link" href="/bridge.html">管理</a>
+          </div>
+        </div>
+        <div class="infra-chips" id="homeMcpShieldChips" hidden></div>
+        <div class="infra-lines">
+          <span id="homeMcpAggDesc">正在读取工具列表…</span>
+          <span>发送前会隐藏本机路径、用户名和时区</span>
+        </div>
+      </div>
+
+      <div class="infra-card" id="cardHomeRulesCore">
+        <div class="infra-head">
+          <h2 class="infra-title" title="Cursor、Antigravity、AionUi 和 VPS Claude 共用同一套规则"><svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 4h10M3 8h7M3 12h8" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/><circle cx="12.5" cy="11.5" r="1.8" stroke="currentColor" stroke-width="1.2"/></svg>AI 规则同步</h2>
+          <div class="infra-head-right">
+            <span class="pill" id="homeRulesLockPill" hidden></span>
+            <button type="button" class="ws-mini-link" id="btnHomeOpenRulesModal">管理</button>
+          </div>
+        </div>
+        <div class="infra-lines" id="homeRulesChips">
+          <span>读取中…</span>
+        </div>
+      </div>
+    </section>
+
     <footer class="foot-bar">
-      <p class="one-job">云桥台桌面管家 · 本机轻壳守护远端 Claude Code 与 CloudCLI 工作空间</p>
-      <span class="foot-clock" id="lastSyncClock">自动守护同步中</span>
+      <p class="one-job"></p>
+      <span class="foot-clock" id="lastSyncClock">同步中</span>
     </footer>
   </div>
 </main>
@@ -1116,7 +1465,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   <div class="dlg-head">
     <div>
       <h2 id="dlgAccessManageTitle" data-i18n="home.clients.dlgTitle">扩展客户端与接入管理</h2>
-      <p data-i18n="home.clients.dlgLead">统一查看与控制 AionUi、Friday 等扩展客户端的详情、启动与开关，并可按需开关内置直连入口。</p>
+      <p data-i18n="home.clients.dlgLead">统一查看与控制 AionUi 等扩展客户端的详情、启动与开关，并可按需开关内置直连入口。</p>
     </div>
     <div class="dlg-head-actions">
       <a class="btn subtle" href="/modules" data-i18n="home.access.fullModules">完整模块中心 →</a>
@@ -1178,7 +1527,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       <p class="hint wb-note" id="acpHomeNote" data-i18n-skip hidden></p>
     </article>
 
-    <article class="wb-card" id="cardFridayWorkbench" data-card-mod="friday" aria-label="Friday 多智能体工作台">
+    <article class="wb-card" id="cardFridayWorkbench" data-card-mod="friday" aria-label="Friday 多智能体工作台" hidden>
       <div class="wb-card-head">
         <div class="wb-title-wrap">
           <span class="wb-card-ico" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="2.8" width="11" height="10.4" rx="2" stroke="currentColor" stroke-width="1.35"/><path d="M5.4 7.2h5.2M5.4 9.8h3.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg></span>
@@ -1296,7 +1645,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   <div class="dlg-preset-bar" role="group" aria-label="补丁快捷组合">
     <span class="dlg-preset-label">快捷勾选</span>
     <button type="button" class="dlg-preset-btn" data-patch-preset="all">全选（推荐）</button>
-    <button type="button" class="dlg-preset-btn" data-patch-preset="media">仅核心媒体与路径</button>
+    <button type="button" class="dlg-preset-btn" data-patch-preset="media">仅修复与媒体</button>
     <button type="button" class="dlg-preset-btn" data-patch-preset="none">全不选（还原原版）</button>
   </div>
 
@@ -1304,7 +1653,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   <p class="hint" id="aionPatchDlgStatus" style="margin:8px 0 4px"></p>
 
   <div class="dlg-foot" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
-    <button type="button" id="btnAionPatchRegGuard">注册开机自愈</button>
+    <button type="button" id="btnAionPatchRegGuard">注册补丁自愈任务</button>
     <button type="button" id="btnAionPatchUninstall">还原原版</button>
     <button type="button" id="btnAionPatchSaveOnly">仅保存勾选</button>
     <button type="button" class="primary" id="btnAionPatchApply">保存并应用补丁</button>
@@ -1317,6 +1666,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   var currentChatsDir = '';
   var currentSshCmd = '';
   var lastClaudeUsage = null;
+  var lastClaudeTokenExpired = false;
   var quotaRefreshTimer = null;
   var lastHub = null;
   var lastBridgeStatus = null;
@@ -1391,6 +1741,14 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var el = document.getElementById(id);
     if (el) el.textContent = text;
   }
+  function escHtml(s){
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
   async function api(url, opt){
     var r = await fetch(url, Object.assign({ headers: { Origin: location.origin, 'Content-Type': 'application/json' } }, opt || {}));
     var j = await r.json().catch(function(){ return {}; });
@@ -1408,10 +1766,17 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   function showNote(msg, kind){
     var el = document.getElementById('launchNote');
     if (!el) return;
+    if (showNote._t) { clearTimeout(showNote._t); showNote._t = null; }
     if (!msg) { el.hidden = true; el.textContent = ''; return; }
     el.hidden = false;
     el.className = 'hint ' + (kind || 'info');
     el.textContent = msg;
+    if (kind === 'ok' || kind === 'info') {
+      showNote._t = setTimeout(function(){
+        el.hidden = true;
+        el.textContent = '';
+      }, 4000);
+    }
   }
   var lastVpsDisk = null;
   var vpsDiskProbeInflight = null;
@@ -1428,6 +1793,38 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var pct = Number(disk.usePct);
     var avail = Number(disk.availMb);
     return (isFinite(pct) && pct >= VPS_DISK_WARN_PCT) || (isFinite(avail) && avail > 0 && avail < VPS_DISK_WARN_AVAIL_MB);
+  }
+  var vpsDiskDoneTimer = null;
+  var DISK_ICO_BROOM = '<path d="M9.8 2.2 13.8 6.2M6.2 5.8l4 4M3.1 12.9l3.3-3.3c.7-.7 1.1-1.6.9-2.5L6.7 5.2 2.4 9.5c-.5.5-.5 1.3 0 1.8l.7.7c.5.5 1.3.5 1.8 0z" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>';
+  var DISK_ICO_SPIN = '<circle cx="8" cy="8" r="5.3" stroke="currentColor" stroke-opacity="0.28" stroke-width="1.6"/><path d="M8 2.7A5.3 5.3 0 0 1 13.3 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>';
+  var DISK_ICO_DONE = '<path d="M3.2 8.3 6.5 11.4 12.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>';
+  function setDiskBtnState(state, text){
+    var btn = document.getElementById('btnVpsDiskCleanup');
+    if (!btn) return;
+    if (vpsDiskDoneTimer) {
+      clearTimeout(vpsDiskDoneTimer);
+      vpsDiskDoneTimer = null;
+    }
+    btn.classList.remove('is-tight', 'is-critical', 'is-busy', 'is-done');
+    if (state === 'busy') btn.classList.add('is-busy');
+    else if (state === 'done') btn.classList.add('is-done');
+    else if (state === 'critical') btn.classList.add('is-critical');
+    else if (state === 'tight') btn.classList.add('is-tight');
+    var lbl = btn.querySelector('.disk-clean-lbl');
+    var labelText = text || tt('清理', 'Clean up');
+    if (lbl) lbl.textContent = labelText;
+    else btn.textContent = labelText;
+    var ico = btn.querySelector('.disk-clean-ico');
+    if (ico) {
+      ico.innerHTML = state === 'busy' ? DISK_ICO_SPIN : (state === 'done' ? DISK_ICO_DONE : DISK_ICO_BROOM);
+    }
+  }
+  function diskIdleTier(disk){
+    if (!disk) return '';
+    var pct = Number(disk.usePct) || 0;
+    if (pct >= 90) return 'critical';
+    if (isDiskTight(disk)) return 'tight';
+    return '';
   }
   function showDiskFeedback(msg, kind){
     var el = document.getElementById('vpsDiskMsg');
@@ -1447,12 +1844,19 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
   function renderVpsDiskUi(disk, meta){
     var btn = document.getElementById('btnVpsDiskCleanup');
-    if (btn && !btn.dataset.busy) {
-      btn.textContent = tt('一键清理', 'Clean up');
-      btn.title = tt('清理旧版 Claude CLI 与 npm / journal / apt 缓存', 'Prune old Claude CLI, npm, journal & apt caches');
+    var hintEl = document.getElementById('vpsDiskHint');
+    if (hintEl) {
+      hintEl.textContent = tt('清理缓存和日志，不碰项目文件', 'Clears caches and logs, never touches projects');
+    }
+    if (btn && !btn.dataset.busy && !btn.dataset.doneLock) {
+      setDiskBtnState(diskIdleTier(disk), tt('清理', 'Clean up'));
+      btn.title = tt(
+        '安全清理：旧版 Claude CLI、npm/pip 缓存、Chrome 缓存与旧扩展、过期工具缓存、/tmp 临时文件、Snap/APT 缓存与归档日志（绝不删除项目代码、对话历史与账号登录态）',
+        'Safely clean old Claude CLI, pkg/Chrome caches, expired tool results, /tmp & logs (never touches workspaces, chats, or logins)'
+      );
     }
     var guardLink = document.getElementById('linkDiskGuard');
-    if (guardLink) guardLink.textContent = tt('高级 →', 'Advanced →');
+    if (guardLink) guardLink.textContent = tt('磁盘设置', 'Disk settings');
     var panel = document.getElementById('vpsDiskPanel');
     var pill = document.getElementById('pillVpsDisk');
     var pctEl = document.getElementById('vpsDiskPctBig');
@@ -1486,6 +1890,9 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     }
     if (fill) fill.style.width = pct + '%';
     if (panel) panel.classList.toggle('tight', tight);
+    if (btn && !btn.dataset.busy && !btn.dataset.doneLock) {
+      setDiskBtnState(diskIdleTier(disk), tt('清理', 'Clean up'));
+    }
     setPill(
       pill,
       pct >= 90 ? tt('空间告急', 'Critical') : (tight ? tt('磁盘偏紧', 'Tight') : tt('健康', 'Healthy')),
@@ -1513,27 +1920,82 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
   async function runVpsDiskCleanup(){
     var btn = document.getElementById('btnVpsDiskCleanup');
+    if (btn && btn.dataset.busy) return;
+    var prevPct = lastVpsDisk && isFinite(Number(lastVpsDisk.usePct)) ? Math.round(Number(lastVpsDisk.usePct)) : null;
     if (btn) {
       btn.disabled = true;
       btn.dataset.busy = '1';
-      btn.textContent = tt('清理中…', 'Cleaning…');
+      delete btn.dataset.doneLock;
+      setDiskBtnState('busy', tt('清理中…', 'Cleaning…'));
     }
-    showDiskFeedback(tt('清理缓存中…', 'Cleaning…'), 'info');
+    showDiskFeedback(tt('正在扫描并清理安全缓存…', 'Cleaning safe caches…'), 'info');
     try {
       var j = await api('/api/vps/disk-cleanup', { method: 'POST', body: '{}' });
       var c = j && j.cleanup;
-      if (j && j.disk) renderVpsDiskUi(j.disk, {});
-      var freed = c && c.freedMb != null ? formatDiskMb(c.freedMb) : '0 MB';
-      var removed = c && c.removedVersions != null ? c.removedVersions : 0;
-      var msg = tt('已释放 ', 'Freed ') + freed + (removed > 0 ? (' · ' + tt('旧版 ', 'builds ') + removed) : '');
-      showDiskFeedback(msg, 'ok');
+      if (j && j.disk) {
+        if (btn) btn.dataset.doneLock = '1';
+        renderVpsDiskUi(j.disk, {});
+      }
+      var freedMbNum = c && c.freedMb != null ? Number(c.freedMb) : 0;
+      var freed = formatDiskMb(freedMbNum);
+      var bPct = c && c.beforePct != null ? Math.round(Number(c.beforePct)) : prevPct;
+      var aPct = (c && c.usePct != null) ? Math.round(Number(c.usePct)) : (j && j.disk ? Math.round(Number(j.disk.usePct)) : null);
+      var items = c && Array.isArray(c.items) ? c.items : [];
+      var topItemsText = items.slice(0, 3).map(function(it){
+        return (it.label || it.id || '') + ' ' + formatDiskMb(it.freedMb);
+      }).filter(Boolean).join('、');
+      var allItemsText = items.map(function(it){
+        return (it.label || it.id || '') + ' ' + formatDiskMb(it.freedMb);
+      }).filter(Boolean).join(' · ');
+      var pctChange = (bPct != null && aPct != null && bPct !== aPct) ? ('（' + bPct + '% → ' + aPct + '%）') : (aPct != null ? ('（' + aPct + '%）') : '');
+      if (freedMbNum > 0) {
+        var inlineMsg = tt('已释放 ', 'Freed ') + freed + pctChange;
+        showDiskFeedback(inlineMsg, 'ok');
+        var msgEl = document.getElementById('vpsDiskMsg');
+        if (msgEl && allItemsText) msgEl.title = inlineMsg + '：' + allItemsText;
+        if (btn) {
+          btn.dataset.doneLock = '1';
+          setDiskBtnState('done', tt('已释放 ', 'Freed ') + freed);
+          vpsDiskDoneTimer = setTimeout(function(){
+            delete btn.dataset.doneLock;
+            setDiskBtnState(diskIdleTier(lastVpsDisk), tt('清理', 'Clean up'));
+          }, 2800);
+        }
+        if (typeof homeToast === 'function') {
+          homeToast(
+            tt('VPS 清理完成：已释放 ', 'VPS cleaned: freed ') + freed + pctChange + (topItemsText ? (' · ' + topItemsText) : ''),
+            'ok',
+            6500
+          );
+        }
+      } else {
+        var cleanMsg = tt('缓存已很干净', 'Already clean') + (aPct != null ? ('（' + aPct + '%）') : '');
+        showDiskFeedback(cleanMsg, 'ok');
+        if (btn) {
+          delete btn.dataset.doneLock;
+          setDiskBtnState(diskIdleTier(lastVpsDisk), tt('清理', 'Clean up'));
+        }
+        if (typeof homeToast === 'function') {
+          homeToast(
+            tt('VPS 缓存已很干净（当前 ', 'VPS cache already clean (') + (aPct != null ? (aPct + '%') : '—') + tt('），暂无可安全回收项；如需排查大对话请点「磁盘设置」', ')'),
+            'info',
+            5000
+          );
+        }
+      }
     } catch (e) {
-      showDiskFeedback(tt('失败：', 'Failed: ') + (e && e.message ? e.message : e), 'warn');
+      var errTxt = e && e.message ? e.message : String(e);
+      showDiskFeedback(tt('清理失败：', 'Failed: ') + errTxt, 'warn');
+      if (btn) {
+        delete btn.dataset.doneLock;
+        setDiskBtnState(diskIdleTier(lastVpsDisk), tt('清理', 'Clean up'));
+      }
+      if (typeof homeToast === 'function') homeToast(tt('VPS 清理失败：', 'VPS cleanup failed: ') + errTxt, 'err', 5000);
     } finally {
       if (btn) {
         delete btn.dataset.busy;
         btn.disabled = false;
-        btn.textContent = tt('一键清理', 'Clean up');
+        if (!btn.dataset.doneLock) setDiskBtnState(diskIdleTier(lastVpsDisk), tt('清理', 'Clean up'));
       }
     }
   }
@@ -1549,8 +2011,10 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     lastBridgeStatus = br;
     var bBadge = document.getElementById('badgeHomeBridge');
     var bText = document.getElementById('valHomeBridge');
+    var recBtn = document.getElementById('btnReconnectMcpHome');
     if (!br || !br.ok) {
       setPill(bBadge, tt('按需配置','Configure as needed'), '');
+      if (recBtn) recBtn.hidden = true;
       return;
     }
     var mcpUp = !!(br.mcpServer && br.mcpServer.up);
@@ -1558,19 +2022,41 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var sshTun = !!((br.sshBridge && br.sshBridge.managedTunnel && br.sshBridge.managedTunnel.active)
       || (br.sshBridge && br.sshBridge.externalTunnel && br.sshBridge.externalTunnel.active));
     var lt = br.localTools || {};
+    var needVpsTunnel = Boolean(br.vpsConfigured && (br.savedScheme === 'A' || lt.activeScheme === 'A'));
     var readyTools = [];
     if (lt.godotExists) readyTools.push('Godot');
     if (lt.blenderExists) readyTools.push('Blender');
-    if (Array.isArray(lt.customTools) && lt.customTools.length) readyTools.push(lt.customTools.length + tt(' 项自定义', ' custom'));
-    if (mcpTun && sshTun) setPill(bBadge, tt('A+B 双链路已通', 'A+B links up'), 'ok');
-    else if (mcpTun) setPill(bBadge, tt('MCP 隧道已通', 'MCP tunnel up'), 'ok');
-    else if (sshTun) setPill(bBadge, tt('SSH 反向已通', 'SSH reverse up'), 'ok');
-    else if (mcpUp) setPill(bBadge, 'MCP :' + (br.mcpPort || 18765) + tt(' 就绪', ' ready'), 'ok');
+    if (Array.isArray(lt.customTools) && lt.customTools.length) readyTools.push(tt('自定义 ', 'custom ') + lt.customTools.length + tt(' 项', ''));
+    var syncedMcps = (lt && Array.isArray(lt.syncedLocalMcpIds)) ? lt.syncedLocalMcpIds : [];
+    if (mcpTun && sshTun) setPill(bBadge, tt('已连通', 'Connected'), 'ok');
+    else if (mcpTun) setPill(bBadge, tt('已连通', 'Connected'), 'ok');
+    else if (sshTun) setPill(bBadge, tt('已连通（SSH）', 'Connected (SSH)'), 'ok');
+    else if (mcpUp && needVpsTunnel) setPill(bBadge, tt('隧道断开', 'Tunnel down'), 'warn');
+    else if (mcpUp) setPill(bBadge, tt('仅本机', 'Local only'), 'ok');
     else setPill(bBadge, tt('未启动', 'Not started'), 'warn');
-    var desc = readyTools.length ? (tt('已配置：', 'Configured: ') + readyTools.join(' · ')) : tt('尚未配置本机引擎', 'Local engines not configured');
-    var tunNote = (mcpTun || sshTun) ? tt('隧道活跃', 'Tunnel active') : tt('点击右上配置', 'Configure above');
-    var fullBrText = desc + ' · ' + tunNote;
+    if (recBtn) recBtn.hidden = !(needVpsTunnel && !mcpTun);
+    var fullBrText = readyTools.length ? readyTools.join(tt('、', ', ')) : tt('还没有配置本机工具', 'No local tools configured');
     if (bText) { bText.textContent = fullBrText; bText.title = fullBrText; }
+    var mcpPill = document.getElementById('homeMcpAggPill');
+    var mcpDesc = document.getElementById('homeMcpAggDesc');
+    if (mcpPill) {
+      if (syncedMcps.length && needVpsTunnel && !mcpTun) {
+        setPill(mcpPill, tt('隧道断开', 'Tunnel down'), 'warn');
+      } else if (syncedMcps.length) {
+        setPill(mcpPill, tt('已共享 ', 'Shared ') + syncedMcps.length + tt(' 项', ''), 'ok');
+      } else {
+        setPill(mcpPill, tt('未共享', 'Not shared'), '');
+      }
+    }
+    if (mcpDesc) {
+      if (!syncedMcps.length) {
+        mcpDesc.textContent = tt('还没有共享工具，可在「管理工具」里开启', 'No tools shared yet');
+      } else if (needVpsTunnel && !mcpTun) {
+        mcpDesc.textContent = syncedMcps.join(tt('、', ', ')) + tt(' 暂时用不了，点「重连」恢复', ' unavailable — click Reconnect');
+      } else {
+        mcpDesc.textContent = tt('VPS 上的 Claude 可以调用：', 'VPS Claude can use: ') + syncedMcps.join(tt('、', ', '));
+      }
+    }
   }
 
   function renderHubAppVer(hub){
@@ -1583,7 +2069,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       updPill.style.color = totalUp > 0 ? 'var(--warn)' : '';
     }
     var curAppVer = (upd && upd.app && upd.app.currentVersion) || hub.appVersion || '';
-    setText('guardAppVer', (curAppVer ? ('v' + curAppVer + ' · ') : '') + tt('后台守护运行中', 'Background daemon on'));
+    setText('guardAppVer', curAppVer ? (tt('版本 v', 'Version v') + curAppVer) : '');
   }
 
   async function loadHub(){
@@ -1617,7 +2103,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     if (configured && pathsOk && accessOk && guideBar) guideBar.classList.remove('on');
       var pBadge = document.getElementById('privacyShieldBadge');
       if (pBadge) {
-        pBadge.textContent = privacyOk ? tt('隐私盾：已启用','Privacy shield: on') : tt('隐私盾：待启用','Privacy shield: pending');
+        pBadge.textContent = privacyOk ? tt('隐私保护已开','Privacy on') : tt('隐私保护未开','Privacy off');
         pBadge.className = 'tag micro' + (privacyOk ? ' ok' : ' warn');
       }
       setPill(document.getElementById('guardPrivacyPill'), privacyOk ? tt('已启用','On') : tt('待启用','Pending'), privacyOk ? 'ok' : 'warn');
@@ -1701,7 +2187,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
         chipsBox.hidden = false;
         chipsBox.innerHTML = subDirs.slice(0, 3).map(function(d){
           var seg = String(d).replace(/[\\/]+$/,'').split(/[\\/]/).pop() || d;
-          return '<span class="ws-chip" title="' + String(d).replace(/"/g, '&quot;') + '">📁 ' + seg.replace(/</g,'&lt;') + '</span>';
+          return '<span class="ws-chip" title="' + escHtml(d) + '">' + escHtml(seg) + '</span>';
         }).join('') + (subDirs.length > 3 ? ('<span class="ws-chip">+' + (subDirs.length - 3) + ' 更多</span>') : '');
       } else {
         chipsBox.hidden = true;
@@ -1724,10 +2210,10 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var chatsBadge = document.getElementById('badgeChatsCount');
     if (chatsBadge) {
       if (chatsN != null && !isNaN(chatsN)) {
-        chatsBadge.textContent = '已归档 ' + chatsN + ' 段对话';
+        chatsBadge.textContent = chatsN + ' 段';
         chatsBadge.className = 'pill' + (chatsN > 0 ? ' ok' : '');
       } else {
-        chatsBadge.textContent = '会话 —';
+        chatsBadge.textContent = '';
         chatsBadge.className = 'pill';
       }
     }
@@ -1764,6 +2250,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
 
   function remPctFromUsed(usedPct){
+    if (usedPct == null || usedPct === '' || typeof usedPct === 'boolean') return NaN;
     var n = Number(usedPct);
     if (!isFinite(n)) return NaN;
     return Math.max(0, Math.min(100, Math.round(100 - n)));
@@ -1814,9 +2301,8 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var usedRounded = ok && isFinite(usedN) ? Math.max(0, Math.min(100, Math.round(usedN))) : NaN;
     var tier = applyRemainQuotaBar(bar, fill, rem);
     if (pctEl) {
-      pctEl.textContent = ok
-        ? (tt('剩','Left ') + fmtPct(rem) + (isFinite(usedRounded) ? ('/' + fmtPct(usedRounded)) : ''))
-        : '—';
+      pctEl.textContent = ok ? (tt('剩 ', 'Left ') + fmtPct(rem)) : '—';
+      pctEl.title = ok ? (tt('剩余 ', 'Left ') + fmtPct(rem) + (isFinite(usedRounded) ? (' · ' + tt('已用 ', 'Used ') + fmtPct(usedRounded)) : '')) : '';
       pctEl.className = 'qm-pct' + (tier ? (' ' + tier) : '');
     }
   }
@@ -1886,7 +2372,8 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     var acc = u.account || {};
     var sub = acc.subscription || acc.tier || '未知套餐';
     var mail = acc.maskedEmail || '';
-    setText('vpsClaude', mail ? (sub + ' · ' + mail) : sub);
+    var subLine = mail ? (sub + ' · ' + mail) : sub;
+    var vpsClaudeEl = document.getElementById('vpsClaude');
     var mini = document.getElementById('claudeQuotaMini');
     if (mini) mini.hidden = false;
     var w = u.windows || {};
@@ -1894,8 +2381,31 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     setQuotaReset('qMini5hReset', w.fiveHour);
     setQuotaBar('qMini7dBar', 'qMini7dFill', 'qMini7dPct', w.sevenDay && w.sevenDay.utilization);
     setQuotaReset('qMini7dReset', w.sevenDay);
-    if (acc.tokenValid || acc.loggedIn) {
-      setPill(document.getElementById('pillClaude'), acc.subscription || '已登录', 'ok');
+    var r5El = document.getElementById('qMini5hReset');
+    var r7El = document.getElementById('qMini7dReset');
+    if (mini) mini.classList.toggle('has-reset', !!(r5El && !r5El.hidden) || !!(r7El && !r7El.hidden));
+    var pillClaude = document.getElementById('pillClaude');
+    lastClaudeTokenExpired = (acc.tokenValid === false);
+    var reauthBtn = document.getElementById('btnReauthClaudeRdp');
+    if (reauthBtn) reauthBtn.hidden = !lastClaudeTokenExpired;
+    var rdpHeroBtn = document.getElementById('btnOpenRdp');
+    var rdpHeroLbl = document.getElementById('btnOpenRdpLbl');
+    if (rdpHeroBtn) rdpHeroBtn.classList.toggle('is-reauth', lastClaudeTokenExpired);
+    if (rdpHeroLbl && !rdpHeroBtn.disabled) {
+      rdpHeroLbl.textContent = lastClaudeTokenExpired ? tt('远程重登', 'Re-auth RDP') : tt('远程桌面', 'Desktop');
+    }
+    if (lastClaudeTokenExpired) {
+      setText('vpsClaude', subLine + ' · ' + tt('请走远程桌面重登', 'Sign in via VPS desktop'));
+      if (vpsClaudeEl) vpsClaudeEl.style.color = 'var(--warn)';
+      setPill(pillClaude, tt('登录到期', 'Expired'), 'warn');
+      if (pillClaude) pillClaude.title = tt('VPS 端 Claude 登录令牌已到期，请在 VPS 远程桌面运行 claude auth login 重新授权', 'VPS Claude token expired; run claude auth login inside VPS desktop');
+    } else {
+      setText('vpsClaude', subLine);
+      if (vpsClaudeEl) vpsClaudeEl.style.color = '';
+      if (acc.tokenValid || acc.loggedIn) {
+        setPill(pillClaude, acc.subscription || tt('已登录', 'Signed in'), 'ok');
+        if (pillClaude) pillClaude.title = '';
+      }
     }
   }
   function renderQuotaDialog(u){
@@ -1928,6 +2438,9 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
           ? (tt('剩余 ','Left ') + fmtPct(rem) + tt('（已用 ',' (used ') + fmtPct(usedRounded) + ')')
           : tt('暂无数据','No data');
         var parts = [];
+        if (w && w.allowancePercentOfWeekly != null && isFinite(Number(w.allowancePercentOfWeekly))) {
+          parts.push(tt('占每周上限 ','Weekly cap ') + Math.round(Number(w.allowancePercentOfWeekly)) + '%');
+        }
         if (w && w.resets_at) {
           try {
             var clock = new Date(w.resets_at).toLocaleString(undefined, { month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false });
@@ -1936,18 +2449,25 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
         }
         if (w && w.resetInText) parts.push(tt('倒计时 ','In ') + w.resetInText);
         if (ok && rem <= 0) parts.unshift(tt('剩余 0% · 告急','0% left · critical'));
-        return '<div class="quota-item"><b>'+title+'</b>'
-          + '<div class="qm-row"><span class="qm-pct '+(lv||'')+'">'+label+'</span></div>'
+        return '<div class="quota-item"><b>'+escHtml(title)+'</b>'
+          + '<div class="qm-row"><span class="qm-pct '+(lv||'')+'">'+escHtml(label)+'</span></div>'
           + '<div class="quota-bar '+(lv||'')+'" data-tier="'+(lv||'none')+'" data-rem="'+(ok?width:'')+'"><i style="width:'+width+'%;background:'+fillBg+'"></i></div>'
-          + '<div class="q-meta">'+parts.join(' · ')+'</div></div>';
+          + '<div class="q-meta">'+parts.map(escHtml).join(' · ')+'</div></div>';
       }
       var ww = u.windows || {};
-      grid.innerHTML = [
+      var scopedItems = Array.isArray(ww.scoped) ? ww.scoped : [];
+      var cards = [
         winItem(tt('5 小时窗口','5h window'), ww.fiveHour, true),
         winItem(tt('7 天窗口','7d window'), ww.sevenDay, true),
-        winItem(tt('Sonnet 7 天','Sonnet 7d'), ww.sonnet, false),
-        winItem(tt('Opus 7 天','Opus 7d'), ww.opus, false),
-      ].join('');
+      ];
+      for (var si = 0; si < scopedItems.length; si++) {
+        var sc = scopedItems[si];
+        if (!sc || !sc.name) continue;
+        cards.push(winItem(String(sc.name) + tt(' 7 天',' 7d'), sc, false));
+      }
+      cards.push(winItem(tt('Sonnet 7 天','Sonnet 7d'), ww.sonnet, false));
+      cards.push(winItem(tt('Opus 7 天','Opus 7d'), ww.opus, false));
+      grid.innerHTML = cards.join('');
     }
     renderQuotaExtraLine((u.windows || {}).extraUsage);
     if (u.resetCard) applyResetCardUi(u.resetCard);
@@ -2113,38 +2633,142 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     }, 1000);
   }
   async function loadClaudeUsage(force){
+    var j = null;
     try {
       var r = await fetch('/api/claude/usage' + (force ? '?force=1' : ''), {
         headers: { Origin: location.origin }
       });
-      var j = await r.json().catch(function(){ return null; });
-      if (!j) return;
-      applyClaudeUsageMini(j);
-      var dlg = document.getElementById('dlgClaudeQuota');
-      if (dlg && dlg.open) renderQuotaDialog(j);
+      j = await r.json().catch(function(){ return null; });
+      if (j) {
+        applyClaudeUsageMini(j);
+        var dlg = document.getElementById('dlgClaudeQuota');
+        if (dlg && dlg.open) renderQuotaDialog(j);
+      }
     } catch (_e) { /* soft fail */ }
+    return j;
   }
 
   document.getElementById('btnOpenSsh').onclick = async function(){
     var btn = this;
     btn.disabled = true;
-    showNote('正在拉起系统 SSH 终端窗口…', 'info');
     try {
       var res = await api('/api/maintain/open-ssh', { method: 'POST', body: '{}' });
-      showNote('已打开 SSH 终端：' + (res.sshCmd || res.target || '已连接'), 'ok');
+      homeToast('已打开 SSH 终端：' + (res.sshCmd || res.target || '已连接'), 'ok', 3200);
     } catch (e) {
-      showNote('打开 SSH 终端失败：' + (e.message || e), 'err');
+      homeToast('打开 SSH 终端失败：' + (e.message || e), 'err', 4500);
     } finally {
       btn.disabled = false;
     }
   };
+
+  var btnReconnectMcpHome = document.getElementById('btnReconnectMcpHome');
+  if (btnReconnectMcpHome) {
+    btnReconnectMcpHome.onclick = async function(){
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      var orig = btn.textContent;
+      btn.textContent = tt('重连中…', 'Linking…');
+      try {
+        await api('/api/bridge/mcp-tunnel/ensure?force=1', { method: 'POST', body: '{}' });
+        if (typeof loadHub === 'function') { await loadHub().catch(function(){}); }
+        homeToast(tt('MCP :18765 反向隧道已重连，VPS 工具桥与插件透传已恢复', 'MCP :18765 reverse tunnel reconnected'), 'ok', 4000);
+      } catch (e) {
+        homeToast(tt('MCP 隧道重连失败：', 'Reconnect failed: ') + (e && e.message ? e.message : e), 'err', 5000);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = orig || tt('重连', 'Reconnect');
+      }
+    };
+  }
+
+  async function openVpsRdpDesktop(btn, opts){
+    if (!btn || btn.disabled) return;
+    var isReauth = Boolean((opts && opts.purpose === 'reauth') || lastClaudeTokenExpired);
+    var lblEl = btn.querySelector('#btnOpenRdpLbl') || btn;
+    var origText = lblEl.textContent;
+    btn.disabled = true;
+    lblEl.textContent = tt('连接中…', 'Opening…');
+    var copied = false;
+    if (isReauth && navigator.clipboard && navigator.clipboard.writeText) {
+      try {
+        await navigator.clipboard.writeText('claude auth login');
+        copied = true;
+      } catch (_e) { /* ignore clipboard failure */ }
+    }
+    try {
+      var res = await api('/api/maintain/open-rdp', {
+        method: 'POST',
+        body: JSON.stringify({ mode: 'auto', purpose: isReauth ? 'reauth' : 'desktop' }),
+      });
+      var via = (res && res.mode === 'tunnel')
+        ? tt('免密隧道 127.0.0.1:13389', 'SSH tunnel 127.0.0.1:13389')
+        : ((res && res.rdpProfile && res.rdpProfile.fileName) || (res && res.target) || tt('直连桌面', 'Direct RDP'));
+      if (isReauth) {
+        homeToast(
+          tt('已打开 VPS 远程桌面（', 'Opened VPS Desktop (') + via + (copied ? tt('），已复制 claude auth login；在 VPS 桌面授权后点「刷新」', '); copied claude auth login — refresh after login') : tt('）；请在 VPS 运行 claude auth login 后点「刷新」', '); run claude auth login then click Refresh')),
+          'ok',
+          6500
+        );
+      } else {
+        homeToast(tt('已打开 VPS 远程桌面（', 'Opened VPS Desktop (') + via + ')', 'ok', 3500);
+      }
+    } catch (e) {
+      homeToast(tt('打开 VPS 远程桌面失败：', 'Failed to open VPS Desktop: ') + (e && e.message ? e.message : e), 'err', 5000);
+    } finally {
+      btn.disabled = false;
+      if (lblEl.id === 'btnOpenRdpLbl') {
+        lblEl.textContent = lastClaudeTokenExpired ? tt('远程重登', 'Re-auth RDP') : tt('远程桌面', 'Desktop');
+      } else {
+        lblEl.textContent = origText;
+      }
+    }
+  }
+
+  var btnOpenRdpEl = document.getElementById('btnOpenRdp');
+  if (btnOpenRdpEl) {
+    btnOpenRdpEl.onclick = function(){ openVpsRdpDesktop(this, { purpose: lastClaudeTokenExpired ? 'reauth' : 'desktop' }); };
+  }
+  var btnReauthRdpEl = document.getElementById('btnReauthClaudeRdp');
+  if (btnReauthRdpEl) {
+    btnReauthRdpEl.onclick = function(){ openVpsRdpDesktop(this, { purpose: 'reauth' }); };
+  }
+  var btnRefreshClaudeAuthEl = document.getElementById('btnRefreshClaudeAuth');
+  if (btnRefreshClaudeAuthEl) {
+    btnRefreshClaudeAuthEl.onclick = async function(){
+      var btn = this;
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.classList.add('is-busy');
+      var lbl = btn.querySelector('span');
+      if (lbl) lbl.textContent = tt('刷新中', 'Checking');
+      try {
+        var j = await loadClaudeUsage(true);
+        if (typeof load === 'function') { load().catch(function(){}); }
+        var acc = j && j.account;
+        if (acc && acc.tokenValid === true) {
+          homeToast(tt('VPS Claude 登录有效（', 'VPS Claude valid (') + (acc.subscription || tt('已登录', 'Signed in')) + tt('），实时额度已刷新', '), live quota refreshed'), 'ok', 3600);
+        } else if (acc && acc.tokenValid === false) {
+          homeToast(tt('VPS Claude 仍处于登录到期，请先在 VPS 远程桌面运行 claude auth login', 'VPS Claude still expired — run claude auth login inside VPS desktop'), 'warn', 5200);
+        } else {
+          homeToast(tt('刷新完成但暂未拿到有效登录态：', 'Refreshed without valid token: ') + ((j && j.oauthNote) || tt('请检查 VPS 连接', 'check VPS link')), 'err', 4500);
+        }
+      } catch (e) {
+        homeToast(tt('刷新失败：', 'Refresh failed: ') + (e && e.message ? e.message : e), 'err', 4500);
+      } finally {
+        btn.classList.remove('is-busy');
+        btn.disabled = false;
+        if (lbl) lbl.textContent = tt('刷新', 'Refresh');
+      }
+    };
+  }
 
   document.getElementById('btnOpenLocalWork').onclick = async function(){
     if (!currentLocalWork) return;
     try {
       await api('/api/open-local-path', { method: 'POST', body: JSON.stringify({ path: currentLocalWork }) });
     } catch (e) {
-      showNote('打开文件夹失败：' + (e.message || e), 'err');
+      homeToast('打开文件夹失败：' + (e.message || e), 'err', 4000);
     }
   };
   var btnOpenChatsHome = document.getElementById('btnOpenChatsHome');
@@ -2154,7 +2778,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       try {
         await api('/api/open-local-path', { method: 'POST', body: JSON.stringify({ path: currentChatsDir }) });
       } catch (e) {
-        showNote('打开文件夹失败：' + (e.message || e), 'err');
+        homeToast('打开文件夹失败：' + (e.message || e), 'err', 4000);
       }
     };
   }
@@ -2183,11 +2807,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   (function bindVpsDiskCleanup(){
     var btn = document.getElementById('btnVpsDiskCleanup');
     if (btn) {
-      btn.textContent = tt('一键清理', 'Clean up');
+      setDiskBtnState(diskIdleTier(lastVpsDisk), tt('清理', 'Clean up'));
       btn.onclick = function(){ runVpsDiskCleanup(); };
     }
     var guardLink = document.getElementById('linkDiskGuard');
-    if (guardLink) guardLink.textContent = tt('高级 →', 'Advanced →');
+    if (guardLink) guardLink.textContent = tt('磁盘设置', 'Disk settings');
   })();
 
   function drawRemoteQr(canvas, text){
@@ -2826,6 +3450,8 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     try { if(typeof syncFridayTileStatus === 'function') syncFridayTileStatus(); } catch(_eFriTile) {}
   }
   async function refreshFridayStatus(force){
+    var fCard = document.getElementById('cardFridayWorkbench');
+    if(!fCard || fCard.hidden) return;
     if(fridayBusy && !force) return;
     var j = await fridayFetch('/api/friday/status?deep=1');
     var st = asFridayStatus(j);
@@ -2951,7 +3577,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
   bindFridayWorkbench();
   refreshFridayStatus();
-  setInterval(refreshFridayStatus, 15000);
+  setInterval(function(){
+    if(document.hidden) return;
+    if(lastModulesById && lastModulesById.friday && lastModulesById.friday.enabled === false) return;
+    refreshFridayStatus();
+  }, 15000);
 
   var modToggleBusy = false;
   var lastModulesById = {};
@@ -3019,8 +3649,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     if(mainBtn) mainBtn.hidden = !on;
     if(offBtn) offBtn.hidden = !!on;
     if(!on){
-      if(dot) dot.className = 'st-dot off';
-      if(sub) sub.textContent = modTk('home.hero.cloudOff', 'CloudCLI 已停用');
+      var acpActive = modIsOn(lastModulesById, 'acp-bridge', true);
+      if(dot) dot.className = acpActive ? 'st-dot ok' : 'st-dot off';
+      if(sub) sub.textContent = acpActive
+        ? modTk('home.hero.aionPrimaryMode', 'AionUi 主力模式 · 按需启停 CloudCLI')
+        : modTk('home.hero.cloudOff', 'CloudCLI 已停用');
       return;
     }
     var accessOk = !!(lastHub && lastHub.accessOk);
@@ -3058,8 +3691,9 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
   function syncClientsSummaryTile(){
     var acpOn = modIsOn(lastModulesById, 'acp-bridge', true);
-    var fridayOn = modIsOn(lastModulesById, 'friday', false);
-    var extCount = (acpOn ? 1 : 0) + (fridayOn ? 1 : 0);
+    var fridayMod = lastModulesById && lastModulesById.friday;
+    var fridayOn = !!(fridayMod && fridayMod.hidden !== true && fridayMod.enabled);
+    var extCount = (acpOn ? 1 : 0);
     var tile = document.getElementById('tileClients');
     if(tile){
       tile.classList.toggle('is-on', extCount > 0);
@@ -3078,13 +3712,27 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       setExtPillState('extPillAcp', 'extStAcp', '', 'friday.status.checking', '检测中');
     }else{
       var ccOk = !!(lastAcpData.ccRemote && lastAcpData.ccRemote.found);
-      setExtPillState(
-        'extPillAcp',
-        'extStAcp',
-        ccOk ? 'ok' : 'warn',
-        ccOk ? 'home.clients.stReady' : 'home.clients.stPending',
-        ccOk ? '就绪' : '待配置'
-      );
+      var apMeta = lastAcpData.aionuiPatch || {};
+      var apFeat = apMeta.features || {};
+      var apCat = Array.isArray(apMeta.featureCatalog) ? apMeta.featureCatalog : [];
+      var apTotal = apCat.length || Object.keys(apFeat).length || 14;
+      var apOn = Object.keys(apFeat).filter(function(k){ return apFeat[k] !== false; }).length;
+      if(apMeta && apMeta.exists){
+        var stText = apMeta.upToDate
+          ? (modTk('home.clients.stReady', '就绪') + ' · ' + apOn + '/' + apTotal)
+          : ('待应用 · ' + apOn + '/' + apTotal);
+        setExtPillState('extPillAcp', 'extStAcp', (ccOk && apMeta.upToDate) ? 'ok' : 'warn', '', stText);
+        var acpBtn = document.getElementById('extPillAcp');
+        if(acpBtn) acpBtn.title = '点击查看 AionUi 与 ' + (apTotal || 14) + ' 项增强补丁（当前 ' + apOn + '/' + apTotal + '）';
+      }else{
+        setExtPillState(
+          'extPillAcp',
+          'extStAcp',
+          ccOk ? 'ok' : 'warn',
+          ccOk ? 'home.clients.stReady' : 'home.clients.stPending',
+          ccOk ? '就绪' : '待配置'
+        );
+      }
     }
 
     if(!fridayOn){
@@ -3125,6 +3773,13 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   function syncAcpTileStatus(){
     syncClientsSummaryTile();
   }
+  function hasLoadedModule(id){
+    return !!(lastModulesById && Object.prototype.hasOwnProperty.call(lastModulesById, id));
+  }
+  function activeHomePresetIds(ids){
+    var hasFriday = hasLoadedModule('friday');
+    return (ids || []).filter(function(id){ return id !== 'friday' || hasFriday; });
+  }
   function syncHomePresetHighlight(){
     var cloudOn = modIsOn(lastModulesById, 'cloudcli', true);
     var fridayOn = modIsOn(lastModulesById, 'friday', false);
@@ -3134,9 +3789,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     document.querySelectorAll('.dlg-preset-btn[data-home-preset]').forEach(function(btn){
       var key = btn.getAttribute('data-home-preset');
       var p = HOME_PRESETS[key];
+      var enList = p ? activeHomePresetIds(p.enable) : [];
+      var disList = p ? activeHomePresetIds(p.disable) : [];
       var match = !!p
-        && p.enable.every(function(id){ return !!map[id]; })
-        && p.disable.every(function(id){ return !map[id]; });
+        && enList.every(function(id){ return !!map[id]; })
+        && disList.every(function(id){ return !map[id]; });
       btn.classList.toggle('active', match);
     });
   }
@@ -3165,6 +3822,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     syncCloudcliTileStatus();
     syncTerminalTileStatus();
     syncClientsSummaryTile();
+    var heroAionBtn = document.getElementById('btnHeroLaunchAion');
+    if(heroAionBtn){
+      var aionFound = !!(lastAcpData && lastAcpData.aionUi && lastAcpData.aionUi.found);
+      heroAionBtn.hidden = !(acpOn && aionFound);
+    }
     saveModulesCache(byId);
 
     var acp = lastAcpData;
@@ -3192,15 +3854,18 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
         mounts + ' ' + modTk('modules.acp.mountsUnit', '目录'),
         mounts > 0 ? 'ok' : ''
       );
+      var plug = acp.aionuiPlugin;
       var ap = acp.aionuiPatch;
       var patchPill = document.getElementById('acpPatchPill');
       if(patchPill){
-        if(!ap || !ap.exists){
+        if(plug && (!plug.installed || !plug.enabled)){
+          setAcpPill(patchPill, '插件未启用/未安装', plug.installed ? 'warn' : '');
+        }else if(!ap || !ap.exists){
           setAcpPill(patchPill, '未找到 AionUi', '');
         }else{
           var fMap = ap.features || {};
           var cat = Array.isArray(ap.featureCatalog) ? ap.featureCatalog : [];
-          var totalCnt = cat.length || Object.keys(fMap).length || 7;
+          var totalCnt = cat.length || Object.keys(fMap).length || 14;
           var onCnt = Object.keys(fMap).filter(function(k){ return fMap[k] !== false; }).length;
           if(ap.upToDate && onCnt === 0){
             setAcpPill(patchPill, '原版未打补丁', '');
@@ -3370,17 +4035,19 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
         dlg.querySelectorAll('.dlg-preset-btn,[data-mod-toggle]').forEach(function(b){ b.disabled = true; });
         try{
           var nextMap = Object.assign({}, lastModulesById);
+          var enList = activeHomePresetIds(preset.enable);
+          var disList = activeHomePresetIds(preset.disable);
           var i;
-          for(i = 0; i < preset.enable.length; i++){
-            var enId = preset.enable[i];
+          for(i = 0; i < enList.length; i++){
+            var enId = enList[i];
             if(!modIsOn(nextMap, enId, false)){
               var jr1 = await toggleHomeModule(enId, true);
               if(jr1 && jr1.modules) nextMap = indexModules(jr1.modules);
               else nextMap[enId] = Object.assign({}, nextMap[enId] || { id: enId }, { enabled: true });
             }
           }
-          for(i = 0; i < preset.disable.length; i++){
-            var offId = preset.disable[i];
+          for(i = 0; i < disList.length; i++){
+            var offId = disList[i];
             if(modIsOn(nextMap, offId, true)){
               var jr2 = await toggleHomeModule(offId, false, { stopRemote: !!(preset.stopRemote && offId === 'cloudcli') });
               if(jr2 && jr2.modules) nextMap = indexModules(jr2.modules);
@@ -3389,7 +4056,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
           }
           paintModulesHome({ modules: nextMap, acp: null });
           await refreshAcpHome();
-          if(preset.enable.indexOf('friday') >= 0){
+          if(enList.indexOf('friday') >= 0){
             try{ refreshFridayStatus(true); }catch(_e){}
           }
           homeToast(modTk('modules.preset.done', '场景预设已应用'), 'ok');
@@ -3515,33 +4182,57 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       var stEl = document.getElementById('aionPatchDlgStatus');
       if(!listEl) return;
       var catalog = (ap && Array.isArray(ap.featureCatalog) && ap.featureCatalog.length) ? ap.featureCatalog : [];
+      var cats = (ap && Array.isArray(ap.featureCategories) && ap.featureCategories.length)
+        ? ap.featureCategories
+        : [
+          { id: 'fix', labelZh: '缺陷与体验修复', descZh: '路径、粘贴与右键基础体验修复' },
+          { id: 'ui', labelZh: '媒体与界面美化', descZh: '音视频播放、画廊排版、侧栏项目置顶、团队顶栏与 Agents 管理增强' },
+          { id: 'widget', labelZh: '云桥台挂件入口', descZh: '实时额度与多端分工规则内嵌入口' },
+        ];
       var feat = (ap && ap.features) || {};
       listEl.innerHTML = '';
-      catalog.forEach(function(item){
-        var checked = feat[item.id] !== false;
-        var row = document.createElement('label');
-        row.style.cssText = 'display:flex;gap:10px;align-items:flex-start;padding:8px 10px;border-radius:9px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.025);cursor:pointer';
-        var cb = document.createElement('input');
-        cb.type = 'checkbox';
-        cb.value = item.id;
-        cb.checked = checked;
-        cb.style.cssText = 'margin-top:3px;accent-color:#5b9dff';
-        var textWrap = document.createElement('div');
-        var title = document.createElement('div');
-        title.style.cssText = 'font-weight:650;font-size:12.5px;color:#e8eef8';
-        title.textContent = item.labelZh || item.id;
-        var desc = document.createElement('div');
-        desc.style.cssText = 'font-size:11.5px;color:var(--muted,#9aa8bf);margin-top:2px;line-height:1.4';
-        desc.textContent = item.descZh || '';
-        textWrap.appendChild(title);
-        textWrap.appendChild(desc);
-        row.appendChild(cb);
-        row.appendChild(textWrap);
-        listEl.appendChild(row);
+      cats.forEach(function(cMeta){
+        var items = catalog.filter(function(it){ return (it.category || 'ui') === cMeta.id; });
+        if(!items.length) return;
+        var grp = document.createElement('div');
+        grp.className = 'patch-cat-group';
+        var hd = document.createElement('div');
+        hd.className = 'patch-cat-head';
+        hd.innerHTML = '<span class="patch-cat-title"></span><span class="patch-cat-desc"></span>';
+        hd.children[0].textContent = cMeta.labelZh || cMeta.id;
+        hd.children[1].textContent = cMeta.descZh || '';
+        var grid = document.createElement('div');
+        grid.className = 'patch-cat-grid';
+        items.forEach(function(item){
+          var checked = feat[item.id] !== false;
+          var row = document.createElement('label');
+          row.className = 'patch-item-row';
+          var cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.value = item.id;
+          cb.setAttribute('data-patch-cat', item.category || 'ui');
+          cb.checked = checked;
+          var textWrap = document.createElement('span');
+          textWrap.className = 'patch-item-body';
+          var title = document.createElement('span');
+          title.className = 'patch-item-name';
+          title.textContent = item.labelZh || item.id;
+          var desc = document.createElement('span');
+          desc.className = 'patch-item-desc';
+          desc.textContent = item.descZh || '';
+          textWrap.appendChild(title);
+          textWrap.appendChild(desc);
+          row.appendChild(cb);
+          row.appendChild(textWrap);
+          grid.appendChild(row);
+        });
+        grp.appendChild(hd);
+        grp.appendChild(grid);
+        listEl.appendChild(grp);
       });
       if(stEl){
         var task = (ap && ap.logonTask) || {};
-        var guardTxt = task.exists ? ('开机自愈计划任务已就绪（' + (task.state || 'ready') + '）') : '开机自愈计划任务未注册';
+        var guardTxt = task.state === 'refreshing' ? '开机自愈计划任务状态检测中…' : (task.exists ? ('开机自愈计划任务已就绪（' + (task.state || 'ready') + '）') : '开机自愈计划任务未注册');
         var lockTxt = (ap && ap.locked) ? ' · AionUi 正在运行（应用改动时可能需要自动重启 AionUi）' : '';
         stEl.textContent = guardTxt + lockTxt;
       }
@@ -3561,7 +4252,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       patchBtn.onclick = async function(){
         try{
           var r = await fetch('/api/acp/aionui-media-patch/status');
-          var ap = await r.json();
+          var ap = await r.json().catch(function(){ return null; });
+          if(!r.ok || !ap || ap.ok === false){
+            homeToast((ap && ap.message) || '尚未安装或未启用 AionUi 增强插件，请先到「模块」页面安装启用。', 'err');
+            return;
+          }
           renderPatchDlg(ap);
           if(typeof patchDlg.showModal === 'function') patchDlg.showModal();
           else patchDlg.setAttribute('open', '');
@@ -3572,13 +4267,12 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       patchDlg.querySelectorAll('[data-patch-preset]').forEach(function(pb){
         pb.onclick = function(){
           var kind = pb.getAttribute('data-patch-preset');
-          var mediaKeys = { mediaInlinePlayer: 1, galleryLightbox: 1, imageCopyDownload: 1, pathCompat: 1 };
           var listEl = document.getElementById('aionPatchFeatureList');
           if(!listEl) return;
           listEl.querySelectorAll('input[type="checkbox"]').forEach(function(cb){
             if(kind === 'all') cb.checked = true;
             else if(kind === 'none') cb.checked = false;
-            else if(kind === 'media') cb.checked = !!mediaKeys[cb.value];
+            else if(kind === 'media') cb.checked = (cb.getAttribute('data-patch-cat') !== 'widget');
           });
         };
       });
@@ -3590,10 +4284,11 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ features: collectPatchDlgFeatures() }),
           });
-          var j = await r.json();
-          homeToast(j && j.ok ? '已保存补丁功能勾选偏好' : ((j && j.error) || '保存失败'), (j && j.ok) ? 'ok' : 'err');
+          var j = await r.json().catch(function(){ return null; });
+          var ok = r.ok && j && j.ok !== false;
+          homeToast(ok ? '已保存补丁功能勾选偏好' : ((j && j.message) || '保存补丁偏好失败，请检查 AionUi 增强插件状态。'), ok ? 'ok' : 'err');
           await refreshAcpHome();
-          if(j && j.ok) renderPatchDlg(j);
+          if(ok) renderPatchDlg(j);
         }catch(e){ homeToast(String(e && e.message || e), 'err'); }
       };
       var applyBtn = document.getElementById('btnAionPatchApply');
@@ -3606,7 +4301,7 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ features: feats, allowRestart: false }),
           });
-          var j = await r.json();
+          var j = await r.json().catch(function(){ return null; });
           if(j && !j.ok && j.needsRestart){
             if(window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并立即应用你勾选的补丁？')){
               var r2 = await fetch('/api/acp/aionui-media-patch/install', {
@@ -3614,12 +4309,14 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ features: feats, allowRestart: true }),
               });
-              j = await r2.json();
+              r = r2;
+              j = await r2.json().catch(function(){ return null; });
             }
           }
-          homeToast(j && j.ok ? (j.uninstalledAll ? '已按勾选还原为原版 AionUi' : '已按你的勾选应用 AionUi 增强补丁') : ((j && j.error) || '应用失败'), (j && j.ok) ? 'ok' : 'err');
+          var ok = r.ok && j && j.ok !== false;
+          homeToast(ok ? (j.uninstalledAll ? '已按勾选还原为原版 AionUi' : '已按你的勾选应用 AionUi 增强补丁') : ((j && j.message) || '应用补丁失败，请检查 AionUi 增强插件状态。'), ok ? 'ok' : 'err');
           await refreshAcpHome();
-          if(j && j.status) renderPatchDlg(j.status);
+          if(ok && j.status) renderPatchDlg(j.status);
         }catch(e){ homeToast(String(e && e.message || e), 'err'); }
         finally{ applyBtn.disabled = false; }
       };
@@ -3627,10 +4324,12 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       if(regBtn) regBtn.onclick = async function(){
         try{
           var r = await fetch('/api/acp/aionui-media-patch/register-guard', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-          var j = await r.json();
-          homeToast(j && j.ok ? '已注册开机自愈计划任务（更新后自动按勾选恢复）' : ((j && j.error) || '注册失败'), (j && j.ok) ? 'ok' : 'err');
+          var j = await r.json().catch(function(){ return null; });
+          var ok = r.ok && j && j.ok !== false;
+          homeToast(ok ? '已注册开机自愈计划任务（更新后自动按勾选恢复）' : ((j && j.message) || '注册自愈任务失败，请检查 AionUi 增强插件状态。'), ok ? 'ok' : 'err');
           var r2 = await fetch('/api/acp/aionui-media-patch/status');
-          renderPatchDlg(await r2.json());
+          var ap2 = await r2.json().catch(function(){ return null; });
+          if(r2.ok && ap2 && ap2.ok !== false) renderPatchDlg(ap2);
           await refreshAcpHome();
         }catch(e){ homeToast(String(e && e.message || e), 'err'); }
       };
@@ -3638,14 +4337,16 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
       if(unBtn) unBtn.onclick = async function(){
         try{
           var r = await fetch('/api/acp/aionui-media-patch/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowRestart: false }) });
-          var j = await r.json();
+          var j = await r.json().catch(function(){ return null; });
           if(j && !j.ok && j.needsRestart){
             if(window.confirm('AionUi 正在运行并占用 app.asar，是否自动重启 AionUi 并还原原版？')){
               var r2 = await fetch('/api/acp/aionui-media-patch/uninstall', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ allowRestart: true }) });
-              j = await r2.json();
+              r = r2;
+              j = await r2.json().catch(function(){ return null; });
             }
           }
-          homeToast(j && j.ok ? '已还原 AionUi 原版' : ((j && j.error) || '还原失败'), (j && j.ok) ? 'ok' : 'err');
+          var ok = r.ok && j && j.ok !== false;
+          homeToast(ok ? '已还原 AionUi 原版' : ((j && j.message) || '还原原版失败，请检查 AionUi 增强插件状态。'), ok ? 'ok' : 'err');
           await refreshAcpHome();
         }catch(e){ homeToast(String(e && e.message || e), 'err'); }
       };
@@ -3653,9 +4354,55 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
   }
   bindHomeModuleToggles();
   bindAcpHome();
+  var heroAionBtnBind = document.getElementById('btnHeroLaunchAion');
+  if(heroAionBtnBind) heroAionBtnBind.onclick = async function(){
+    try{
+      var r = await fetch('/api/acp/open-aionui', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      var j = await r.json();
+      homeToast((j && j.ok) ? '已请求启动 AionUi' : ((j && j.error) || '启动失败'), (j && j.ok) ? 'ok' : 'err');
+    }catch(e){ homeToast(String(e && e.message || e), 'err'); }
+  };
+  function refreshHomeRulesCard(){
+    if(!window.ClaudeBridgeRulesModal || typeof window.ClaudeBridgeRulesModal.fetchSummary !== 'function') return;
+    window.ClaudeBridgeRulesModal.fetchSummary().then(function(sum){
+      var chipsEl = document.getElementById('homeRulesChips');
+      var lockEl = document.getElementById('homeRulesLockPill');
+      if(chipsEl){
+        var hooked = [];
+        var notHooked = [];
+        (sum.cursorHookReady ? hooked : notHooked).push('Cursor');
+        (sum.antigravityHookReady ? hooked : notHooked).push('Antigravity');
+        (sum.aionUiConnected ? hooked : notHooked).push('AionUi');
+        var esc = function(s){ return String(s).replace(/[&<>]/g, function(c){ return ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c]; }); };
+        var lines = [];
+        lines.push('<span>全局规则启用 <b>' + (sum.enabledRuleCount || 0) + '/' + (sum.totalRuleCount || 8) + '</b> 条'
+          + (sum.guardExists ? '' : '，<span style="color:var(--warn)">守卫脚本还没生成</span>') + '</span>');
+        lines.push('<span>' + (hooked.length ? ('已同步到 ' + esc(hooked.join('、'))) : '还没同步到任何工具')
+          + (notHooked.length ? ('<span style="color:var(--hint)">（未接入：' + esc(notHooked.join('、')) + '）</span>') : '') + '</span>');
+        chipsEl.innerHTML = lines.join('');
+      }
+      if(lockEl){
+        var locked = Number(sum.protectedCount || 0);
+        lockEl.hidden = !locked;
+        lockEl.textContent = locked ? ('锁定 ' + locked + ' 项') : '';
+        lockEl.className = 'pill' + (locked ? ' warn' : '');
+      }
+    }).catch(function(){});
+  }
+  var rulesOpenBtn = document.getElementById('btnHomeOpenRulesModal');
+  if(rulesOpenBtn) rulesOpenBtn.onclick = function(){
+    if(window.ClaudeBridgeRulesModal && typeof window.ClaudeBridgeRulesModal.open === 'function'){
+      window.ClaudeBridgeRulesModal.open({ onSaved: function(){ refreshHomeRulesCard(); } });
+    }
+  };
+  refreshHomeRulesCard();
   loadFastPrefsModules();
   refreshAcpHome();
-  setInterval(refreshAcpHome, 20000);
+  setInterval(function(){
+    if(document.hidden) return;
+    refreshAcpHome();
+    refreshHomeRulesCard();
+  }, 20000);
 
   function reRenderLocaleUi(){
     try{ if(window.TaktI18n) TaktI18n.apply(); }catch(_e){}
@@ -3685,7 +4432,18 @@ html[lang="en"] .ext-pill .ext-st,body.takt-locale-en .ext-pill .ext-st{font-siz
     }).catch(function(){ /* ignore */ });
   }
   loadHub();
-  setInterval(loadHub, 15000);
+  setInterval(function(){
+    if(document.hidden) return;
+    loadHub();
+  }, 15000);
+  document.addEventListener('visibilitychange', function(){
+    if(document.hidden) return;
+    if(!(lastModulesById && lastModulesById.friday && lastModulesById.friday.enabled === false)){
+      refreshFridayStatus();
+    }
+    refreshAcpHome();
+    loadHub();
+  });
   window.addEventListener('takt:locale-change', reRenderLocaleUi);
 })();
 </script>

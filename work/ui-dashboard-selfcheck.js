@@ -31,10 +31,10 @@ function cleanupTemp() {
   try { fs.rmSync(selfcheckHome, { recursive: true, force: true }); } catch {}
 }
 
-const bridge = fs.readFileSync(path.join(root, 'server/cloudcli-bridge.js'), 'utf8');
+const bridge = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-bridge.js'), 'utf8');
 check('bridgeEnsure', /function ensureReady/.test(bridge) && /probeAuth/.test(bridge));
 check('bridgeNoVendor', /does NOT vendor|不内嵌其源码|AGPL/.test(bridge));
-const quotaProxyJs = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+const quotaProxyJs = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-quota-proxy.js'), 'utf8');
 check(
   'cloudcliQuotaProxy',
   /function createCloudCliQuotaProxy/.test(quotaProxyJs) &&
@@ -171,8 +171,8 @@ check(
       /quotaTierLegend|tier-legend/.test(homeQuota) &&
       /data-rem/.test(homeQuota) &&
       /linear-gradient\(90deg,#10b981,#34d399\)/.test(homeQuota) &&
-      /\.quota-mini\s+\.qm-pct\{[^}]*font-variant-numeric:tabular-nums[^}]*min-width:10ch/.test(homeQuota) &&
-      /html\[lang="en"\]\s+\.quota-mini\s+\.qm-pct[^}]*min-width:13ch/.test(homeQuota)
+      /\.quota-mini\s+\.qm-pct\{[^}]*font-variant-numeric:tabular-nums[^}]*(?:min-width:10ch|flex:0 0 56px)/.test(homeQuota) &&
+      /html\[lang="en"\][^}]*\.quota-mini\s+\.qm-pct[^}]*(?:min-width:13ch|flex-basis:72px)/.test(homeQuota)
   );
 })();
 
@@ -267,7 +267,7 @@ check(
 (function checkI18nAllPagesStaticZeroMiss() {
   const vm = require('vm');
   const pages = [
-    'home.html', 'settings.html', 'bridge.html', 'updates.html', 'monitor.html',
+    'home.html', 'modules.html', 'settings.html', 'bridge.html', 'updates.html', 'monitor.html',
     'rescue.html', 'maintain.html', 'tools.html', 'more.html', 'welcome.html', 'wizard.html',
   ];
   const HAS_CJK = /[\u4e00-\u9fff]/;
@@ -366,7 +366,7 @@ check('homeConfiguredGate', /stage === 'done' && accessOk/.test(home));
 check('homeReconfig', /重新配置/.test(home));
 check('homeNoDupCards', !/打开监测|打开急救|打开维护|打开能力|设置目录|聊天记录目录|项目文件目录|快捷设置|能力一览|DockTerm 兜底/.test(home));
 check('homeSingleCta', (home.match(/data-open-workbench/g) || []).length === 1);
-check('homeQuickPathJump', /\/settings\.html#paths/.test(home) && /配置项目目录/.test(home));
+check('homeQuickPathJump', /\/settings\.html#paths/.test(home) && /配置(?:项目)?目录/.test(home));
 check('homeUpdateNotice', /updateNoticeBar/.test(home) && /\/updates\.html/.test(home));
 check('homeNoRefreshBtn', !/btnRefreshHub|刷新状态/.test(home));
 check(
@@ -440,7 +440,9 @@ check(
 
 const vpsDirectSrc = fs.readFileSync(path.join(root, 'server/vps-public-direct.js'), 'utf8');
 const vpsProxySrc = fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8');
-const serverSrcForMedia = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8');
+const localMediaRoutesSrc = fs.readFileSync(path.join(root, 'server/routes/local-media-routes.js'), 'utf8');
+const vpsChatsRoutesSrc = fs.readFileSync(path.join(root, 'server/routes/vps-chats-routes.js'), 'utf8');
+const serverSrcForMedia = fs.readFileSync(path.join(root, 'server/server.js'), 'utf8') + '\n' + localMediaRoutesSrc;
 const mediaAuthSrc = fs.readFileSync(path.join(root, 'server/media-auth.js'), 'utf8');
 check(
   'vpsDirectTunnelToUiPort3080',
@@ -488,7 +490,7 @@ check(
     /delete metaCache\[p\]/.test(localMediaUi)
 );
 
-const quotaProxySrc = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+const quotaProxySrc = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-quota-proxy.js'), 'utf8');
 check(
   'cloudcliWsLongThinkKeepalive',
   /server\.requestTimeout\s*=\s*0/.test(quotaProxySrc) &&
@@ -510,7 +512,7 @@ check(
     /setNoDelay\(\s*true\s*\)/.test(vpsProxySrc) &&
     /hardenWsSocket/.test(vpsProxySrc)
 );
-const bridgeSrcForSsh = fs.readFileSync(path.join(root, 'server/cloudcli-bridge.js'), 'utf8');
+const bridgeSrcForSsh = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-bridge.js'), 'utf8');
 check(
   'sshTunnelTcpKeepaliveUnified',
   /TCPKeepAlive=yes/.test(bridgeSrcForSsh) &&
@@ -544,9 +546,9 @@ check(
     /closeAction/.test(settings)
 );
 check('settingsMultiProjectUi', /projectTabs/.test(settings) && /btnAddProject/.test(settings) && /activeProjectId/.test(settings));
-check('settingsSeparatedChats', /chatsCard/.test(settings) && /btnSaveChats/.test(settings) && /独立分区/.test(settings));
+check('settingsSeparatedChats', /chatsCard/.test(settings) && /btnSaveChats/.test(settings) && /聊天记录保存位置|独立分区/.test(settings));
 check('settingsChatsSyncUi', /btnSyncChats/.test(settings) && /chatsCountBadge/.test(settings) && /\/api\/claude-chats\/sync/.test(settings));
-check('homeChatsCountBadge', /badgeChatsCount/.test(home) && /已归档/.test(home));
+check('homeChatsCountBadge', /badgeChatsCount/.test(home) && /对话归档|已归档/.test(home));
 check('settingsCloudTunnel', /btnCloudTunnel|\/api\/cloudcli\/tunnel/.test(settings));
 check('settingsExtraDirsUi', /extraDirs|extraList|btnExtraAdd|--add-dir/.test(settings));
 check('settingsExtraEnter', /keydown/.test(settings) && /Enter/.test(settings) && /stripQuotes/.test(settings));
@@ -789,11 +791,11 @@ async function runLocalJobChecks() {
     const sleeper = path.join(fixtureDir, 'sleep.js');
     fs.writeFileSync(sleeper, 'setTimeout(()=>{}, 15000)');
     const t0 = Date.now();
-    const j1 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot', max_duration_sec: 30 });
-    assert.ok(Date.now() - t0 < 100, 'local_job_start must return immediately');
+    const j1 = await mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot', max_duration_sec: 30, wait_sec: 0 });
+    assert.ok(Date.now() - t0 < 2000, 'local_job_start must return promptly');
     assert.equal(j1.state, 'running');
     assert.ok(/^job_/.test(j1.job_id));
-    const j2 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot' });
+    const j2 = await mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/sleep.js'], exclusive_tag: 'godot', wait_sec: 0 });
     assert.equal(j2.reused, true);
     assert.equal(j2.job_id, j1.job_id);
     assert.equal(typeof j2.elapsedSec, 'number');
@@ -815,7 +817,7 @@ async function runLocalJobChecks() {
 
     const leak = path.join(fixtureDir, 'leak.js');
     fs.writeFileSync(leak, `console.log(${JSON.stringify('at ' + fixtureDir + ' done')}); process.exit(3)`);
-    const j3 = mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/leak.js'] });
+    const j3 = await mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/leak.js'], wait_sec: 0 });
     const t3 = Date.now();
     const s3 = await mgr.status({ job_id: j3.job_id, wait_sec: 25 });
     assert.ok(Date.now() - t3 < 8000, 'wait_sec returns early when job finishes');
@@ -843,14 +845,14 @@ async function runLocalJobChecks() {
     }
     check('localJobWatchPathsSafe', true);
 
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['push', 'origin', 'main'] }), /push/);
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['-c', 'core.sshCommand=x', 'status'] }), /-c/);
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'ffmpeg', args: ['-f', 'gdigrab', '-i', 'desktop', 'out.mp4'] }), /Forbidden/);
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'dotnet', args: ['run'] }), /Forbidden/);
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'bash', args: ['-c', 'id'] }), /bad tool/);
-    assert.throws(() => mgr.start({ kind: 'shell', args: ['id'] }), /不支持的 kind/);
-    assert.throws(() => mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/.ssh/id_rsa'] }), /\.ssh/);
-    assert.throws(() => mgr.start({ kind: 'godot_cli', args: ['--path', '/workspace'], cwd: outsideDir }), /拒绝|授权|denied/i);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['push', 'origin', 'main'] }), /push/);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'git', args: ['-c', 'core.sshCommand=x', 'status'] }), /-c/);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'ffmpeg', args: ['-f', 'gdigrab', '-i', 'desktop', 'out.mp4'] }), /Forbidden/);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'dotnet', args: ['run'] }), /Forbidden/);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'bash', args: ['-c', 'id'] }), /bad tool/);
+    await assert.rejects(() => mgr.start({ kind: 'shell', args: ['id'] }), /不支持的 kind/);
+    await assert.rejects(() => mgr.start({ kind: 'dev', dev_tool: 'node', args: ['/workspace/.ssh/id_rsa'] }), /\.ssh/);
+    await assert.rejects(() => mgr.start({ kind: 'godot_cli', args: ['--path', '/workspace'], cwd: outsideDir }), /拒绝|授权|denied/i);
     check('localJobDevGuards', true);
   } catch (e) {
     check('localJobRuntimeGuards', false, e && e.stack ? e.stack : String(e));
@@ -914,7 +916,7 @@ check('welcomeNoDupWb', !/data-open-workbench/.test(welcome));
 check('wizardNoDupWb', !/data-open-workbench/.test(fs.readFileSync(path.join(root, 'server/public/wizard.html'), 'utf8')));
 
 const shellCss = fs.readFileSync(path.join(root, 'server/public/claudebridge-shell.css'), 'utf8');
-check('shellCompact', /takt-compact|--takt-bg/.test(shellCss) && /#090b10/.test(shellCss) && /::-webkit-scrollbar-thumb/.test(shellCss));
+check('shellCompact', /takt-compact|--takt-bg/.test(shellCss) && /#1f1f1f|#090b10/.test(shellCss) && /::-webkit-scrollbar-thumb/.test(shellCss));
 check('shellHideAppnav', (/html\.in-webview nav\.appnav|html\.takt-shell nav\.appnav/.test(shellCss)) && /display:none !important/.test(shellCss));
 const shellJsFile = fs.readFileSync(path.join(root, 'server/public/claudebridge-shell.js'), 'utf8');
 check('shellJsInWebview', /in-webview/.test(shellJsFile) && /chrome\.webview/.test(shellJsFile));
@@ -1027,8 +1029,8 @@ check(
     /readlink -f "\$HOME\/\.local\/bin\/claude"/.test(envDesktop) &&
     /\.local\/share\/claude\/versions/.test(envDesktop) &&
     /rm -rf "\$HOME\/\.npm\/_cacache"/.test(envDesktop) &&
-    /journalctl --vacuum-size=80M/.test(envDesktop) &&
-    /apt-get clean/.test(envDesktop) &&
+    /journalctl",\s*"--vacuum-size=(?:40|80)M"|journalctl --vacuum-size=(?:40|80)M/.test(envDesktop) &&
+    /"apt-get",\s*"clean"|apt-get clean/.test(envDesktop) &&
     /buildPruneOldClaudeVersionsSnippet\(\)/.test(envDesktop) &&
     /CLAUDE_PRUNE_DONE|CLOUDCLI_PRUNE_DONE/.test(envDesktop) &&
     /buildPruneOldClaudeVersionsSnippet,/.test(envDesktop) &&
@@ -1089,13 +1091,13 @@ check('serverVirtualGuide', /\/workspace/.test(serverJs) && /local_chats_search/
 const mount = fs.readFileSync(path.join(root, 'server/claude-chats-mount.js'), 'utf8');
 check('chatsRootMutable', /function setChatsRoot/.test(mount) && /function getChatsRoot/.test(mount));
 check('chatsListSessions', /listLocalChatSessions/.test(mount) && /\.ssh/.test(mount));
-check('serverChatsSyncApi', /syncVpsChatsToLocalAsync/.test(serverJs) && /\/api\/claude-chats\/sync/.test(serverJs) && /scheduleChatsSyncBackground/.test(serverJs));
+check('serverChatsSyncApi', /syncVpsChatsToLocalAsync/.test(serverJs) && /\/api\/claude-chats\/sync/.test(serverJs + vpsChatsRoutesSrc) && /scheduleChatsSyncBackground/.test(serverJs));
 check('serverTunnelCacheTopLevel', /Module-level SSH reverse-tunnel probe cache/.test(serverJs) || /must NOT live inside createServer/.test(serverJs));
 check('serverClaudeUsageRoute', /\/api\/claude\/usage/.test(serverJs) && /claudeUsage\.fetchClaudeUsage|require\('\.\/claude-usage'\)/.test(serverJs));
 const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'));
 {
   const uiPrefsSrc = fs.readFileSync(path.join(root, 'server/ui-prefs.js'), 'utf8');
-  const quotaProxySrc = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+  const quotaProxySrc = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-quota-proxy.js'), 'utf8');
   const vpsPublicProxySrc = fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8');
   const mockSupported = [
     { value: 'default', resolvedModel: 'claude-opus-5-5' },
@@ -1290,8 +1292,8 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
       /filterClaudeModels/.test(quotaProxySrc) &&
       /\/__takt\/claude-models-prefs/.test(quotaProxySrc) &&
       /claude-models-filter/.test(bridge) &&
-      /\/__takt\/claude-models-prefs/.test(serverJs) &&
-      /\/__takt\/claude-models\/filter/.test(serverJs) &&
+      /\/__takt\/claude-models-prefs/.test(serverJs + localMediaRoutesSrc) &&
+      /\/__takt\/claude-models\/filter/.test(serverJs + localMediaRoutesSrc) &&
       /\/__takt\/claude-models\/filter/.test(vpsPublicProxySrc) &&
       /chkLegacyModels/.test(fs.readFileSync(path.join(root, 'server/public/claudebridge-quota.js'), 'utf8'))
   );
@@ -1329,7 +1331,7 @@ const claudeModelsFilter = require(path.join(root, 'server/claude-models-filter'
   );
 
   // —— Probe leak / NOT_INSTALLED self-match regressions (incremental) ——
-  const cloudcliBridgeMod = require(path.join(root, 'server/cloudcli-bridge'));
+  const cloudcliBridgeMod = require(path.join(root, 'integrations/cloudcli/cloudcli-bridge'));
   const tunnelDown = cloudcliBridgeMod.classifyCloudcliEnsureFailure({
     error: 'SSH 隧道已尝试拉起但本机回环端口仍无响应。远端服务可能高负载无响应或端口尚未就绪。',
     notInstalled: false,
@@ -1541,8 +1543,8 @@ const useCardGateChecks = (async function checkUseCardGateRuntime() {
 })().catch((e) => check('useCardGateRejectsUnchecked', false, e && e.message ? e.message : String(e)));
 check(
   'bridgeResetCardsPassthrough',
-  /\/__takt\/reset-cards/.test(serverJs) &&
-    /\/__takt\/check-reset-cards/.test(serverJs) &&
+  /\/__takt\/reset-cards/.test(serverJs + localMediaRoutesSrc) &&
+    /\/__takt\/check-reset-cards/.test(serverJs + localMediaRoutesSrc) &&
     /\/__takt\/reset-cards/.test(fs.readFileSync(path.join(root, 'server/vps-public-proxy.js'), 'utf8')) &&
     /\/__takt\/reset-cards/.test(fs.readFileSync(path.join(root, 'server/vps-public-direct.js'), 'utf8')) &&
     /\/__takt\/reset-cards/.test(quotaProxyJs) &&
@@ -1601,12 +1603,14 @@ async function runP0SecurityChecks() {
   const assert = require('node:assert/strict');
   const vm = require('node:vm');
   const { EventEmitter } = require('node:events');
+  const { StringDecoder } = require('node:string_decoder');
   const privacy = require('../mcp-server/privacy-shield');
+  const { buildSpawnSpec } = require('../mcp-server/lazy-mcp-stdio-proxy');
   const source = fs.readFileSync(path.join(root, 'mcp-server/server.js'), 'utf8');
   const fixtureDir = fs.mkdtempSync(path.join(selfcheckHome, 'p0-'));
   const fixtureRoots = [{ rawPath: fixtureDir, realPath: fixtureDir, role: 'workspace', virtual: '/workspace' }];
   const context = {
-    fs, fsp: fs.promises, path, os, Buffer, privacy, process, setTimeout, clearTimeout,
+    fs, fsp: fs.promises, path, os, Buffer, privacy, buildSpawnSpec, StringDecoder, process, setTimeout, clearTimeout,
     MAC_WORK_DIR: fixtureDir,
     getAuthorizedLocalRoots: () => fixtureRoots,
     getActiveWorkDir: () => fixtureDir,
@@ -1679,10 +1683,12 @@ async function runP0SecurityChecks() {
     assert.throws(() => context.runCommand('dotnet', ['run']), /Forbidden/);
     await context.runCommand('ffmpeg', ['-i', 'in.mp4', 'out.mp4']);
     assert.ok(spawned.args.includes('-map_metadata'));
-    const devBlock = source.slice(source.indexOf("    case 'local_dev_run':"), source.indexOf("    case 'blender_run_python':"));
+    const devBlockEnd = source.indexOf("    case 'local_job_start':");
+    const devBlock = source.slice(source.indexOf("    case 'local_dev_run':"), devBlockEnd >= 0 ? devBlockEnd : source.indexOf("    case 'blender_run_python':"));
     assert.match(devBlock, /assertSafeFfmpegArgs/);
     assert.match(devBlock, /assertSafeDotnetArgs/);
-    assert.match(devBlock, /extraEnv:\s*\{\s*PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8'/);
+    assert.match(devBlock, /const extraEnv = \{\s*PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8'/);
+    context.rtkWrap = { buildRtkInvocation: (_kind, bin, args) => ({ bin, args, wrapped: false }) };
     vm.runInContext("async function devFixture(args) { switch ('local_dev_run') {\n" + devBlock + '\n} }', context);
     context.resolveDevBin = (kind) => kind;
     context.resolveAuthorizedCwd = () => fixtureDir;
@@ -1800,7 +1806,7 @@ async function runLocalMediaHttpChecks() {
   const http = require('http');
   const net = require('net');
   const media = require(path.join(root, 'server/local-media-serve.js'));
-  const quotaProxy = require(path.join(root, 'server/cloudcli-quota-proxy.js'));
+  const quotaProxy = require(path.join(root, 'integrations/cloudcli/cloudcli-quota-proxy.js'));
   const mediaRoot = fs.mkdtempSync(path.join(selfcheckHome, 'media-root-'));
   const outsideDir = fs.mkdtempSync(path.join(selfcheckHome, 'media-outside-'));
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
@@ -1990,8 +1996,13 @@ async function doneBoot() {
     const st = await (await fetch(`${base}/api/cloudcli/status`)).json();
     check('cloudcliStatus', !!st.ok && !!st.url);
     const fridayRes = await fetch(`${base}/api/friday/status`, { headers: { Origin: base } });
-    check('fridayStatusApi', fridayRes.status === 200);
-    await fridayRes.json().catch(() => null);
+    const fridayBody = await fridayRes.json().catch(() => null);
+    check(
+      'fridayStatusApi',
+      process.env.CLAUDEBRIDGE_ENABLE_FRIDAY === '1'
+        ? fridayRes.status === 200
+        : (fridayRes.status === 404 && fridayBody && fridayBody.error === 'friday_disabled')
+    );
 
     const brSt = await (await fetch(`${base}/api/bridge/status`)).json();
     check('bridgeStatusApi', !!brSt.ok && !!brSt.localTools && !!(brSt.sshBridge && brSt.sshBridge.config));

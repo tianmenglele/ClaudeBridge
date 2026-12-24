@@ -25,9 +25,6 @@ const CONFLICT_PROCESS_NAMES = [
   'ss-local',
   'Proxifier',
   'Proxyman',
-  'cc-hahaeasy',
-  'cc-hahaeasy-daemon',
-  'cc-hahaeasy-app-win',
 ];
 
 function rescueDir() {
@@ -222,7 +219,7 @@ function inspectRescue(runner) {
       },
     },
     limits: [
-      '不自动结束第三方 Clash / VPN / cc-hahaeasy 等进程',
+      '不自动结束第三方 Clash / VPN / 代理客户端等进程',
       '不修改防火墙、sshd、网卡驱动绑定',
       '杀软 / 网卡安全监测请用「监测」页，本页只管代理急救',
       '不代登 Claude，不下载或安装代理内核',

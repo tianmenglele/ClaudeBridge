@@ -252,17 +252,25 @@ function buildCloudPublicPreview() {
   };
 }
 
+function quoteSshArg(s) {
+  const str = String(s || '').trim();
+  if (!str) return '';
+  return /[\s"]/.test(str) ? `"${str.replace(/"/g, '\\"')}"` : str;
+}
+
 function buildSshLaunchHint(connection = {}) {
   const user = connection.user || 'USER';
   const host = connection.host || 'HOST';
   const port = Number(connection.port) || 22;
   const portArg = port === 22 ? '' : ` -p ${port}`;
+  const identityFile = String(connection.identityFile || '').trim();
+  const idArg = identityFile ? ` -i ${quoteSshArg(identityFile)} -o IdentitiesOnly=yes` : '';
   return {
-    sshCmd: `ssh${portArg} ${user}@${host}`,
-    rdpForward: `ssh -N -L 127.0.0.1:13389:127.0.0.1:3389${portArg} ${user}@${host}`,
+    sshCmd: `ssh${portArg}${idArg} ${user}@${host}`,
+    rdpForward: `ssh -N -L 127.0.0.1:13389:127.0.0.1:3389${portArg}${idArg} ${user}@${host}`,
     rdpTarget: '127.0.0.1:13389',
-    cloudForward: `ssh -N -L 127.0.0.1:3001:127.0.0.1:3001${portArg} ${user}@${host}`,
-    webdavForward: `ssh -N -L 127.0.0.1:18080:127.0.0.1:8080${portArg} ${user}@${host}`,
+    cloudForward: `ssh -N -L 127.0.0.1:3001:127.0.0.1:3001${portArg}${idArg} ${user}@${host}`,
+    webdavForward: `ssh -N -L 127.0.0.1:18080:127.0.0.1:8080${portArg}${idArg} ${user}@${host}`,
   };
 }
 

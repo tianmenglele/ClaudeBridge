@@ -7,24 +7,24 @@ namespace ClaudeBridge;
 
 static class UiTheme
 {
-    // Linear/Raycast-inspired Obsidian Cobalt dark chrome aligned 1:1 with WebUI.
-    public static readonly Color Bg = Color.FromArgb(9, 11, 16);
-    public static readonly Color Panel = Color.FromArgb(12, 16, 24);
-    public static readonly Color Card = Color.FromArgb(17, 22, 34);
-    public static readonly Color Line = Color.FromArgb(29, 37, 53);
-    public static readonly Color LineAcc = Color.FromArgb(38, 51, 74);
-    public static readonly Color Text = Color.FromArgb(238, 242, 248);
-    public static readonly Color Muted = Color.FromArgb(140, 152, 173);
-    public static readonly Color Acc = Color.FromArgb(91, 157, 255);
-    public static readonly Color AccHi = Color.FromArgb(152, 200, 255);
-    public static readonly Color AccDeep = Color.FromArgb(52, 118, 220);
-    public static readonly Color AccSoft = Color.FromArgb(24, 38, 64);
-    public static readonly Color AccGlow = Color.FromArgb(28, 36, 52);
-    public static readonly Color Ok = Color.FromArgb(107, 207, 142);
-    public static readonly Color Warn = Color.FromArgb(240, 193, 77);
-    public static readonly Color Danger = Color.FromArgb(255, 170, 170);
-    public static readonly Color DangerSoft = Color.FromArgb(58, 28, 34);
-    public static readonly Color Caption = Color.FromArgb(13, 16, 23);
+    // Restrained native dark chrome (Windows 11 / VS Code style): neutral grays + one blue accent, aligned with WebUI.
+    public static readonly Color Bg = Color.FromArgb(31, 31, 31);
+    public static readonly Color Panel = Color.FromArgb(25, 25, 25);
+    public static readonly Color Card = Color.FromArgb(39, 39, 39);
+    public static readonly Color Line = Color.FromArgb(53, 53, 53);
+    public static readonly Color LineAcc = Color.FromArgb(48, 48, 48);
+    public static readonly Color Text = Color.FromArgb(236, 236, 236);
+    public static readonly Color Muted = Color.FromArgb(163, 163, 163);
+    public static readonly Color Acc = Color.FromArgb(74, 158, 255);
+    public static readonly Color AccHi = Color.FromArgb(122, 184, 255);
+    public static readonly Color AccDeep = Color.FromArgb(43, 111, 194);
+    public static readonly Color AccSoft = Color.FromArgb(45, 45, 45);
+    public static readonly Color AccGlow = Color.FromArgb(38, 38, 38);
+    public static readonly Color Ok = Color.FromArgb(108, 192, 139);
+    public static readonly Color Warn = Color.FromArgb(217, 164, 65);
+    public static readonly Color Danger = Color.FromArgb(232, 128, 128);
+    public static readonly Color DangerSoft = Color.FromArgb(58, 34, 34);
+    public static readonly Color Caption = Color.FromArgb(25, 25, 25);
 
     public const int CaptionHeight = 38;
 
@@ -100,9 +100,9 @@ static class UiTheme
             Text = form.Text,
             Dock = DockStyle.Fill,
             TextAlign = ContentAlignment.MiddleLeft,
-            ForeColor = Color.FromArgb(182, 192, 210),
+            ForeColor = Color.FromArgb(200, 200, 200),
             BackColor = Caption,
-            Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold),
+            Font = new Font("Microsoft YaHei UI", 9F),
             Cursor = Cursors.Default,
             AutoEllipsis = true,
             Padding = new Padding(4, 0, 8, 0)
@@ -135,15 +135,15 @@ static class UiTheme
                 Width = 46,
                 FlatStyle = FlatStyle.Flat,
                 BackColor = Caption,
-                ForeColor = danger ? Danger : Text,
+                ForeColor = danger ? Text : Text,
                 Font = new Font("Segoe UI Symbol", 9F),
                 Cursor = Cursors.Hand,
                 TabStop = false
             };
             b.FlatAppearance.BorderSize = 0;
             b.FlatAppearance.MouseOverBackColor = danger
-                ? Color.FromArgb(180, 50, 50)
-                : Color.FromArgb(40, 50, 70);
+                ? Color.FromArgb(196, 43, 28)
+                : Color.FromArgb(51, 51, 51);
             b.Click += (_, _) => act();
             return b;
         }
@@ -243,11 +243,11 @@ static class UiTheme
         text.BackColor = Color.Transparent;
         btn.FlatStyle = FlatStyle.Flat;
         btn.FlatAppearance.BorderSize = 0;
-        btn.FlatAppearance.MouseOverBackColor = AccHi;
+        btn.FlatAppearance.MouseOverBackColor = Color.FromArgb(52, 121, 207);
         btn.FlatAppearance.MouseDownBackColor = AccDeep;
-        btn.BackColor = Acc;
-        btn.ForeColor = Color.FromArgb(6, 12, 22);
-        btn.Font = new Font("Microsoft YaHei UI", 10.5F, FontStyle.Bold);
+        btn.BackColor = AccDeep;
+        btn.ForeColor = Color.White;
+        btn.Font = new Font("Microsoft YaHei UI", 10F);
         btn.Cursor = Cursors.Hand;
     }
 
@@ -671,20 +671,20 @@ sealed class DarkColorTable : ProfessionalColorTable
     public override Color ImageMarginGradientEnd => UiTheme.Card;
     public override Color MenuBorder => UiTheme.Line;
     public override Color MenuItemBorder => UiTheme.Line;
-    public override Color MenuItemSelected => Color.FromArgb(36, 50, 81);
-    public override Color MenuItemSelectedGradientBegin => Color.FromArgb(36, 50, 81);
-    public override Color MenuItemSelectedGradientEnd => Color.FromArgb(36, 50, 81);
+    public override Color MenuItemSelected => Color.FromArgb(45, 45, 45);
+    public override Color MenuItemSelectedGradientBegin => Color.FromArgb(45, 45, 45);
+    public override Color MenuItemSelectedGradientEnd => Color.FromArgb(45, 45, 45);
     public override Color MenuItemPressedGradientBegin => UiTheme.Card;
     public override Color MenuItemPressedGradientEnd => UiTheme.Card;
     public override Color SeparatorDark => UiTheme.Line;
     public override Color SeparatorLight => UiTheme.Line;
     public override Color ToolStripDropDownBackground => UiTheme.Card;
-    public override Color ButtonSelectedHighlight => Color.FromArgb(36, 50, 81);
+    public override Color ButtonSelectedHighlight => Color.FromArgb(45, 45, 45);
     public override Color ButtonSelectedBorder => UiTheme.Line;
     public override Color ButtonPressedBorder => UiTheme.Line;
-    public override Color ButtonCheckedHighlight => Color.FromArgb(36, 50, 81);
-    public override Color ButtonCheckedGradientBegin => Color.FromArgb(36, 50, 81);
-    public override Color ButtonCheckedGradientMiddle => Color.FromArgb(36, 50, 81);
-    public override Color ButtonCheckedGradientEnd => Color.FromArgb(36, 50, 81);
-    public override Color ButtonCheckedHighlightBorder => Color.FromArgb(91, 157, 255);
+    public override Color ButtonCheckedHighlight => Color.FromArgb(45, 45, 45);
+    public override Color ButtonCheckedGradientBegin => Color.FromArgb(45, 45, 45);
+    public override Color ButtonCheckedGradientMiddle => Color.FromArgb(45, 45, 45);
+    public override Color ButtonCheckedGradientEnd => Color.FromArgb(45, 45, 45);
+    public override Color ButtonCheckedHighlightBorder => UiTheme.Acc;
 }

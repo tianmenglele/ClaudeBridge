@@ -452,6 +452,7 @@ module.exports = {
   nativeArgs,
   nativeEnv,
   mergeConn,
+  buildSsh2ConnectConfig,
   parseSshArgv,
   maybeExecFromArgv,
   askpassLauncherPath,

@@ -114,6 +114,50 @@ summary{cursor:pointer;color:var(--acc);font-weight:600;font-size:12px;user-sele
 .extra-list{display:grid;gap:6px}
 .extra-row{display:grid;grid-template-columns:1fr auto;gap:6px;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 9px;background:#101520}
 .extra-map{font-size:11px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.mcp-proxy-row{display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 11px;background:var(--panel);flex-wrap:nowrap;transition:opacity .15s,border-color .15s}
+.mcp-proxy-row.is-disabled{opacity:.52}
+@media (max-width:720px){.mcp-proxy-row{flex-wrap:wrap}}
+.mcp-sync-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:7px 10px;border-radius:7px;border:1px solid var(--line);background:var(--panel);font-size:11.5px;color:#cdd7e7}
+.mcp-sync-bar.is-ok{border-color:rgba(107,207,142,.32);background:rgba(107,207,142,.06);color:#b9ebd0}
+.mcp-sync-bar.is-warn{border-color:rgba(240,193,77,.38);background:rgba(240,193,77,.07);color:#f7dea0}
+.mcp-proxy-main{display:flex;align-items:center;gap:9px;min-width:0;flex:1 1 0;overflow:hidden}
+.mcp-proxy-meta{min-width:0;flex:1 1 0;display:grid;gap:2px;overflow:hidden}
+.mcp-proxy-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12.5px;font-weight:700;color:#e6eef9}
+.mcp-proxy-target{font-size:11.5px;color:var(--hint);font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.shield-strip{
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
+}
+@media (max-width:900px){.shield-strip{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.shield-strip{grid-template-columns:1fr}}
+.shield-chip{
+  display:flex;align-items:center;gap:8px;padding:8px 11px;border-radius:9px;
+  border:1px solid rgba(107,207,142,.22);background:rgba(107,207,142,.045);min-width:0;
+}
+.shield-num{
+  width:20px;height:20px;border-radius:999px;flex:0 0 auto;
+  display:inline-flex;align-items:center;justify-content:center;
+  font-size:11px;font-weight:750;color:#6bcf8e;background:rgba(107,207,142,.14);border:1px solid rgba(107,207,142,.35);
+}
+.shield-txt{min-width:0;display:grid;gap:1px}
+.shield-txt b{font-size:12px;color:#e6f4ec;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.shield-txt span{font-size:10.5px;color:#93ad9f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dir-list{display:grid;gap:7px;width:100%;min-width:0}
+.dir-row-item{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.06);background:var(--panel);min-width:0;
+}
+.dir-row-item.is-active{border-color:rgba(107,207,142,.35);background:rgba(107,207,142,.05)}
+.dir-row-left{display:flex;align-items:center;gap:8px;min-width:0;flex:1;overflow:hidden}
+.dir-row-role{font-size:12px;font-weight:700;color:#8eb6ff;flex:0 0 auto}
+.dir-row-path{font-size:11.5px;font-family:ui-monospace,Consolas,monospace;color:#dce6f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.dir-row-vpath{font-size:10.5px;font-family:ui-monospace,Consolas,monospace;color:#9cc5ff;padding:1px 6px;border-radius:5px;border:1px solid rgba(91,157,255,.22);background:rgba(91,157,255,.1);flex:0 0 auto}
+.mcp-add-grid{display:grid;grid-template-columns:130px 150px 160px minmax(0,1fr) 150px auto;gap:6px;align-items:center;margin-top:8px}
+@media (max-width:920px){.mcp-add-grid{grid-template-columns:1fr 1fr}}
+select{
+  width:100%;padding:6px 9px;border-radius:6px;border:1px solid var(--line);background:#090d14;
+  color:var(--fg);font:12px "Microsoft YaHei UI",system-ui,sans-serif;min-width:0;
+}
+select:focus{outline:none;border-color:var(--acc)}
 .path{font-family:ui-monospace,Consolas,monospace;font-size:12px;color:#dbe6f5;word-break:break-word}
 .hint{font-size:11.5px;color:var(--hint);margin:0}
 
@@ -183,15 +227,17 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
 <script src="/claudebridge-shell.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a class="on" href="/bridge.html">本机桥接</a>
+  <a class="on" href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -201,71 +247,91 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
     <!-- 顶部标题与当前全局模式 -->
     <section class="page-top">
       <div>
-        <h1>本机桥接</h1>
+        <h1>本机工具</h1>
       </div>
       <div class="top-badges">
         <span class="tag mode-pill" id="activeBridgeModeBadge">当前：检测中…</span>
-        <span class="tag" id="privacyShieldBadge">隐私防风控盾：检测中</span>
+        <span class="tag" id="privacyShieldBadge">隐私保护：检测中</span>
         <span class="tag" id="mcpSrvBadge">MCP :18765</span>
-        <button type="button" class="danger sm" id="btnStopAllBridge" hidden>■ 停用桥接</button>
+        <button type="button" class="danger sm" id="btnStopAllBridge" hidden>停用连接</button>
       </div>
     </section>
 
     <!-- 上半区：互斥二选一单选控制卡 -->
-    <section class="scheme-switcher" aria-label="本机桥接方案互斥选择">
+    <section class="scheme-switcher" aria-label="本机工具连接方式">
       <div class="mode-card" id="cardModeA">
         <div class="mode-hd">
-          <span class="mode-title"><i class="radio-dot"></i>方案 A · MCP 本机直读写 <span class="tag ok">推荐</span></span>
+          <span class="mode-title"><i class="radio-dot"></i>方案 A · MCP 本机直连 <span class="tag ok">推荐</span></span>
           <span class="tag" id="mcpTunBadge">检测中</span>
         </div>
         <div class="spec-chips">
-          <span class="spec-chip good">代码 100% 留本机</span>
-          <span class="spec-chip good">SSD 极速直读</span>
-          <span class="spec-chip good">无 Shell 沙箱</span>
+          <span class="spec-chip good">文件留在本机</span>
+          <span class="spec-chip good">直接读写硬盘</span>
+          <span class="spec-chip good">无需额外开放端口</span>
         </div>
-        <p class="mode-summary">经 :18765 回环 MCP 直读写本机项目并调用 Godot / Blender，仅暴露虚拟路径。</p>
+        <p class="mode-summary">经 :18765 本地代理让 VPS 上的 Claude 读写本机项目并调用 Godot / Blender。</p>
         <div class="mode-meta-line" id="summaryToolsA">本机工具：读取中…</div>
         <div class="mode-actions">
-          <button type="button" class="primary sm" id="btnSelectA">切换并启用方案 A</button>
-          <button type="button" class="sm" id="btnConfigA">⚙ 配置</button>
+          <button type="button" class="primary sm" id="btnSelectA">使用方案 A</button>
+          <button type="button" class="sm" id="btnConfigA">设置</button>
         </div>
       </div>
 
       <div class="mode-card" id="cardModeB">
         <div class="mode-hd">
-          <span class="mode-title"><i class="radio-dot"></i>方案 B · SSH 反向隧道 <span class="tag warn">高权限</span></span>
+          <span class="mode-title"><i class="radio-dot"></i>方案 B · SSH 反向连接 <span class="tag warn">高权限</span></span>
           <span class="tag" id="sshBridgeTopBadge">检测中</span>
         </div>
         <div class="spec-chips">
-          <span class="spec-chip">代码留本机</span>
+          <span class="spec-chip">文件留在本机</span>
           <span class="spec-chip">反向端口 :2222</span>
           <span class="spec-chip warn">需风险确认</span>
         </div>
-        <p class="mode-summary">通过反向 SSH 在本机执行未进白名单命令，输出可能进入对话上下文。</p>
+        <p class="mode-summary">让 VPS 通过 SSH 连回本机跑命令行工具，命令输出会回到对话记录。</p>
         <div class="mode-meta-line" id="summaryToolsB">本机 OpenSSH：读取中…</div>
         <div class="mode-actions">
-          <button type="button" class="sm" id="btnSelectB">切换并启用方案 B</button>
-          <button type="button" class="sm" id="btnConfigB">⚙ 配置</button>
+          <button type="button" class="sm" id="btnSelectB">使用方案 B</button>
+          <button type="button" class="sm" id="btnConfigB">设置</button>
         </div>
       </div>
     </section>
     <p class="okmsg" id="quickSwitchOk"></p>
     <p class="err" id="quickSwitchErr"></p>
 
-    <!-- 下半区：对称双栏（已授权目录 + 本机引擎与工具总览） -->
+    <!-- 发往 VPS 前的数据过滤说明 -->
+    <section class="shield-strip" aria-label="发往 VPS 前的数据过滤">
+      <div class="shield-chip">
+        <span class="shield-num">1</span>
+        <div class="shield-txt"><b>屏蔽密钥与凭据</b><span>禁止读写 .ssh / 密钥 / .claude</span></div>
+      </div>
+      <div class="shield-chip">
+        <span class="shield-num">2</span>
+        <div class="shield-txt"><b>映射虚拟路径</b><span>只暴露 /workspace 与 /extra</span></div>
+      </div>
+      <div class="shield-chip">
+        <span class="shield-num">3</span>
+        <div class="shield-txt"><b>去掉图片元数据</b><span>清除定位与设备信息</span></div>
+      </div>
+      <div class="shield-chip">
+        <span class="shield-num">4</span>
+        <div class="shield-txt"><b>路径与本机信息过滤</b><span>隐藏盘符、用户名和本地 IP</span></div>
+      </div>
+    </section>
+
+    <!-- 下半区：对称双栏 -->
     <div class="bridge-bottom-grid">
       <section class="card" id="authorizedDirsCard" style="display:flex;flex-direction:column;gap:10px">
         <div class="card-hd">
-          <h2>已授权本机项目目录 <span class="tag ok">代码留本机 · 零上传</span></h2>
-          <a class="nav-btn sm" href="/settings.html#paths">修改授权目录 →</a>
+          <h2>已授权的本机目录 <span class="tag ok">文件留在本机</span></h2>
+          <a class="nav-btn sm" href="/settings.html#paths">修改目录</a>
         </div>
-        <div id="authorizedDirsList" class="dir-summary" style="flex:1;align-content:flex-start">读取已授权本机项目目录中…</div>
+        <div id="authorizedDirsList" class="dir-list">读取已授权本机项目目录中…</div>
       </section>
 
       <section class="card" id="localEnginesOverviewCard" style="display:flex;flex-direction:column;gap:10px">
         <div class="card-hd">
-          <h2>本机引擎与白名单 <span class="tag" id="ovMcpToolsBadge">MCP 0 工具</span></h2>
-          <button type="button" class="sm" id="btnQuickCfgEngines">配置引擎 →</button>
+          <h2>本机程序调用 <span class="tag" id="ovMcpToolsBadge">MCP 0 工具</span></h2>
+          <button type="button" class="sm" id="btnQuickCfgEngines">配置程序</button>
         </div>
         <div class="engine-list">
           <div class="engine-row">
@@ -283,6 +349,54 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
         </div>
       </section>
     </div>
+
+    <!-- 共享给 VPS 的 MCP 工具 -->
+    <section class="card" id="localMcpsCard">
+      <div class="card-hd">
+        <h2>共享给 VPS 的 MCP 工具 <span class="tag" id="localMcpsCountBadge">0 项</span></h2>
+        <div class="row">
+          <button type="button" class="sm" id="btnDiscoverLocalMcps">自动发现本机 MCP</button>
+          <button type="button" class="primary sm" id="btnSyncLocalMcps">同步到 VPS Claude</button>
+        </div>
+      </div>
+      <p class="hint">把本机 Godot AI、Blender 等任意 HTTP / Stdio MCP 经 :18765 隧道原生透传给 VPS Claude，自动处理本地动态令牌与进程托管。</p>
+      <div class="mcp-sync-bar" id="localMcpsSyncBar">VPS 同步状态：检测中…</div>
+      <div id="localMcpsList" class="extra-list">读取本机 MCP 清单中…</div>
+      <details id="addLocalMcpFold">
+        <summary>添加自定义本机 MCP（HTTP 或 Stdio）</summary>
+        <div class="mcp-add-grid">
+          <input type="text" id="inpMcpId" placeholder="ID，如 godot-ai" maxlength="48" spellcheck="false"/>
+          <input type="text" id="inpMcpName" placeholder="显示名称" maxlength="60"/>
+          <select id="selMcpKind" aria-label="本机 MCP 协议类型">
+            <option value="http-godot-ai">HTTP (Godot AI 令牌)</option>
+            <option value="http">HTTP (本地端口)</option>
+            <option value="stdio">Stdio (本地命令)</option>
+          </select>
+          <input type="text" id="inpMcpTarget" placeholder="URL 或命令路径，如 http://127.0.0.1:8000/mcp" spellcheck="false"/>
+          <input type="text" id="inpMcpArgs" placeholder="参数（空格分隔）" spellcheck="false"/>
+          <button type="button" class="sm" id="btnAddLocalMcp">添加</button>
+        </div>
+      </details>
+      <p class="okmsg" id="localMcpsOk"></p>
+      <p class="err" id="localMcpsErr"></p>
+    </section>
+
+    <!-- Antigravity 重插件按需托管 -->
+    <section class="card" id="agyPluginAutoCard">
+      <div class="card-hd">
+        <h2>Antigravity 重插件按需托管</h2>
+        <div class="row">
+          <button class="sm" id="btnRefreshAgyPlugins" type="button">刷新</button>
+          <button class="sm" id="btnReapAgyPlugins" type="button">回收闲置</button>
+          <button class="sm" id="btnForceReapAgyPlugins" type="button">强制全关</button>
+        </div>
+      </div>
+      <p class="hint">仅在对话命中关键词时临时开启，闲置超时自动回收，避免后台常驻拖慢</p>
+      <div class="mcp-sync-bar" id="agyPluginAutoSummary">检测重插件托管状态中…</div>
+      <div class="extra-list" id="agyPluginAutoList">读取重插件状态中…</div>
+      <div class="okmsg" id="agyPluginAutoOk"></div>
+      <div class="err" id="agyPluginAutoErr"></div>
+    </section>
   </div>
 </main>
 
@@ -364,7 +478,7 @@ dialog.takt-dialog::backdrop{background:rgba(4,6,12,.76);backdrop-filter:blur(2p
           <input type="number" id="inpSshLocalPort" min="1" max="65535" value="22"/>
         </label>
         <label class="field">Windows 登录用户名
-          <input type="text" id="inpSshWinUser" placeholder="如 Administrator" spellcheck="false"/>
+          <input type="text" id="inpSshWinUser" placeholder="如 your-username" spellcheck="false"/>
         </label>
         <label class="field">VPS SSH 别名（写入 ~/.ssh/config）
           <input type="text" id="inpSshAlias" placeholder="如 win-local" spellcheck="false"/>
@@ -747,23 +861,27 @@ async function loadAuthorizedDirs(){
   try{
     var j=await api('/api/ui-prefs');
     var projs=Array.isArray(j.projects)?j.projects:[];
+    var roots=Array.isArray(j.projectRoots)?j.projectRoots:[];
     var active=projs.find(function(p){ return p.id===j.activeProjectId; })||projs[0]||null;
-    var chips=[];
-    if(active){
-      if(active.mainDir){
-        chips.push('<span class="dir-chip is-active"><span class="dir-role">主目录 ('+esc(active.name||'默认')+')</span><code>'+esc(active.mainDir)+'</code></span>');
-      }
-      (active.subDirs||[]).forEach(function(sd){
-        chips.push('<span class="dir-chip"><span class="dir-role">关联子目录</span><code>'+esc(sd)+'</code></span>');
-      });
+    var rows=[];
+    if(active && active.mainDir){
+      rows.push('<div class="dir-row-item is-active"><div class="dir-row-left"><span class="dir-row-role">主目录 ('+esc(active.name||'默认')+')</span><span class="dir-row-path" title="'+esc(active.mainDir)+'">'+esc(active.mainDir)+'</span></div><span class="dir-row-vpath">/workspace</span></div>');
     }else if(j.workDir){
-      chips.push('<span class="dir-chip is-active"><span class="dir-role">主目录</span><code>'+esc(j.workDir)+'</code></span>');
+      rows.push('<div class="dir-row-item is-active"><div class="dir-row-left"><span class="dir-row-role">主目录</span><span class="dir-row-path" title="'+esc(j.workDir)+'">'+esc(j.workDir)+'</span></div><span class="dir-row-vpath">/workspace</span></div>');
+    }
+    var sharedList=(active&&Array.isArray(active.subDirs)?active.subDirs:(Array.isArray(j.extraDirs)?j.extraDirs:[]));
+    sharedList.forEach(function(sd){
+      var baseName=String(sd||'').replace(/[\\/]+$/,'').split(/[\\/]/).pop()||'extra';
+      rows.push('<div class="dir-row-item"><div class="dir-row-left"><span class="dir-row-role">共享资源</span><span class="dir-row-path" title="'+esc(sd)+'">'+esc(sd)+'</span></div><span class="dir-row-vpath">/extra/'+esc(baseName)+'</span></div>');
+    });
+    if(roots.length){
+      rows.push('<div class="dir-row-item"><div class="dir-row-left"><span class="dir-row-role">项目总目录</span><span class="dir-row-path" title="'+esc(roots.join(' ; '))+'">'+esc(roots.join(' · '))+'</span></div><span class="tag ok">'+roots.length+' 个总目录</span></div>');
     }
     var extraProjs=projs.filter(function(p){ return active && p.id!==active.id; });
     if(extraProjs.length){
-      chips.push('<span class="tag">其余 '+extraProjs.length+' 个已授权项目</span>');
+      rows.push('<div class="dir-row-item"><div class="dir-row-left"><span class="dir-row-role">其他项目</span><span class="dir-row-path">其余 '+extraProjs.length+' 个已授权项目工作区</span></div><span class="tag">已挂载</span></div>');
     }
-    box.innerHTML=chips.length?chips.join(''):'<span class="hint">尚未配置本机项目目录，请点击右上角「修改授权目录 →」添加。</span>';
+    box.innerHTML=rows.length?rows.join(''):'<span class="hint">尚未配置本机项目目录，请点击右上角「修改授权目录 →」添加。</span>';
   }catch(e){
     box.innerHTML='<span class="hint">读取授权目录失败：'+esc(e.message||e)+'</span>';
   }
@@ -904,7 +1022,389 @@ $('btnCopySshCmd').onclick=async function(){
   catch(_e){ btn.textContent='复制失败'; }
 };
 
+// --- 本机 MCP 聚合代理 ---
+var localMcps=[];
+var localMcpsMeta={syncedIds:[],syncedAt:'',hasPendingSync:false};
+function formatSyncTime(iso){
+  if(!iso) return '';
+  try{
+    var d=new Date(iso);
+    if(isNaN(d.getTime())) return '';
+    return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  }catch(_e){ return ''; }
+}
+function computeRowSyncState(item){
+  var syncedSet=new Set(localMcpsMeta.syncedIds||[]);
+  var enabled=item && item.enabled!==false;
+  var inSynced=syncedSet.has(item && item.id);
+  if(enabled) return inSynced?'synced':'pending_add';
+  return inSynced?'pending_remove':'disabled';
+}
+function renderLocalMcps(){
+  var wrap=$('localMcpsList');
+  var bar=$('localMcpsSyncBar');
+  var badge=$('localMcpsCountBadge');
+  var syncedIds=Array.isArray(localMcpsMeta.syncedIds)?localMcpsMeta.syncedIds:[];
+  var syncedSet=new Set(syncedIds);
+  var states=localMcps.map(computeRowSyncState);
+  var itemIds=new Set(localMcps.map(function(m){return m && m.id;}));
+  var hasPending=states.some(function(s){return s==='pending_add'||s==='pending_remove';})
+    || syncedIds.some(function(id){return !itemIds.has(id);});
+  localMcpsMeta.hasPendingSync=hasPending;
+
+  if(hasPending){
+    badge.className='tag warn';
+    badge.textContent='待同步改动';
+  }else if(syncedIds.length>0){
+    badge.className='tag ok';
+    badge.textContent='已同步 '+syncedIds.length+' 项';
+  }else{
+    badge.className='tag';
+    badge.textContent='未同步';
+  }
+
+  var tStr=formatSyncTime(localMcpsMeta.syncedAt);
+  if(hasPending){
+    bar.className='mcp-sync-bar is-warn';
+    bar.textContent='⚠ 有未同步改动（当前已启用 '+localMcps.filter(function(m){return m&&m.enabled!==false;}).length+' 项），请点击右上角「同步到 VPS Claude」生效';
+  }else if(syncedIds.length>0){
+    bar.className='mcp-sync-bar is-ok';
+    bar.textContent='✓ VPS 已同步 '+syncedIds.length+' 项（'+syncedIds.join('、')+'）'+(tStr?(' · 上次同步 '+tStr):'');
+  }else{
+    bar.className='mcp-sync-bar';
+    bar.textContent='尚未同步到 VPS：勾选所需项后点击右上角「同步到 VPS Claude」';
+  }
+
+  if(!localMcps.length){
+    wrap.innerHTML='<p class="hint">暂未配置本机 MCP，点击右上角「自动发现本机 MCP」可一键导入本机 Godot AI / Blender。</p>';
+    return;
+  }
+  wrap.innerHTML='';
+  localMcps.forEach(function(item, idx){
+    var syncState=item.syncState||computeRowSyncState(item);
+    // Re-evaluate against optimistic localMcpsMeta when item was toggled locally
+    syncState=computeRowSyncState(item);
+    var enabled=item.enabled!==false;
+    var row=document.createElement('div');
+    row.className='mcp-proxy-row'+(syncState==='disabled'?' is-disabled':'');
+    var syncCls='tag';
+    var syncTxt='未启用（不发给 VPS）';
+    if(syncState==='synced'){ syncCls='tag ok'; syncTxt='已同步 VPS'; }
+    else if(syncState==='pending_add'){ syncCls='tag warn'; syncTxt='待同步 VPS'; }
+    else if(syncState==='pending_remove'){ syncCls='tag warn'; syncTxt='待从 VPS 移除'; }
+
+    var pr=item.probe||{};
+    var localCls='tag';
+    if(enabled){
+      localCls=pr.online?'tag ok':'tag warn';
+    }
+    var localDetail=pr.detail||(enabled?'待检测':'就绪');
+    var localTxt='本机：'+localDetail;
+    var trLabel=item.transport==='http'?(item.authType==='godot-ai-capability'?'HTTP·动态令牌':'HTTP'):'Stdio';
+    var targetTxt=item.transport==='http'?(item.url||''):(item.command+((item.args&&item.args.length)?(' '+item.args.join(' ')):''));
+    row.innerHTML=
+      '<div class="mcp-proxy-main">'+
+        '<input type="checkbox" data-mcp-toggle="'+idx+'"'+(enabled?' checked':'')+' aria-label="启用本机 MCP"/>'+
+        '<div class="mcp-proxy-meta">'+
+          '<div class="mcp-proxy-title"><span>'+esc(item.name||item.id)+'</span><code class="tag">'+esc(item.id)+'</code><span class="tag">'+esc(trLabel)+'</span><span class="'+syncCls+'">'+esc(syncTxt)+'</span><span class="'+localCls+'">'+esc(localTxt)+'</span></div>'+
+          '<div class="mcp-proxy-target" title="'+esc(targetTxt)+'">'+esc(targetTxt)+'</div>'+
+        '</div>'+
+      '</div>'+
+      '<button type="button" class="danger sm" data-mcp-del="'+idx+'">删除</button>';
+    wrap.appendChild(row);
+  });
+  wrap.querySelectorAll('input[data-mcp-toggle]').forEach(function(chk){
+    chk.onchange=async function(){
+      var i=Number(chk.getAttribute('data-mcp-toggle'));
+      if(localMcps[i]) localMcps[i].enabled=chk.checked;
+      renderLocalMcps();
+      try{ await saveLocalMcpsList(); }catch(e){ showErr('localMcpsErr',e.message||e); }
+    };
+  });
+  wrap.querySelectorAll('button[data-mcp-del]').forEach(function(btn){
+    btn.onclick=async function(){
+      var i=Number(btn.getAttribute('data-mcp-del'));
+      localMcps.splice(i,1);
+      renderLocalMcps();
+      try{ await saveLocalMcpsList(); }catch(e){ showErr('localMcpsErr',e.message||e); }
+    };
+  });
+}
+async function loadLocalMcps(){
+  try{
+    var j=await api('/api/bridge/local-mcps');
+    localMcps=Array.isArray(j.items)?j.items:[];
+    localMcpsMeta={
+      syncedIds:Array.isArray(j.syncedIds)?j.syncedIds:[],
+      syncedAt:String(j.syncedAt||''),
+      hasPendingSync:Boolean(j.hasPendingSync)
+    };
+    renderLocalMcps();
+  }catch(e){
+    $('localMcpsList').innerHTML='<p class="err on">'+esc('读取失败：'+(e.message||e))+'</p>';
+  }
+}
+async function saveLocalMcpsList(){
+  showErr('localMcpsErr','');
+  var j=await api('/api/bridge/local-mcps',{method:'POST',body:JSON.stringify({items:localMcps})});
+  localMcps=Array.isArray(j.items)?j.items:localMcps;
+  if(Array.isArray(j.syncedIds)){
+    localMcpsMeta.syncedIds=j.syncedIds;
+    localMcpsMeta.syncedAt=String(j.syncedAt||'');
+    localMcpsMeta.hasPendingSync=Boolean(j.hasPendingSync);
+  }
+  renderLocalMcps();
+  return j;
+}
+$('btnDiscoverLocalMcps').onclick=async function(){
+  var btn=this; btn.disabled=true; showErr('localMcpsErr',''); showOk('localMcpsOk','');
+  try{
+    var j=await api('/api/bridge/local-mcps/discover',{method:'POST',body:'{}'});
+    var found=Array.isArray(j.discovered)?j.discovered:[];
+    var added=0;
+    found.forEach(function(item){
+      if(!localMcps.some(function(x){return x.id===item.id;})){
+        localMcps.push(item);
+        added+=1;
+      }
+    });
+    if(added>0) await saveLocalMcpsList();
+    else renderLocalMcps();
+    showOk('localMcpsOk',(j.note||'发现完成')+(added>0?('（新增 '+added+' 项）'):'（已在清单中）'));
+  }catch(e){ showErr('localMcpsErr','自动发现失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; }
+};
+$('btnAddLocalMcp').onclick=async function(){
+  showErr('localMcpsErr',''); showOk('localMcpsOk','');
+  var id=($('inpMcpId').value||'').trim().toLowerCase();
+  var name=($('inpMcpName').value||'').trim();
+  var kind=$('selMcpKind').value;
+  var target=stripQuotes($('inpMcpTarget').value||'');
+  var argsRaw=($('inpMcpArgs').value||'').trim();
+  if(!target){ showErr('localMcpsErr','请填写本机 URL 或可执行命令'); return; }
+  var entry={id:id||name||'custom-mcp',name:name||id||'自定义 MCP',enabled:true,source:'manual'};
+  if(kind==='stdio'){
+    entry.transport='stdio';
+    entry.command=target;
+    entry.args=argsRaw?argsRaw.split(/\s+/).filter(Boolean):[];
+  }else{
+    entry.transport='http';
+    entry.url=target;
+    entry.authType=(kind==='http-godot-ai')?'godot-ai-capability':'none';
+  }
+  localMcps.push(entry);
+  try{
+    await saveLocalMcpsList();
+    $('inpMcpId').value=''; $('inpMcpName').value=''; $('inpMcpTarget').value=''; $('inpMcpArgs').value='';
+    showOk('localMcpsOk','已加入清单，点击「同步到 VPS Claude」生效');
+  }catch(e){
+    localMcps.pop();
+    showErr('localMcpsErr','添加失败：'+(e.message||e));
+  }
+};
+$('btnSyncLocalMcps').onclick=async function(){
+  var btn=this, old=btn.textContent;
+  btn.disabled=true; btn.textContent='同步中…'; showErr('localMcpsErr',''); showOk('localMcpsOk','');
+  try{
+    var j=await api('/api/bridge/local-mcps/sync',{method:'POST',body:JSON.stringify({items:localMcps})});
+    await Promise.allSettled([loadBridgeStatus(), loadLocalMcps()]);
+    showOk('localMcpsOk',j.note||'已同步本机 MCP 到 VPS Claude');
+  }catch(e){ showErr('localMcpsErr','同步失败：'+(e.message||e)); }
+  finally{ btn.disabled=false; btn.textContent=old; }
+};
+
+var AGY_PLUGIN_HINTS={
+  figma:'figma / figjam / 组件库同步',
+  cloudflare:'cloudflare / wrangler / r2 / d1 / turnstile',
+  invideo:'invideo / 剪辑成片 / 视频时间线',
+  scriptivox:'scriptivox / 录音转录 / 字幕转录',
+  'kling-ai':'kling / 可灵 / 首尾帧视频',
+  coderabbit:'coderabbit / 深度安全扫描'
+};
+var agyForceReapTimer=null;
+var agyForceReapArmed=false;
+var agyLoadSeq=0;
+
+function resetAgyForceReapBtn(){
+  if(agyForceReapTimer){ clearTimeout(agyForceReapTimer); agyForceReapTimer=null; }
+  agyForceReapArmed=false;
+  var btn=$('btnForceReapAgyPlugins');
+  if(btn){ btn.textContent='强制全关'; btn.classList.remove('danger'); }
+}
+function formatAgyRelativeTime(ts){
+  var n=Number(ts)||0;
+  if(n<=0) return '尚未使用';
+  var diff=Math.max(0,Date.now()-n);
+  if(diff<60000) return '刚刚';
+  var mins=Math.floor(diff/60000);
+  if(mins<60) return mins+' 分钟前';
+  var hrs=Math.floor(mins/60);
+  if(hrs<24) return hrs+' 小时前';
+  return Math.floor(hrs/24)+' 天前';
+}
+function formatAgyReapResult(res){
+  if(!res||typeof res!=='object') return '尚无回收记录';
+  if(res.skipped && res.skippedReason==='busy') return '当前有 AI 繁忙，已安全跳过';
+  if(res.skipped && res.skippedReason==='yielded-to-ensure') return '有插件正在启用，已让行';
+  var closed=Array.isArray(res.disabledNow)?res.disabledNow.length:0;
+  var failed=Array.isArray(res.failed)?res.failed.length:0;
+  var txt='上次回收关闭 '+closed+' 个';
+  if(failed>0) txt+='（失败 '+failed+' 个）';
+  return txt;
+}
+function renderAgyPluginAuto(data){
+  var bar=$('agyPluginAutoSummary');
+  var wrap=$('agyPluginAutoList');
+  if(!bar||!wrap) return;
+  var list=Array.isArray(data&&data.plugins)?data.plugins:[];
+  var ttlMs=Math.max(0,Number(data&&data.idleTtlMs)||0);
+  var ttlMin=ttlMs>0?Math.round(ttlMs/60000):0;
+  var enabledCount=list.filter(function(p){return p&&p.enabled===true;}).length;
+  var unknownCount=list.filter(function(p){return !p||typeof p.enabled!=='boolean';}).length;
+  var parts=['已开启 '+enabledCount+' / '+list.length+' 个重插件'];
+  if(ttlMin>0) parts.push('闲置 '+ttlMin+' 分钟自动回收');
+  parts.push(formatAgyReapResult(data&&data.lastReapResult));
+  bar.textContent=parts.join(' · ');
+  bar.className='mcp-sync-bar'+((data&&data.ok===false)||unknownCount>0?' is-warn':(enabledCount===0&&list.length>0?' is-ok':''));
+
+  if(!list.length){
+    wrap.innerHTML='<p class="hint">暂无受托管的重插件。</p>';
+    return;
+  }
+  wrap.innerHTML='';
+  list.forEach(function(p){
+    var name=String((p&&p.name)||'');
+    var label=String((p&&p.labelZh)||name||'未命名插件');
+    var isOn=p&&p.enabled===true;
+    var isOff=p&&p.enabled===false;
+    var stateCls=isOn?'tag ok':(isOff?'tag':'tag warn');
+    var stateTxt=isOn?'已开启':(isOff?'已关闭':'状态未知');
+    var lastTxt='最近使用：'+formatAgyRelativeTime(p&&p.lastUsedAt);
+    if(isOn && ttlMs>0 && p && typeof p.idleMs==='number'){
+      var remMin=Math.max(0,Math.ceil((ttlMs-p.idleMs)/60000));
+      lastTxt+=' · '+(remMin>0?('约 '+remMin+' 分钟后回收'):'待闲置检查回收');
+    }
+    var kw='';
+    if(p&&typeof p.hint==='string'&&p.hint.trim()) kw=p.hint.trim();
+    else if(p&&Array.isArray(p.keywords)&&p.keywords.length) kw=p.keywords.join(' / ');
+    else if(AGY_PLUGIN_HINTS[name]) kw=AGY_PLUGIN_HINTS[name];
+    var sub=kw?(lastTxt+' · 关键词：'+kw):lastTxt;
+
+    var row=document.createElement('div');
+    row.className='mcp-proxy-row'+(isOff?' is-disabled':'');
+    row.innerHTML=
+      '<div class="mcp-proxy-main">'+
+        '<div class="mcp-proxy-meta">'+
+          '<div class="mcp-proxy-title"><span>'+esc(label)+'</span>'+(name?'<code class="tag">'+esc(name)+'</code>':'')+'<span class="'+stateCls+'">'+esc(stateTxt)+'</span></div>'+
+          '<div class="mcp-proxy-target" title="'+esc(sub)+'">'+esc(sub)+'</div>'+
+        '</div>'+
+      '</div>';
+    wrap.appendChild(row);
+  });
+}
+async function loadAgyPluginAuto(opts){
+  var seq=++agyLoadSeq;
+  var preserve=Boolean(opts&&opts.preserveMsg);
+  var fresh=Boolean(opts&&opts.fresh);
+  if(!preserve){ showErr('agyPluginAutoErr',''); showOk('agyPluginAutoOk',''); }
+  var url=fresh?'/__takt/plugins/auto-state?fresh=1':'/__takt/plugins/auto-state';
+  try{
+    var r=await fetch(url,{cache:'no-store'});
+    var j=await r.json().catch(function(){return {};});
+    if(seq!==agyLoadSeq) return;
+    if(Array.isArray(j.plugins)){
+      renderAgyPluginAuto(j);
+    }else if(!r.ok){
+      $('agyPluginAutoSummary').textContent='重插件状态读取失败';
+      $('agyPluginAutoSummary').className='mcp-sync-bar is-warn';
+      $('agyPluginAutoList').innerHTML='<p class="hint">暂时无法获取受托管插件列表。</p>';
+    }
+    if(j.ok===false){
+      showOk('agyPluginAutoOk','');
+      showErr('agyPluginAutoErr',j.error||'读取重插件状态失败');
+    }else if(!r.ok){
+      showOk('agyPluginAutoOk','');
+      showErr('agyPluginAutoErr',j.error||('HTTP '+r.status));
+    }
+  }catch(e){
+    if(seq!==agyLoadSeq) return;
+    $('agyPluginAutoSummary').textContent='重插件状态读取失败';
+    $('agyPluginAutoSummary').className='mcp-sync-bar is-warn';
+    $('agyPluginAutoList').innerHTML='<p class="hint">暂时无法获取受托管插件列表。</p>';
+    showOk('agyPluginAutoOk','');
+    showErr('agyPluginAutoErr','读取失败：'+(e.message||e));
+  }
+}
+async function triggerAgyPluginReap(force){
+  var bRefresh=$('btnRefreshAgyPlugins');
+  var bReap=$('btnReapAgyPlugins');
+  var bForce=$('btnForceReapAgyPlugins');
+  if(bRefresh) bRefresh.disabled=true;
+  if(bReap){ bReap.disabled=true; if(!force) bReap.textContent='回收中…'; }
+  if(bForce){ bForce.disabled=true; if(force) bForce.textContent='全关中…'; }
+  showErr('agyPluginAutoErr',''); showOk('agyPluginAutoOk','');
+  try{
+    var r=await fetch('/__takt/plugins/reap',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({force:Boolean(force)}),
+      cache:'no-store'
+    });
+    var j=await r.json().catch(function(){return {};});
+    if(!r.ok){
+      showErr('agyPluginAutoErr',j.error||('回收失败：HTTP '+r.status));
+    }else if(j.skipped && j.skippedReason==='busy'){
+      showOk('agyPluginAutoOk','当前有 AI 繁忙，已安全跳过');
+    }else if(j.skipped && j.skippedReason==='yielded-to-ensure'){
+      showOk('agyPluginAutoOk','有插件正在启用，已让行');
+    }else if(j.ok===false){
+      var failNames=Array.isArray(j.failed)?j.failed.map(function(x){return (x&&x.name)||'未知';}).join('、'):'';
+      showErr('agyPluginAutoErr',(j.error||'部分插件关闭失败')+(failNames?('：'+failNames):''));
+    }else{
+      var closed=Array.isArray(j.disabledNow)?j.disabledNow.length:0;
+      showOk('agyPluginAutoOk',closed>0?('已回收关闭 '+closed+' 个重插件'):'当前没有需要关闭的重插件');
+    }
+    await loadAgyPluginAuto({preserveMsg:true});
+  }catch(e){
+    showErr('agyPluginAutoErr','回收请求失败：'+(e.message||e));
+  }finally{
+    if(bRefresh) bRefresh.disabled=false;
+    if(bReap){ bReap.disabled=false; bReap.textContent='回收闲置'; }
+    if(bForce){ bForce.disabled=false; bForce.textContent='强制全关'; }
+  }
+}
+$('btnRefreshAgyPlugins').onclick=async function(){
+  resetAgyForceReapBtn();
+  var bRefresh=$('btnRefreshAgyPlugins');
+  var bReap=$('btnReapAgyPlugins');
+  var bForce=$('btnForceReapAgyPlugins');
+  if(bRefresh){ bRefresh.disabled=true; bRefresh.textContent='刷新中…'; }
+  if(bReap) bReap.disabled=true;
+  if(bForce) bForce.disabled=true;
+  try{ await loadAgyPluginAuto({fresh:true}); }
+  finally{
+    if(bRefresh){ bRefresh.disabled=false; bRefresh.textContent='刷新'; }
+    if(bReap){ bReap.disabled=false; bReap.textContent='回收闲置'; }
+    if(bForce){ bForce.disabled=false; bForce.textContent='强制全关'; }
+  }
+};
+$('btnReapAgyPlugins').onclick=function(){
+  resetAgyForceReapBtn();
+  triggerAgyPluginReap(false);
+};
+$('btnForceReapAgyPlugins').onclick=function(){
+  if(!agyForceReapArmed){
+    agyForceReapArmed=true;
+    this.textContent='再点确认全关';
+    this.classList.add('danger');
+    agyForceReapTimer=setTimeout(resetAgyForceReapBtn,4000);
+    return;
+  }
+  resetAgyForceReapBtn();
+  triggerAgyPluginReap(true);
+};
+
 if(location.hash==='#scheme-b') openConfigDialog('B');
-Promise.allSettled([loadBridgeStatus(), loadAuthorizedDirs()]);
+Promise.allSettled([loadBridgeStatus(), loadAuthorizedDirs(), loadLocalMcps(), loadAgyPluginAuto()]);
 </script>
 </body></html>

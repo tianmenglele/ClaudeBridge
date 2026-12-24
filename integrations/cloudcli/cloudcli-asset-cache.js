@@ -5,7 +5,7 @@
  * bundle can take several seconds per fetch; hashed names never change content.
  */
 const MAX_TOTAL_BYTES = 48 * 1024 * 1024;
-const MAX_ENTRY_BYTES = 12 * 1024 * 1024;
+const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
 const HASHED_ASSET_RE = /^\/assets\/[\w.\-]+-[A-Za-z0-9_\-]{6,}\.(?:js|mjs|css|woff2?|ttf|svg|png|jpe?g|webp|wasm)$/;
 const KEEP_HEADERS = ['content-type', 'cache-control', 'etag', 'last-modified', 'content-encoding', 'x-takt-live-patch'];
 
@@ -46,4 +46,4 @@ function serve(urlPath, res) {
   return true;
 }
 
-module.exports = { cacheable, put, serve, _entries: entries };
+module.exports = { cacheable, put, serve, MAX_ENTRY_BYTES, _entries: entries };

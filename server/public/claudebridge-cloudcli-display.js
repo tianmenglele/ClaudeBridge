@@ -18,12 +18,18 @@
     if (/[?&]takt_ui=off(?:&|$)/.test(String(window.location.search || ''))) return;
   } catch (e) { /* ignore */ }
   var EXACT = {
-    '/home/dev/work/XX': '主工程(历史)',
-    '/home/dev/work/Godot/XX': 'Godot 游戏主工程',
-    '/home/dev/work': '云端工作区',
-    '-home-dev-work------tools-ai-collab-hub': '多AI协同中心',
-    '/home/dev/work/配套工具/tools/ai-collab-hub': '多AI协同中心'
+    '/home/dev/work': '云端工作区'
   };
+  try {
+    var userAliases = window.__CLAUDEBRIDGE_PROJECT_ALIASES__;
+    if (userAliases && typeof userAliases === 'object') {
+      for (var ak in userAliases) {
+        if (Object.prototype.hasOwnProperty.call(userAliases, ak) && typeof userAliases[ak] === 'string' && userAliases[ak]) {
+          EXACT[ak] = userAliases[ak];
+        }
+      }
+    }
+  } catch (e) { /* ignore */ }
   var PREFIX = /^(?:【云桥台[^】]*】|【多AI协同总包派单[^】]*】|【请求档位[:：][^】]*】|【多AI协同[^】]*】)\s*/;
 
   var MACHINE = /【(?:云桥台|多AI协同|请求档位|协同回唤)/;

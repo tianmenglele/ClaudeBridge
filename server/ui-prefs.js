@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const cfg = require('../config');
+const { readJsonSafe } = require('./utils');
 const {
   normalizeModules,
   deriveLegacyWorkbenchMode,
@@ -20,9 +21,9 @@ const EXTRA_MANIFEST = '.takt-extra-dirs.json';
 
 function defaultWinUser() {
   try {
-    return String(os.userInfo().username || process.env.USERNAME || 'Administrator').trim() || 'Administrator';
+    return String(os.userInfo().username || process.env.USERNAME || 'user').trim() || 'user';
   } catch {
-    return String(process.env.USERNAME || 'Administrator').trim() || 'Administrator';
+    return String(process.env.USERNAME || 'user').trim() || 'user';
   }
 }
 
@@ -70,6 +71,14 @@ function normalizeCloseAction(raw) {
   return CLOSE_ACTIONS.includes(s) ? s : 'ask';
 }
 
+function normalizeAutoStart(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  return {
+    enabled: src.enabled === true,
+    startMinimized: src.startMinimized !== false,
+  };
+}
+
 function normalizeClaudeModels(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   return {
@@ -102,10 +111,12 @@ function defaults() {
     workDir: '',
     chatsDir: '',
     extraDirs: [],
+    projectRoots: [],
     activeProjectId: 'proj_default',
     projects: [],
     locale: 'zh-CN',
     closeAction: 'ask',
+    autoStart: normalizeAutoStart({}),
     claudeModels: normalizeClaudeModels({}),
     localTools: {
       activeScheme: 'A',
@@ -131,8 +142,15 @@ function defaults() {
       imageCopyDownload: true,
       universalPaste: true,
       contextMenu: true,
+      composerPrefs: true,
       quotaWidget: true,
       pathCompat: true,
+      quitRelaunchFix: true,
+      compactTeamTabs: true,
+      projectFolders: true,
+      agentConnectButtons: true,
+      teamRolesPanel: true,
+      efficiencyViz: true,
     },
     workbenchMode: 'cloudcli',
     modules: normalizeModules(null, { workbenchMode: 'cloudcli', cloudcliRemoteAccess: { enabled: false } }),
@@ -263,6 +281,32 @@ function normalizeExtraDirs(list) {
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(resolved);
+  }
+  return out;
+}
+
+/**
+ * 规范化项目总目录列表（用于自动挂载并实时发现其下新建子项目）：
+ * 拒绝整盘根目录（如 C:\ / /），最多保留 10 个去重后的本机绝对路径。
+ */
+function normalizeProjectRoots(list) {
+  if (!Array.isArray(list)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const rawStr = (item && typeof item === 'object')
+      ? String(item.path || item.dir || '')
+      : (typeof item === 'string' || typeof item === 'number' ? String(item) : '');
+    const resolved = normalizeOnePath(rawStr);
+    if (!resolved) continue;
+    if (/^[A-Za-z]:[\\/]?$/.test(resolved) || resolved === '/' || /^\\\\[^\\]+\\[^\\]+[\\/]?$/.test(resolved)) {
+      continue;
+    }
+    const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(resolved);
+    if (out.length >= 10) break;
   }
   return out;
 }
@@ -462,6 +506,95 @@ function describeExtraDirs(extraDirs, workDir) {
 }
 
 /**
+ * 描述项目总目录列表及其实时发现的一级子项目（用于设置页可视化展示，不读写敏感密钥目录）。
+ */
+function describeProjectRoots(projectRoots) {
+  const roots = normalizeProjectRoots(projectRoots);
+  let aliasFn = null;
+  try {
+    const ab = require('./acp-bridge');
+    if (ab && typeof ab.aliasFromPath === 'function') aliasFn = ab.aliasFromPath;
+  } catch { /* ignore */ }
+  let isSecretFn = null;
+  try {
+    const ps = require('../mcp-server/privacy-shield');
+    if (ps && typeof ps.isBlockedSecretPath === 'function') isSecretFn = ps.isBlockedSecretPath;
+  } catch { /* ignore */ }
+  if (!aliasFn) {
+    aliasFn = (absPath) => {
+      const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
+      return String(base).replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
+    };
+  }
+  const used = new Set();
+  return roots.map((dir) => {
+    const baseAlias = aliasFn(dir);
+    let alias = baseAlias;
+    let n = 2;
+    const lower = (s) => (process.platform === 'win32' ? s.toLowerCase() : s);
+    while (used.has(lower(alias))) {
+      alias = `${baseAlias}_${n++}`;
+    }
+    used.add(lower(alias));
+    const virtualPath = `/extra/${alias}`;
+    const exists = pathExists(dir);
+    const children = [];
+    let childCount = 0;
+    if (exists) {
+      try {
+        const dirents = fs.readdirSync(dir, { withFileTypes: true })
+          .sort((a, b) => a.name.localeCompare(b.name));
+        for (const d of dirents) {
+          if (!d || !d.name) continue;
+          const low = d.name.toLowerCase();
+          if (
+            d.name.startsWith('.')
+            || low === 'node_modules'
+            || low === '_extra_dirs'
+            || /^_(?:backup|archive|tmp|temp)/i.test(low)
+            || /_(?:backup|archive)$/i.test(low)
+          ) {
+            continue;
+          }
+          const full = path.join(dir, d.name);
+          if (isSecretFn && isSecretFn(full)) continue;
+          let isDir = d.isDirectory();
+          if (!isDir) {
+            try { isDir = fs.statSync(full).isDirectory(); } catch { isDir = false; }
+          }
+          if (!isDir) continue;
+          childCount++;
+          if (children.length < 24) {
+            let kind = 'dir';
+            try {
+              if (fs.existsSync(path.join(full, 'project.godot'))) kind = 'godot';
+              else if (fs.existsSync(path.join(full, 'package.json'))) kind = 'node';
+              else if (fs.existsSync(path.join(full, 'pyproject.toml')) || fs.existsSync(path.join(full, 'requirements.txt'))) kind = 'python';
+              else if (fs.existsSync(path.join(full, '.git'))) kind = 'git';
+            } catch { /* ignore */ }
+            children.push({
+              name: d.name,
+              kind,
+              path: full,
+              virtualPath: `${virtualPath}/${d.name}`,
+            });
+          }
+        }
+      } catch { /* ignore */ }
+    }
+    return {
+      path: dir,
+      exists,
+      alias,
+      virtualPath,
+      childCount,
+      truncated: childCount > children.length,
+      children,
+    };
+  });
+}
+
+/**
  * Create/update workDir/_extra_dirs/<alias> → extraDir (junction/symlink)
  * and write workDir/.takt-extra-dirs.json manifest.
  */
@@ -640,8 +773,16 @@ function syncAllProjectsLinks(prefs, defaultWorkDir) {
   const results = [];
   let activeResult = { ok: false, entries: [], linkedCount: 0, linksDir: null };
 
+  // 所有项目关联子目录与 extraDirs 作为全局共享资源池，任一项目均可跨目录读取
+  const sharedPoolRaw = [];
+  if (Array.isArray(p.extraDirs)) sharedPoolRaw.push(...p.extraDirs);
+  for (const pr of projects) {
+    if (pr && Array.isArray(pr.subDirs)) sharedPoolRaw.push(...pr.subDirs);
+  }
+  const allSharedSubDirs = normalizeExtraDirs(sharedPoolRaw);
+
   if (!projects.length && (p.workDir || defaultWorkDir)) {
-    activeResult = syncExtraDirLinks(p.extraDirs || [], p.workDir || defaultWorkDir);
+    activeResult = syncExtraDirLinks(allSharedSubDirs, p.workDir || defaultWorkDir);
     return { active: activeResult, projects: [] };
   }
 
@@ -651,7 +792,10 @@ function syncAllProjectsLinks(prefs, defaultWorkDir) {
       results.push({ id: proj.id, name: proj.name, ok: false, skipped: 'no-mainDir', entries: [] });
       continue;
     }
-    const sync = syncExtraDirLinks(proj.subDirs || [], mainDir);
+    const mainKey = pathKey(path.resolve(mainDir));
+    const mergedForProj = normalizeExtraDirs([...(proj.subDirs || []), ...allSharedSubDirs])
+      .filter((d) => pathKey(d) !== mainKey);
+    const sync = syncExtraDirLinks(mergedForProj, mainDir);
     results.push({ id: proj.id, name: proj.name, mainDir, ...sync });
     if (proj.id === activeId || (results.length === 1 && !activeResult.linksDir)) {
       activeResult = sync;
@@ -749,6 +893,286 @@ function normalizeToolExe(raw) {
   return s;
 }
 
+function safeMcpId(raw, fallback = 'mcp') {
+  const s = String(raw || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^[^a-z0-9]+/, '')
+    .replace(/-+$/g, '')
+    .slice(0, 48);
+  if (!s || s === 'takt-local-tools') return fallback;
+  return s;
+}
+
+function isLoopbackMcpUrl(rawUrl) {
+  try {
+    const u = new URL(String(rawUrl || '').trim());
+    if (u.protocol !== 'http:') return false;
+    const h = String(u.hostname || '').replace(/^\[|\]$/g, '').toLowerCase();
+    return h === '127.0.0.1' || h === 'localhost' || h === '::1';
+  } catch {
+    return false;
+  }
+}
+
+function normalizeMcpEnv(rawEnv) {
+  if (!rawEnv || typeof rawEnv !== 'object' || Array.isArray(rawEnv)) return {};
+  const out = {};
+  let count = 0;
+  for (const [k, v] of Object.entries(rawEnv)) {
+    if (count >= 32) break;
+    const key = String(k || '').trim().slice(0, 80);
+    if (!key || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(key)) continue;
+    out[key] = v == null ? '' : String(v).slice(0, 1024);
+    count += 1;
+  }
+  return out;
+}
+
+function normalizeLocalMcps(raw) {
+  const list = Array.isArray(raw) ? raw : [];
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; i < list.length && out.length < 24; i++) {
+    const item = list[i];
+    if (!item || typeof item !== 'object') continue;
+    const rawTr = String(item.transport || (item.url ? 'http' : (item.command ? 'stdio' : ''))).trim().toLowerCase();
+    const transport = rawTr === 'stdio' ? 'stdio' : (rawTr === 'http' ? 'http' : '');
+    if (!transport) continue;
+
+    let baseId = safeMcpId(item.id || item.name || `mcp_${i + 1}`, `mcp_${i + 1}`);
+    let id = baseId;
+    let n = 2;
+    while (seen.has(id) || id === 'takt-local-tools') {
+      id = `${baseId.slice(0, 42)}_${n++}`;
+    }
+
+    const name = String(item.name || id).trim().slice(0, 60) || id;
+    const enabled = item.enabled !== false;
+    const source = item.source === 'auto' ? 'auto' : 'manual';
+    const description = String(item.description || '').trim().slice(0, 160);
+
+    if (transport === 'http') {
+      const url = String(item.url || '').trim();
+      if (!isLoopbackMcpUrl(url)) continue;
+      let parsedPort = 8000;
+      try {
+        const u = new URL(url);
+        parsedPort = Number(u.port) || 8000;
+      } catch { /* ignore */ }
+      const rawAuth = String(item.authType || 'none').trim().toLowerCase();
+      const authType = (rawAuth === 'godot-ai-capability' || rawAuth === 'bearer') ? rawAuth : 'none';
+      const capPortNum = Number(item.capabilityPort || parsedPort || 8000);
+      const capabilityPort = (Number.isInteger(capPortNum) && capPortNum >= 1024 && capPortNum <= 65535) ? capPortNum : parsedPort;
+      const bearerToken = authType === 'bearer' ? String(item.bearerToken || '').trim().slice(0, 512) : '';
+      seen.add(id);
+      out.push({
+        id,
+        name,
+        enabled,
+        transport: 'http',
+        url,
+        authType,
+        bearerToken,
+        capabilityPort,
+        source,
+        description,
+      });
+    } else {
+      const command = normalizeToolExe(item.command || item.exe || '');
+      if (!command) continue;
+      const rawArgs = Array.isArray(item.args) ? item.args : [];
+      const args = rawArgs.slice(0, 64).map((x) => String(x));
+      const cwd = stripPathQuotes(item.cwd || '');
+      const env = normalizeMcpEnv(item.env);
+      seen.add(id);
+      out.push({
+        id,
+        name,
+        enabled,
+        transport: 'stdio',
+        command,
+        args,
+        cwd,
+        env,
+        source,
+        description,
+      });
+    }
+  }
+  return out;
+}
+
+function discoverLocalMcps(opts = {}) {
+  const home = String(opts.homedir || os.homedir() || '');
+  const appData = String(opts.appData || process.env.APPDATA || (home ? path.join(home, 'AppData', 'Roaming') : ''));
+  const localAppData = String(opts.localAppData || process.env.LOCALAPPDATA || (home ? path.join(home, 'AppData', 'Local') : ''));
+  const workDir = String(opts.workDir || '');
+  const discovered = [];
+  const seenIds = new Set();
+  const pushItem = (entry) => {
+    const norm = normalizeLocalMcps([entry]);
+    if (!norm.length) return;
+    const item = norm[0];
+    if (seenIds.has(item.id)) return;
+    seenIds.add(item.id);
+    discovered.push(item);
+  };
+
+  // 1. Detect Godot AI editor plugin (editor settings -> capability file -> project addon)
+  let godotAiPort = 0;
+  try {
+    const godotDir = appData ? path.join(appData, 'Godot') : '';
+    if (godotDir && fs.existsSync(godotDir)) {
+      const files = fs.readdirSync(godotDir)
+        .filter((f) => /^editor_settings.*\.tres$/i.test(f) && !/\.bak/i.test(f))
+        .sort()
+        .reverse();
+      for (const f of files) {
+        const txt = fs.readFileSync(path.join(godotDir, f), 'utf8');
+        const mPort = txt.match(/godot_ai\/http_port\s*=\s*(\d+)/);
+        if (mPort) {
+          godotAiPort = Number(mPort[1]) || 8000;
+          break;
+        }
+        if (/godot_ai\//.test(txt)) {
+          godotAiPort = 8000;
+          break;
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  if (!godotAiPort) {
+    try {
+      const capDir = localAppData ? path.join(localAppData, 'godot-ai', 'capabilities') : '';
+      if (capDir && fs.existsSync(capDir)) {
+        const capFiles = fs.readdirSync(capDir)
+          .filter((f) => /^http-(\d+)\.json$/i.test(f))
+          .map((f) => {
+            let mtimeMs = 0;
+            try { mtimeMs = fs.statSync(path.join(capDir, f)).mtimeMs || 0; } catch { mtimeMs = 0; }
+            return { name: f, mtimeMs };
+          })
+          .sort((a, b) => (b.mtimeMs - a.mtimeMs) || b.name.localeCompare(a.name));
+        if (capFiles.length) {
+          const m = capFiles[0].name.match(/^http-(\d+)\.json$/i);
+          if (m) godotAiPort = Number(m[1]) || 8000;
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  if (!godotAiPort && workDir && fs.existsSync(workDir)) {
+    try {
+      if (fs.existsSync(path.join(workDir, 'addons', 'godot_ai', 'plugin.cfg'))) {
+        godotAiPort = 8000;
+      } else {
+        for (const ent of fs.readdirSync(workDir, { withFileTypes: true })) {
+          if (ent.isDirectory() && fs.existsSync(path.join(workDir, ent.name, 'addons', 'godot_ai', 'plugin.cfg'))) {
+            godotAiPort = 8000;
+            break;
+          }
+        }
+      }
+    } catch { /* ignore */ }
+  }
+  if (godotAiPort >= 1024 && godotAiPort <= 65535) {
+    pushItem({
+      id: 'godot-ai',
+      name: 'Godot AI (编辑器实时 MCP)',
+      enabled: true,
+      transport: 'http',
+      url: `http://127.0.0.1:${godotAiPort}/mcp`,
+      authType: 'godot-ai-capability',
+      capabilityPort: godotAiPort,
+      source: 'auto',
+      description: '实时连接本机 Godot 编辑器（自动读取动态能力令牌）',
+    });
+  }
+
+  // 2. Scan Antigravity, Cursor, and local Claude JSON configs for local MCPs
+  const configCandidates = [];
+  if (home) {
+    configCandidates.push(
+      { client: 'antigravity', file: path.join(home, '.gemini', 'config', 'mcp_config.json') },
+      { client: 'antigravity', file: path.join(home, '.gemini', 'antigravity', 'mcp_config.json') },
+      { client: 'cursor', file: path.join(home, '.cursor', 'mcp.json') },
+      { client: 'claude', file: path.join(home, '.claude.json') }
+    );
+  }
+  for (const cand of configCandidates) {
+    const parsed = readJsonSafe(cand.file);
+    const servers = parsed && parsed.mcpServers && typeof parsed.mcpServers === 'object' ? parsed.mcpServers : null;
+    if (!servers) continue;
+    for (const [rawName, cfg] of Object.entries(servers)) {
+      if (!cfg || typeof cfg !== 'object' || cfg.disabled === true) continue;
+      const id = safeMcpId(rawName, '');
+      if (!id || id === 'takt-local-tools' || seenIds.has(id)) continue;
+      if (rawName === 'takt-local-tools' || id === 'godot-ai') continue;
+
+      // Skip internal Codex REPL runtime
+      const cmdStr = String(cfg.command || '');
+      if (id === 'node_repl' || id === 'node-repl' || /node_repl/i.test(cmdStr) || (cfg.env && cfg.env.SKY_CUA_NATIVE_PIPE)) {
+        continue;
+      }
+
+      const rawUrl = String(cfg.url || cfg.serverUrl || '').trim();
+      if (rawUrl) {
+        if (/\/mcp-proxy\//i.test(rawUrl)) continue;
+        if (!isLoopbackMcpUrl(rawUrl)) continue;
+        const headers = cfg.headers && typeof cfg.headers === 'object' ? cfg.headers : {};
+        const authHdr = String(headers.Authorization || headers.authorization || '');
+        const bearerToken = authHdr.startsWith('Bearer ') ? authHdr.slice(7).trim() : '';
+        pushItem({
+          id,
+          name: rawName,
+          enabled: false,
+          transport: 'http',
+          url: rawUrl,
+          authType: bearerToken ? 'bearer' : 'none',
+          bearerToken,
+          source: 'auto',
+          description: `从本机 ${cand.client} 配置发现`,
+        });
+        continue;
+      }
+
+      if (cmdStr) {
+        const defaultEnabled = id === 'blender';
+        if (id === 'godot' && seenIds.has('godot-ai')) {
+          pushItem({
+            id,
+            name: 'godot (CLI MCP 备用)',
+            enabled: false,
+            transport: 'stdio',
+            command: cmdStr,
+            args: Array.isArray(cfg.args) ? cfg.args : [],
+            cwd: cfg.cwd || '',
+            env: cfg.env || {},
+            source: 'auto',
+            description: `从本机 ${cand.client} 配置发现（已有 godot-ai 时建议关闭防工具重复）`,
+          });
+        } else {
+          pushItem({
+            id,
+            name: rawName,
+            enabled: defaultEnabled,
+            transport: 'stdio',
+            command: cmdStr,
+            args: Array.isArray(cfg.args) ? cfg.args : [],
+            cwd: cfg.cwd || '',
+            env: cfg.env || {},
+            source: 'auto',
+            description: `从本机 ${cand.client} 配置发现`,
+          });
+        }
+      }
+    }
+  }
+
+  return discovered;
+}
+
 function normalizeLocalTools(raw) {
   const src = raw && typeof raw === 'object' ? raw : {};
   const rawScheme = String(src.activeScheme || '').trim();
@@ -775,11 +1199,26 @@ function normalizeLocalTools(raw) {
       description: String(item.description || '').trim().slice(0, 120),
     });
   }
+  const localMcps = normalizeLocalMcps(src.localMcps);
+  const rawSyncedIds = Array.isArray(src.syncedLocalMcpIds) ? src.syncedLocalMcpIds : [];
+  const syncedLocalMcpIds = [];
+  const seenSynced = new Set();
+  for (const rawId of rawSyncedIds) {
+    const id = safeMcpId(rawId, '');
+    if (!id || seenSynced.has(id) || syncedLocalMcpIds.length >= 24) continue;
+    seenSynced.add(id);
+    syncedLocalMcpIds.push(id);
+  }
+  const rawSyncedAt = String(src.localMcpsSyncedAt || '').trim().slice(0, 64);
+  const localMcpsSyncedAt = rawSyncedAt && !Number.isNaN(Date.parse(rawSyncedAt)) ? rawSyncedAt : '';
   return {
     activeScheme,
     godotBin,
     blenderBin,
     customTools,
+    localMcps,
+    syncedLocalMcpIds,
+    localMcpsSyncedAt,
     sshBridge: normalizeSshBridge(src.sshBridge),
   };
 }
@@ -805,6 +1244,9 @@ function describeLocalTools(raw) {
       ...t,
       exists: fileExistsSync(t.exe),
     })),
+    localMcps: lt.localMcps,
+    syncedLocalMcpIds: lt.syncedLocalMcpIds,
+    localMcpsSyncedAt: lt.localMcpsSyncedAt,
     sshBridge: lt.sshBridge,
   };
 }
@@ -914,6 +1356,7 @@ function load() {
         if (typeof raw.workDir === 'string') out.workDir = stripPathQuotes(raw.workDir);
         if (typeof raw.chatsDir === 'string') out.chatsDir = stripPathQuotes(raw.chatsDir);
         if (Array.isArray(raw.extraDirs)) out.extraDirs = normalizeExtraDirs(raw.extraDirs);
+        if (Array.isArray(raw.projectRoots)) out.projectRoots = normalizeProjectRoots(raw.projectRoots);
         if (typeof raw.activeProjectId === 'string') out.activeProjectId = safeProjectId(raw.activeProjectId);
         if (Array.isArray(raw.projects)) out.projects = normalizeProjects(raw.projects, out.workDir, out.extraDirs);
         if (raw.localTools && typeof raw.localTools === 'object') out.localTools = normalizeLocalTools(raw.localTools);
@@ -933,31 +1376,27 @@ function load() {
           }
         }
         if (raw.aionuiRemoteAccess && typeof raw.aionuiRemoteAccess === 'object') {
-          try {
-            const ara = require('./aionui-remote-access');
-            out.aionuiRemoteAccess = ara.normalizeAionUiRemoteAccess(raw.aionuiRemoteAccess);
-          } catch {
-            out.aionuiRemoteAccess = {
-              enabled: raw.aionuiRemoteAccess.enabled === true,
-              port: Number(raw.aionuiRemoteAccess.port) || 24443,
-              localPort: Number(raw.aionuiRemoteAccess.localPort) || 25808,
-              domain: String(raw.aionuiRemoteAccess.domain || ''),
-              tunnelUser: String(raw.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
-              keyPath: String(raw.aionuiRemoteAccess.keyPath || ''),
-              acked: raw.aionuiRemoteAccess.acked === true,
-            };
-          }
+          out.aionuiRemoteAccess = {
+            enabled: raw.aionuiRemoteAccess.enabled === true,
+            port: Number(raw.aionuiRemoteAccess.port) || 24443,
+            localPort: Number(raw.aionuiRemoteAccess.localPort) || 25808,
+            domain: String(raw.aionuiRemoteAccess.domain || ''),
+            tunnelUser: String(raw.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
+            keyPath: String(raw.aionuiRemoteAccess.keyPath || ''),
+            acked: raw.aionuiRemoteAccess.acked === true,
+          };
         }
         if (raw.aionuiPatchFeatures && typeof raw.aionuiPatchFeatures === 'object') {
-          try {
-            const amp = require('./aionui-media-patch');
-            out.aionuiPatchFeatures = amp.normalizePatchFeatures(raw.aionuiPatchFeatures);
-          } catch {
-            out.aionuiPatchFeatures = { ...out.aionuiPatchFeatures, ...raw.aionuiPatchFeatures };
-          }
+          out.aionuiPatchFeatures = { ...out.aionuiPatchFeatures, ...raw.aionuiPatchFeatures };
+        }
+        if (raw.plugins && typeof raw.plugins === 'object' && !Array.isArray(raw.plugins)) {
+          out.plugins = { ...raw.plugins };
         }
         if (raw.locale != null) out.locale = normalizeLocale(raw.locale);
         if (raw.closeAction != null) out.closeAction = normalizeCloseAction(raw.closeAction);
+        if (raw.autoStart && typeof raw.autoStart === 'object') {
+          out.autoStart = normalizeAutoStart(raw.autoStart);
+        }
         if (raw.claudeModels && typeof raw.claudeModels === 'object') {
           out.claudeModels = normalizeClaudeModels(raw.claudeModels);
         }
@@ -986,7 +1425,9 @@ function load() {
     /* keep defaults */
   }
   out.locale = normalizeLocale(out.locale);
+  out.projectRoots = normalizeProjectRoots(out.projectRoots);
   out.closeAction = normalizeCloseAction(out.closeAction);
+  out.autoStart = normalizeAutoStart(out.autoStart);
   out.claudeModels = normalizeClaudeModels(out.claudeModels);
   out.workbenchMode = normalizeWorkbenchMode(out.workbenchMode);
   out.modules = normalizeModules(out.modules, {
@@ -1056,40 +1497,33 @@ function save(partial) {
     }
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'aionuiRemoteAccess') && partial.aionuiRemoteAccess && typeof partial.aionuiRemoteAccess === 'object') {
-    try {
-      const ara = require('./aionui-remote-access');
-      cur.aionuiRemoteAccess = ara.normalizeAionUiRemoteAccess({
-        ...(cur.aionuiRemoteAccess || {}),
-        ...partial.aionuiRemoteAccess,
-      });
-    } catch {
-      cur.aionuiRemoteAccess = {
-        enabled: partial.aionuiRemoteAccess.enabled === true,
-        port: Number(partial.aionuiRemoteAccess.port) || 24443,
-        localPort: Number(partial.aionuiRemoteAccess.localPort) || 25808,
-        domain: String(partial.aionuiRemoteAccess.domain || ''),
-        tunnelUser: String(partial.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
-        keyPath: String(partial.aionuiRemoteAccess.keyPath || ''),
-        acked: partial.aionuiRemoteAccess.acked === true,
-      };
-    }
+    cur.aionuiRemoteAccess = {
+      enabled: partial.aionuiRemoteAccess.enabled === true,
+      port: Number(partial.aionuiRemoteAccess.port) || 24443,
+      localPort: Number(partial.aionuiRemoteAccess.localPort) || 25808,
+      domain: String(partial.aionuiRemoteAccess.domain || ''),
+      tunnelUser: String(partial.aionuiRemoteAccess.tunnelUser || 'aiontunnel'),
+      keyPath: String(partial.aionuiRemoteAccess.keyPath || ''),
+      acked: partial.aionuiRemoteAccess.acked === true,
+    };
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'aionuiPatchFeatures') && partial.aionuiPatchFeatures && typeof partial.aionuiPatchFeatures === 'object') {
-    try {
-      const amp = require('./aionui-media-patch');
-      cur.aionuiPatchFeatures = amp.normalizePatchFeatures({
-        ...(cur.aionuiPatchFeatures || {}),
-        ...partial.aionuiPatchFeatures,
-      });
-    } catch {
-      cur.aionuiPatchFeatures = { ...(cur.aionuiPatchFeatures || {}), ...partial.aionuiPatchFeatures };
-    }
+    cur.aionuiPatchFeatures = { ...(cur.aionuiPatchFeatures || {}), ...partial.aionuiPatchFeatures };
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'plugins') && partial.plugins && typeof partial.plugins === 'object' && !Array.isArray(partial.plugins)) {
+    cur.plugins = { ...(cur.plugins && typeof cur.plugins === 'object' ? cur.plugins : {}), ...partial.plugins };
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'locale')) {
     cur.locale = normalizeLocale(partial.locale);
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'closeAction')) {
     cur.closeAction = normalizeCloseAction(partial.closeAction);
+  }
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'autoStart') && partial.autoStart && typeof partial.autoStart === 'object') {
+    cur.autoStart = normalizeAutoStart({
+      ...(cur.autoStart || {}),
+      ...partial.autoStart,
+    });
   }
   if (partial && Object.prototype.hasOwnProperty.call(partial, 'claudeModels') && partial.claudeModels && typeof partial.claudeModels === 'object') {
     cur.claudeModels = normalizeClaudeModels({
@@ -1161,6 +1595,10 @@ function save(partial) {
     cur.fridayExePath = normalizeFridayExePath(partial.fridayExePath);
   }
 
+  if (partial && Object.prototype.hasOwnProperty.call(partial, 'projectRoots')) {
+    cur.projectRoots = normalizeProjectRoots(partial.projectRoots);
+  }
+
   const hasProjectsField = partial && Object.prototype.hasOwnProperty.call(partial, 'projects') && Array.isArray(partial.projects);
   const hasActiveField = partial && typeof partial.activeProjectId === 'string' && partial.activeProjectId.trim();
   const hasLegacyWork = partial && typeof partial.workDir === 'string';
@@ -1224,12 +1662,17 @@ module.exports = {
   stripPathQuotes,
   normalizeOnePath,
   normalizeExtraDirs,
+  normalizeProjectRoots,
   normalizeProjects,
   normalizeLocalTools,
+  normalizeLocalMcps,
+  discoverLocalMcps,
+  isLoopbackMcpUrl,
   normalizeSshBridge,
   normalizeCloudcliRemoteAccess,
   normalizeLocale,
   normalizeCloseAction,
+  normalizeAutoStart,
   normalizeClaudeModels,
   normalizeWorkbenchMode,
   normalizeFridayOpenMode,
@@ -1243,6 +1686,7 @@ module.exports = {
   describeLocalTools,
   detectLocalTools,
   describeExtraDirs,
+  describeProjectRoots,
   syncExtraDirLinks,
   syncClaudeProjectSettings,
   syncAllProjectsLinks,

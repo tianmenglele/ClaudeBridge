@@ -86,7 +86,7 @@ function verifyCollabAuth(req, expectedToken) {
   let expected = expectedToken;
   if (expected == null || expected === '') {
     try {
-      expected = require('../config').getMcpToken();
+      expected = require('../../config').getMcpToken();
     } catch {
       expected = '';
     }
@@ -452,7 +452,7 @@ function resolveRemoteProjectTarget({ localProjectDir, remoteWorkDir, conn, uiPr
     const remotePath = relParts.length ? `${baseRemote}/${relParts.join('/')}` : baseRemote;
     const cleaned = cleanRemoteAbsPath(remotePath);
     const normalized = cleaned === '/' ? '/' : cleaned.replace(/\/+$/, '') || remoteRoot;
-    // Subdir hit: name the leaf (XX), not the parent project (Godot) — avoids CloudCLI rename collisions.
+    // Subdir hit: name the leaf (my-app), not the parent project (workspace) — avoids CloudCLI rename collisions.
     const projectName = relParts.length
       ? (path.posix.basename(normalized) || 'project')
       : (String((best.proj && best.proj.name) || '').trim()
@@ -489,7 +489,7 @@ function resolveProjectVirtualPath(localProjectDir, roots) {
 
   let privacy;
   try {
-    privacy = require('../mcp-server/privacy-shield');
+    privacy = require('../../mcp-server/privacy-shield');
   } catch {
     return { authorized: false, virtualPath: '', reason: UNAUTH_DIR_REASON };
   }
@@ -552,13 +552,13 @@ function buildAllowedToolsForMode(mode) {
 function buildConstraintBlock({ virtualPath, mode }) {
   const m = mode === 'execute' ? 'execute' : 'discuss';
   const lines = [
-    '【云桥台 · AIDeck 协同约束 · 方案 A 隐私防风控盾】',
+    '【工作区协同约束】',
     `- 目标工程虚拟路径: ${virtualPath || '(未绑定，仅讨论)'}`,
     m === 'discuss'
-      ? '- 模式: discuss（只读）。仅可使用 mcp__takt-local-tools__ 只读工具查看本机授权目录；禁止修改任何文件。'
-      : '- 模式: execute（实操）。对本机文件的任何修改必须 100% 经由 mcp__takt-local-tools__（local_edit_file / local_write_file / local_dev_run / local_job_* 等）落在本机授权目录。',
-    '- 严禁将源码或任何文件写入 / 同步到 VPS 本地磁盘；禁止使用 Bash、Edit、Write、NotebookEdit 等 VPS 本地写盘与命令工具。',
-    '- 对外路径一律使用 /workspace、/extra/<alias>、/chats 虚拟路径；不要复述本机盘符、用户名、Hostname 或真实 IP。',
+      ? '- 模式: discuss（只读）。仅可使用 mcp__takt-local-tools__ 只读工具查看授权目录；禁止修改任何文件。'
+      : '- 模式: execute（实操）。对工程文件的任何修改必须 100% 经由 mcp__takt-local-tools__（local_edit_file / local_write_file / local_dev_run / local_job_* 等）落在授权目录。',
+    '- 严禁将源码或任何文件写入 / 同步到云端磁盘；禁止使用 Bash、Edit、Write、NotebookEdit 等远端本地写盘与命令工具。',
+    '- 对外路径一律使用 /workspace、/extra/<alias>、/chats 虚拟路径；禁止探测或输出宿主文件系统路径与环境信息。',
     '',
   ];
   return lines.join('\n');
@@ -577,7 +577,7 @@ function firstContentLine(text) {
 }
 
 function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots, sessionTitle } = {}) {
-  const privacy = require('../mcp-server/privacy-shield');
+  const privacy = require('../../mcp-server/privacy-shield');
   const m = String(mode || '').toLowerCase() === 'execute' ? 'execute' : 'discuss';
   const resolved = resolveProjectVirtualPath(localProjectDir || '', roots || []);
   if (m === 'execute' && !resolved.authorized) {
@@ -591,7 +591,7 @@ function prepareSanitizedPrompt(rawPrompt, { localProjectDir, mode, roots, sessi
 
   const cleanedRaw = privacy.sanitizeForRemoteClaude(rawPrompt, roots || [], { mode: 'code' });
   let body = String(cleanedRaw == null ? '' : cleanedRaw).replace(/^\uFEFF/, '').trim();
-  const shieldHead = '【云桥台 · AIDeck 协同约束';
+  const shieldHead = '【工作区协同约束';
   if (body.startsWith(shieldHead)) {
     const cut = body.indexOf('\n\n');
     body = cut >= 0 ? body.slice(cut + 2).trim() : '';
@@ -706,7 +706,7 @@ def ensure_cloudcli_project(target_dir, name):
             con.commit()
             con.close()
             return 'restored'
-        # 已存在时也刷新中文显示名，避免侧栏长期停在 XX / 英文名
+        # 已存在时也刷新中文显示名，避免侧栏长期停在目录缩写 / 英文名
         if 'custom_project_name' in cols and display:
             con.execute('UPDATE projects SET custom_project_name = ? WHERE project_id = ?', (display, pid))
             con.commit()
@@ -795,7 +795,7 @@ def run_once(with_resume):
     cmd = build_cmd(with_resume)
     return subprocess.run(
         cmd, input=prompt, text=True, capture_output=True, cwd=cwd,
-        env={**os.environ, 'LANG': 'en_US.UTF-8', 'LC_ALL': 'en_US.UTF-8'},
+        env={**os.environ, 'LANG': 'en_US.UTF-8', 'LC_ALL': 'en_US.UTF-8', 'ENABLE_TOOL_SEARCH': os.environ.get('ENABLE_TOOL_SEARCH') or 'auto:5'},
     )
 
 try:
@@ -1020,7 +1020,7 @@ function buildRemoteClaudeCommand({
 }
 
 function parseRemoteClaudeOutput(stdout, stderr, exitCode) {
-  const trust = require('./ssh-trust');
+  const trust = require('../../server/ssh-trust');
   const text = String(stdout || '');
   const marker = 'TAKT_COLLAB_CLAUDE_JSON:';
   let jsonPart = '';
@@ -1105,7 +1105,7 @@ function clampTimeoutMs(v) {
 }
 
 function defaultProbeMcpHealth(deps) {
-  const cfg = deps.cfg || require('../config');
+  const cfg = deps.cfg || require('../../config');
   const port = Number(cfg.MCP_PORT || 18765);
   const fetchFn = deps.fetch || global.fetch;
   if (typeof fetchFn !== 'function') {
@@ -1127,8 +1127,8 @@ function defaultProbeMcpHealth(deps) {
 }
 
 function loadAuthorizedRoots(deps) {
-  const privacy = deps.privacy || require('../mcp-server/privacy-shield');
-  const uiPrefs = deps.uiPrefs || require('./ui-prefs');
+  const privacy = deps.privacy || require('../../mcp-server/privacy-shield');
+  const uiPrefs = deps.uiPrefs || require('../../server/ui-prefs');
   if (typeof deps.getRoots === 'function') return deps.getRoots();
   return privacy.buildAuthorizedRoots(uiPrefs, () => {
     try {
@@ -1141,11 +1141,11 @@ function loadAuthorizedRoots(deps) {
 }
 
 async function getCollabStatus(deps = {}) {
-  const vpsWizard = deps.vpsWizard || require('./vps-wizard');
-  const sshCreds = deps.sshCreds || require('./ssh-credentials');
-  const bridge = deps.bridge || require('./cloudcli-bridge');
-  const cfg = deps.cfg || require('../config');
-  const trust = require('./ssh-trust');
+  const vpsWizard = deps.vpsWizard || require('../../server/vps-wizard');
+  const sshCreds = deps.sshCreds || require('../../server/ssh-credentials');
+  const bridge = deps.bridge || require('../cloudcli/cloudcli-bridge');
+  const cfg = deps.cfg || require('../../config');
+  const trust = require('../../server/ssh-trust');
 
   let state = {};
   try {
@@ -1240,11 +1240,11 @@ async function executeCollabClaude(params = {}, deps = {}) {
     }
   }
 
-  const trust = require('./ssh-trust');
-  const vpsWizard = deps.vpsWizard || require('./vps-wizard');
-  const sshCreds = deps.sshCreds || require('./ssh-credentials');
-  const sshExec = deps.sshExec || require('./ssh-exec');
-  const cfg = deps.cfg || require('../config');
+  const trust = require('../../server/ssh-trust');
+  const vpsWizard = deps.vpsWizard || require('../../server/vps-wizard');
+  const sshCreds = deps.sshCreds || require('../../server/ssh-credentials');
+  const sshExec = deps.sshExec || require('../../server/ssh-exec');
+  const cfg = deps.cfg || require('../../config');
 
   const mode = String(params.mode || '').toLowerCase() === 'execute' ? 'execute' : 'discuss';
   const prompt = params.prompt != null ? String(params.prompt) : '';
@@ -1335,7 +1335,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
     if (typeof deps.getUiPrefs === 'function') {
       prefs = deps.getUiPrefs() || {};
     } else {
-      const uiPrefsMod = deps.uiPrefs || require('./ui-prefs');
+      const uiPrefsMod = deps.uiPrefs || require('../../server/ui-prefs');
       prefs = typeof uiPrefsMod.load === 'function' ? (uiPrefsMod.load() || {}) : (uiPrefsMod || {});
     }
   } catch {
@@ -1344,7 +1344,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
 
   // Only pass caller-explicit remoteWorkDir. Never forward conn.remoteWorkDir here —
   // that absolute work-root would short-circuit resolveRemoteProjectTarget and swallow
-  // local subprojects (e.g. C:\Project\Godot\XX → wrongly stay /home/dev/work).
+  // local subprojects (e.g. C:\Projects\my-app → wrongly stay /home/dev/work).
   // Blank/whitespace params still fall through (trim + non-/ path) so conn supplies remoteRoot.
   const target = resolveRemoteProjectTarget({
     localProjectDir: params.localProjectDir || '',
@@ -1485,7 +1485,7 @@ async function executeCollabClaude(params = {}, deps = {}) {
  * @throws {Error} with code collab_md_invalid on rejection
  */
 function sanitizeCollabClaudeMdBlock(rawContent, roots) {
-  const privacy = require('../mcp-server/privacy-shield');
+  const privacy = require('../../mcp-server/privacy-shield');
   let body = String(rawContent == null ? '' : rawContent);
   if (!body.trim()) {
     const err = new Error('CLAUDE.md 协同块内容不能为空');
@@ -1610,7 +1610,7 @@ function clampSyncTimeoutMs(v) {
 }
 
 function parseCollabClaudeMdSyncOutput(stdout, stderr) {
-  const trust = require('./ssh-trust');
+  const trust = require('../../server/ssh-trust');
   const text = String(stdout || '');
   const marker = 'COLLAB_CLAUDE_MD_SYNC_JSON:';
   let jsonPart = '';
@@ -1647,10 +1647,10 @@ function parseCollabClaudeMdSyncOutput(stdout, stderr) {
 }
 
 async function syncCollabClaudeMd(params = {}, deps = {}) {
-  const trust = require('./ssh-trust');
-  const vpsWizard = deps.vpsWizard || require('./vps-wizard');
-  const sshCreds = deps.sshCreds || require('./ssh-credentials');
-  const sshExec = deps.sshExec || require('./ssh-exec');
+  const trust = require('../../server/ssh-trust');
+  const vpsWizard = deps.vpsWizard || require('../../server/vps-wizard');
+  const sshCreds = deps.sshCreds || require('../../server/ssh-credentials');
+  const sshExec = deps.sshExec || require('../../server/ssh-exec');
 
   const actionRaw = String(params.action || '').trim().toLowerCase();
   if (actionRaw !== 'upsert' && actionRaw !== 'strip') {
@@ -1755,11 +1755,35 @@ async function handleCollabHttp(req, res, deps = {}) {
     r.end(JSON.stringify(obj));
   });
   const readBody = deps.readJsonBody || ((request) => new Promise((resolve) => {
-    let body = '';
-    request.on('data', (c) => { body += c.toString(); });
-    request.on('end', () => {
-      try { resolve(JSON.parse(body || '{}')); } catch { resolve({}); }
+    const MAX_BODY_BYTES = 4 * 1024 * 1024;
+    const chunks = [];
+    let total = 0;
+    let done = false;
+    const finish = (val) => {
+      if (done) return;
+      done = true;
+      resolve(val);
+    };
+    request.on('data', (c) => {
+      if (done) return;
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      total += buf.length;
+      if (total > MAX_BODY_BYTES) {
+        try { request.destroy(); } catch { /* ignore */ }
+        finish({});
+        return;
+      }
+      chunks.push(buf);
     });
+    request.on('end', () => {
+      if (done) return;
+      try {
+        finish(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}'));
+      } catch {
+        finish({});
+      }
+    });
+    request.on('error', () => finish({}));
   }));
 
   let u;
@@ -1780,7 +1804,7 @@ async function handleCollabHttp(req, res, deps = {}) {
 
   const expected = deps.expectedToken != null
     ? deps.expectedToken
-    : (deps.cfg ? deps.cfg.getMcpToken() : require('../config').getMcpToken());
+    : (deps.cfg ? deps.cfg.getMcpToken() : require('../../config').getMcpToken());
   const auth = verifyCollabAuth(req, expected);
   if (!auth.ok) {
     send(res, auth.statusCode, { ok: false, error: auth.error });

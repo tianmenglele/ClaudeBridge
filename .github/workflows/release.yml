@@ -37,8 +37,13 @@ jobs:
           npm run check
 
       - name: Run Windows tests & selfcheck
+        shell: pwsh
         run: |
-          npm run test:win-all
+          if ((Test-Path "..\aionui-bridge-plugin\manifest.json") -or (Test-Path "plugins\aionui-bridge-plugin\manifest.json")) {
+            npm run test:win-all
+          } else {
+            npm run test:core
+          }
           npm run test:selfcheck
 
       - name: Resolve release tag
@@ -77,8 +82,8 @@ jobs:
           2. 直接双击文件夹里的 **`ClaudeBridge.exe`** 即可使用（内置便携 `Node.js` 运行时、生产依赖与图形外壳；现有 `~/.claudebridge` 或 `~/.takt-ai` 配置自动保留）。
 
           ### 核心亮点
-          - **模块化多客户端中心 (`/modules`)**：自由组合 **AionUi (ACP 隐身桥)**、**CloudCLI**、**Friday** 与 **原生 SSH 终端**。
-          - **AionUi 自由勾选增强补丁 + 4 层抗更新自愈**：7 项增强自由勾选（内联视频/音频与垂直倍速菜单、图片复制下载、全格式媒体粘贴、中文右键菜单、多 AI 额度胶囊等），配开机守护 `AionUi-Patch-Guard`。
+          - **模块化多客户端中心 (`/modules`)**：自由组合 **AionUi (ACP 隐身桥)**、**CloudCLI** 与 **原生 SSH 终端**，内置可选 **AionUi 增强插件**（`aionui-bridge-plugin`）一键安装、更新、启停与卸载管理。
+          - **AionUi 自由勾选增强补丁 + 4 层抗更新自愈**：14 项增强自由勾选（内联视频/音频与垂直倍速菜单、图片复制下载、全格式媒体粘贴、中文右键菜单、多 AI 额度胶囊、团队顶栏极简图标与效率看板等），配开机守护 `AionUi-Patch-Guard`。
           - **5 层内核隔离手机 5G 安全远程 (mTLS)**：一键部署独立 `aion_ns` + Caddy 零日志 mTLS 到自己的 VPS，现签现代/兼容双版 `.p12` 证书，支持一键下载、轮换与防泄露自检。
 
           ### GitHub 自动更新

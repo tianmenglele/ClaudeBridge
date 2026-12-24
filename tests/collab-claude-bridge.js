@@ -11,7 +11,7 @@ const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs');
 
-const collab = require('../server/collab-claude-bridge');
+const collab = require('../integrations/collab/collab-claude-bridge');
 const privacy = require('../mcp-server/privacy-shield');
 
 const TOKEN = 'test-collab-token-' + 'a'.repeat(24);
@@ -164,6 +164,29 @@ function testResolveAndSanitize() {
   assert.equal(fallback, '/workspace');
   assert.equal(unauth.authorized, false);
 
+  // toVirtualPath must pick the longest filesystem root (child /workspace wins over parent /extra/ParentRoot)
+  const nestedRoots = [
+    { rawPath: workspace, realPath: workspace, role: 'workspace', alias: 'workspace', virtual: '/workspace' },
+    { rawPath: tmp, realPath: tmp, role: 'extra', alias: 'ParentRoot_VeryLongAlias', virtual: '/extra/ParentRoot_VeryLongAlias' },
+  ];
+  assert.equal(
+    privacy.toVirtualPath(path.join(child, 'main.gd'), nestedRoots),
+    '/workspace/src/main.gd'
+  );
+  assert.equal(
+    privacy.toVirtualPath(path.join(tmp, 'FreshFolder', 'notes.md'), nestedRoots),
+    '/extra/ParentRoot_VeryLongAlias/FreshFolder/notes.md'
+  );
+
+  // isBlockedSecretPath guards private certs/keys/dirs while allowing normal project files
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'Tool', 'work', 'aion-remote', 'client.p12')), true);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, '.ssh', 'id_ed25519')), true);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'app', 'server.key')), true);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'app', 'ca.pem')), true);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'app', '.credentials.json')), true);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'app', 'src', 'index.js')), false);
+  assert.equal(privacy.isBlockedSecretPath(path.join(tmp, 'app', 'package.json')), false);
+
   const user = os.userInfo().username || 'TestUser';
   const drivePrompt = `请打开 C:\\Users\\${user}\\Secret\\file.js 并修改 ${child}`;
   const prepared = collab.prepareSanitizedPrompt(drivePrompt, {
@@ -171,13 +194,13 @@ function testResolveAndSanitize() {
     mode: 'discuss',
     roots,
   });
-  assert.match(prepared.sanitizedPrompt, /云桥台/);
+  assert.match(prepared.sanitizedPrompt, /工作区协同约束/);
   assert.match(prepared.sanitizedPrompt, /\/workspace/);
   const firstLine = prepared.sanitizedPrompt.split(/\r?\n/)[0];
-  assert.doesNotMatch(firstLine, /【云桥台 · AIDeck 协同约束/);
-  assert.match(prepared.sanitizedPrompt, /【云桥台 · AIDeck 协同约束 · 方案 A 隐私防风控盾】/);
+  assert.doesNotMatch(firstLine, /【工作区协同约束/);
+  assert.match(prepared.sanitizedPrompt, /【工作区协同约束】/);
   assert.match(prepared.sanitizedPrompt, /禁止使用 Bash/);
-  assert.ok(prepared.sanitizedPrompt.indexOf('【云桥台') > firstLine.length);
+  assert.ok(prepared.sanitizedPrompt.indexOf('【工作区协同约束】') > firstLine.length);
   const titled = collab.prepareSanitizedPrompt('第二行正文', {
     localProjectDir: child,
     mode: 'discuss',

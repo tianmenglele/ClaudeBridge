@@ -7,6 +7,10 @@
 const WORKBENCH_MODES = ['cloudcli', 'friday', 'both'];
 const MARKER = '@cloudcli-ai/cloudcli';
 
+function isFridayShielded() {
+  return process.env.CLAUDEBRIDGE_ENABLE_FRIDAY !== '1';
+}
+
 /** Stable catalog order — client first, then capability. */
 const MODULE_CATALOG = Object.freeze([
   Object.freeze({
@@ -33,6 +37,7 @@ const MODULE_CATALOG = Object.freeze([
     id: 'friday',
     category: 'client',
     defaultEnabled: false,
+    hidden: true,
     nameZh: 'Friday 多智能体工作台',
     nameEn: 'Friday multi-agent workbench',
     descZh: '本地 :4321 联动反向隧道 :4390，调度本机与远端节点',
@@ -411,6 +416,83 @@ function statusAdapterFor(id, adapters) {
 
 function createRegistry(adapters) {
   const a = adapters && typeof adapters === 'object' ? adapters : {};
+  const statusCacheMs = Number(a.statusCacheMs) > 0 ? Number(a.statusCacheMs) : 0;
+  const statusTimeoutMs = Number(a.statusTimeoutMs) > 0 ? Number(a.statusTimeoutMs) : 0;
+  const statusCache = new Map();
+  const TIMEOUT_SENTINEL = Symbol('status_timeout');
+
+  function refreshAdapterStatus(id, getter) {
+    const existing = statusCache.get(id);
+    if (existing && existing.inflight) return existing.inflight;
+    const prev = existing && (existing.health === 'ok' || existing.health === 'degraded') ? existing : null;
+    const inflight = Promise.resolve()
+      .then(() => getter())
+      .then((status) => {
+        const next = { at: Date.now(), status, health: 'ok', error: null, inflight: null };
+        statusCache.set(id, next);
+        return next;
+      })
+      .catch((err) => {
+        const next = { at: Date.now(), status: null, health: 'degraded', error: errSummary(err), inflight: null };
+        statusCache.set(id, next);
+        return next;
+      });
+    statusCache.set(id, prev ? { ...prev, inflight } : { at: 0, status: null, health: 'pending', error: null, inflight });
+    return inflight;
+  }
+
+  async function resolveAdapterStatus(id, getter) {
+    if (statusCacheMs > 0) {
+      const cached = statusCache.get(id);
+      const hasValue = cached && (cached.health === 'ok' || cached.health === 'degraded');
+      if (hasValue) {
+        if ((Date.now() - cached.at) >= statusCacheMs) {
+          refreshAdapterStatus(id, getter).catch(() => {});
+        }
+        return { status: cached.status, health: cached.health, error: cached.error };
+      }
+      const p = refreshAdapterStatus(id, getter);
+      if (statusTimeoutMs <= 0) {
+        const res = await p;
+        return { status: res.status, health: res.health, error: res.error };
+      }
+      let timer = null;
+      const raceRes = await Promise.race([
+        p,
+        new Promise((resolve) => {
+          timer = setTimeout(() => resolve(TIMEOUT_SENTINEL), statusTimeoutMs);
+          if (timer && typeof timer.unref === 'function') timer.unref();
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+      if (raceRes === TIMEOUT_SENTINEL) {
+        return { status: null, health: 'pending', error: null };
+      }
+      return { status: raceRes.status, health: raceRes.health, error: raceRes.error };
+    }
+    if (statusTimeoutMs <= 0) {
+      try {
+        const status = await Promise.resolve(getter());
+        return { status, health: 'ok', error: null };
+      } catch (err) {
+        return { status: null, health: 'degraded', error: errSummary(err) };
+      }
+    }
+    let timer = null;
+    const p = Promise.resolve().then(() => getter()).then(
+      (status) => ({ status, health: 'ok', error: null }),
+      (err) => ({ status: null, health: 'degraded', error: errSummary(err) })
+    );
+    const raceRes = await Promise.race([
+      p,
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(TIMEOUT_SENTINEL), statusTimeoutMs);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+      }),
+    ]);
+    if (timer) clearTimeout(timer);
+    return raceRes === TIMEOUT_SENTINEL ? { status: null, health: 'pending', error: null } : raceRes;
+  }
 
   function loadModulesFromPrefs() {
     const prefs = typeof a.getPrefs === 'function' ? (a.getPrefs() || {}) : {};
@@ -418,9 +500,15 @@ function createRegistry(adapters) {
     return { prefs, modules };
   }
 
-  async function listWithStatus() {
+  async function listWithStatus({ includeHidden = false } = {}) {
     const { prefs, modules } = loadModulesFromPrefs();
-    const tasks = MODULE_CATALOG.map(async (entry) => {
+    const shieldFriday = isFridayShielded();
+    const visibleCatalog = MODULE_CATALOG.filter((entry) => {
+      if (includeHidden) return true;
+      if (entry.id === 'friday' && shieldFriday) return false;
+      return true;
+    });
+    const tasks = visibleCatalog.map(async (entry) => {
       const enabled = !!(modules[entry.id] && modules[entry.id].enabled);
       const base = {
         id: entry.id,
@@ -431,6 +519,7 @@ function createRegistry(adapters) {
         descEn: entry.descEn,
         configHref: entry.configHref,
         defaultEnabled: entry.defaultEnabled,
+        hidden: entry.hidden === true,
         enabled,
         health: 'ok',
         status: null,
@@ -440,17 +529,13 @@ function createRegistry(adapters) {
       if (typeof getter !== 'function') {
         return base;
       }
-      try {
-        const status = await Promise.resolve(getter());
-        return { ...base, status, health: 'ok', error: null };
-      } catch (err) {
-        return {
-          ...base,
-          status: null,
-          health: 'degraded',
-          error: errSummary(err),
-        };
-      }
+      const resolved = await resolveAdapterStatus(entry.id, getter);
+      return {
+        ...base,
+        status: resolved.status,
+        health: resolved.health,
+        error: resolved.error,
+      };
     });
     const items = await Promise.all(tasks);
     return {
@@ -465,6 +550,12 @@ function createRegistry(adapters) {
     if (!CATALOG_BY_ID.has(key)) {
       const err = new Error('unknown_module:' + key);
       err.code = 'UNKNOWN_MODULE';
+      throw err;
+    }
+    if (key === 'friday' && isFridayShielded()) {
+      const err = new Error('friday_disabled');
+      err.code = 'MODULE_DISABLED';
+      err.statusCode = 404;
       throw err;
     }
     const want = !!enabled;
@@ -514,6 +605,8 @@ function createRegistry(adapters) {
       effects.stopFriday = await safeCall(a.stopFriday);
     }
 
+    statusCache.delete(key);
+
     const entry = CATALOG_BY_ID.get(key);
     let health = 'ok';
     let status = null;
@@ -559,6 +652,7 @@ function createRegistry(adapters) {
 
 module.exports = {
   MODULE_CATALOG,
+  isFridayShielded,
   normalizeModules,
   deriveLegacyWorkbenchMode,
   buildRemoteCloudcliInspectAndDedupeScript,

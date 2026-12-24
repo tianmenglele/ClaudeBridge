@@ -409,7 +409,7 @@ partial class MainForm
                     // Windows caption order LTR: Min · Max · Close (Close on far right)
                     var captionOrderOk = minBtn.Left < maxBtn.Left && maxBtn.Left < closeBtn.Left;
                     var sideBtns = GetAllButtons(sidebar);
-                    var needNav = new[] { "1  开始", "2  配置向导", "◈  概览主页", "⊞  目录与设置", "↑  组件更新", "◎  环境监测", "✚  网络急救", "⚙  远程维护" };
+                    var needNav = new[] { "1. 开始", "2. 配置向导", "概览", "目录与设置", "更新", "环境检测", "网络修复", "远程维护" };
                     var navVisible = needNav.All(name =>
                     {
                         var b = sideBtns.FirstOrDefault(x => x.Text == name || x.Text.StartsWith(name, StringComparison.Ordinal));

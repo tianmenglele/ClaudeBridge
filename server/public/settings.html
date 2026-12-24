@@ -17,25 +17,56 @@ body{margin:0;min-height:100vh;font:13px/1.45 "Microsoft YaHei UI",system-ui,san
 .appnav .spacer{flex:1}
 
 main{
-  flex:1;padding:14px 20px 18px;max-width:1180px;margin:0 auto;width:100%;
-  display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:12px;align-items:stretch
+  flex:1;min-height:0;overflow:auto;padding:14px 20px 18px;max-width:1180px;margin:0 auto;width:100%;
+  display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,1fr);gap:12px;align-items:start;align-content:start
 }
+.settings-col{display:grid;gap:12px;min-width:0;align-content:start}
 .page-top{
   grid-column:1 / -1;display:flex;align-items:center;justify-content:space-between;
   gap:10px;flex-wrap:wrap;padding:12px 16px;border-radius:12px;
   background:radial-gradient(ellipse 60% 130% at 0% 0%, rgba(72,132,245,.15), transparent 62%),linear-gradient(175deg,#151d2e 0%,var(--card) 100%);
   border:1px solid rgba(91,157,255,.24);box-shadow:inset 0 1px 0 rgba(160,200,255,.08);
 }
-.page-top h1{margin:0;font-size:17.5px;font-weight:750;color:#f3f6fc}
-@media (min-width:901px){#paths{grid-row:span 2;display:flex;flex-direction:column}}
+.page-top h1{margin:0 0 2px;font-size:17.5px;font-weight:750;color:#f3f6fc}
+.page-top .lead{margin:0;font-size:12px;color:var(--muted)}
+.top-stats{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.stat-pill{
+  display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.09);background:rgba(9,13,22,.65);
+  font-size:11.5px;color:var(--muted);white-space:nowrap
+}
+.stat-pill b{color:var(--fg);font-weight:700;font-variant-numeric:tabular-nums}
+.stat-pill.acc{border-color:rgba(91,157,255,.32);color:#a7cbff}
+.stat-pill.ok{border-color:rgba(107,207,142,.32);color:#9ee0b8}
 @media (max-width:900px){main{grid-template-columns:1fr}}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
 .zone-box{
   margin-top:9px;padding:10px 11px;border-radius:8px;
-  border:1px solid rgba(255,255,255,.06);background:var(--panel)
+  border:1px solid rgba(255,255,255,.06);background:var(--panel);
+  transition:border-color .15s ease
 }
-#paths .save-bar{margin-top:auto;padding-top:10px}
+.zone-box.zone-project{border-left:2px solid rgba(91,157,255,.55)}
+.zone-box.zone-shared{border-left:2px solid rgba(107,207,142,.55)}
+.zone-box.zone-auto{border-left:2px solid rgba(145,156,255,.58)}
+details.default-ws-fold{
+  margin-top:10px;padding:8px 11px;border-radius:8px;
+  border:1px solid rgba(255,255,255,.06);background:#0a0e16
+}
+details.default-ws-fold > summary{
+  list-style:none;display:flex;align-items:center;justify-content:space-between;
+  gap:8px;flex-wrap:wrap;color:var(--muted);font-size:12px;font-weight:600;cursor:pointer
+}
+details.default-ws-fold > summary::-webkit-details-marker{display:none}
+details.default-ws-fold[open] > summary{color:var(--label);margin-bottom:9px;padding-bottom:7px;border-bottom:1px solid rgba(255,255,255,.06)}
+.default-ws-sum-left{display:inline-flex;align-items:center;gap:6px}
+.default-ws-chevron{display:inline-block;transition:transform .15s ease;font-size:11px;color:var(--hint)}
+details.default-ws-fold[open] .default-ws-chevron{transform:rotate(90deg);color:var(--label)}
+.default-ws-body{display:grid;gap:8px}
+#paths .save-bar{
+  margin-top:11px;padding-top:11px;border-top:1px solid rgba(255,255,255,.06);
+  display:flex;align-items:center;gap:9px;flex-wrap:wrap
+}
 h2{margin:0 0 8px;font-size:13.5px;color:var(--label);font-weight:700;display:flex;align-items:center;justify-content:space-between;gap:8px}
 p{color:var(--muted);margin:0 0 6px;font-size:12px;line-height:1.45}
 details{border:1px solid var(--line);border-radius:7px;padding:6px 10px;background:var(--panel)}
@@ -90,12 +121,9 @@ button:disabled{opacity:.48;cursor:not-allowed}
 .proj-inline-lbl{font-size:12px;color:var(--label);font-weight:600;white-space:nowrap}
 .btn-group{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 
-.zone-box{
-  margin-top:9px;padding:10px 11px;border-radius:8px;
-  border:1px solid rgba(255,255,255,.06);background:var(--panel)
-}
-.zone-title{font-size:12px;font-weight:700;color:#d6e3f5;margin:0 0 7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
-.zone-title-left{display:inline-flex;align-items:center;gap:6px}
+.zone-title{font-size:12px;font-weight:700;color:#d6e3f5;margin:0 0 7px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.zone-title-left{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.zone-title-right{display:inline-flex;align-items:center;gap:6px}
 .zone-sub{font-size:11px;font-weight:500;color:var(--hint)}
 
 .field-with-browse{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center}
@@ -106,8 +134,34 @@ button:disabled{opacity:.48;cursor:not-allowed}
   display:flex;align-items:center;justify-content:space-between;gap:8px;
   border:1px solid var(--line);border-radius:7px;padding:6px 9px;background:var(--row)
 }
-.extra-main{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
-.extra-main .path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal}
+.extra-main{display:flex;align-items:center;gap:6px;min-width:0;flex:1;flex-wrap:wrap}
+.extra-main .path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:normal;max-width:100%}
+.vpath{
+  display:inline-flex;align-items:center;padding:1px 6px;border-radius:5px;
+  font:10.5px ui-monospace,Consolas,monospace;color:#9cc5ff;
+  background:rgba(91,157,255,.10);border:1px solid rgba(91,157,255,.22);white-space:nowrap
+}
+.proot-card{
+  display:grid;gap:6px;border:1px solid var(--line);border-radius:8px;
+  padding:8px 10px;background:var(--row)
+}
+.proot-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.proot-chips{display:flex;flex-wrap:wrap;gap:5px;padding-top:4px;border-top:1px dashed rgba(255,255,255,.06)}
+.proot-chip{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;
+  border:1px solid rgba(255,255,255,.08);background:#0c111b;color:#cfd9e8;
+  font-size:11px;font-weight:500;cursor:pointer;transition:border-color .12s,background .12s
+}
+.proot-chip:hover{border-color:rgba(91,157,255,.45);background:rgba(91,157,255,.12);color:#fff}
+.kind-dot{width:6px;height:6px;border-radius:999px;display:inline-block;flex:0 0 auto;background:#7b88a1}
+.kind-dot.godot{background:#6bcf8e}
+.kind-dot.node{background:#5b9dff}
+.kind-dot.python{background:#f0c14d}
+.kind-dot.git{background:#c792ea}
+.sel-compact{flex:1;min-width:0;max-width:420px;height:32px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 10px}
+.chk-stack{display:grid;gap:6px;margin-top:6px}
+.chk-row{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer}
+.chk-row.sub{font-size:12px;color:var(--muted);padding-left:20px}
 .extra-actions{display:flex;gap:5px;flex:0 0 auto}
 .extra-add{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px}
 
@@ -144,57 +198,65 @@ button:disabled{opacity:.48;cursor:not-allowed}
 <script src="/claudebridge-shell.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a class="on" href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
 </nav>
 <main>
   <div class="page-top">
-    <h1>目录与设置</h1>
+    <div>
+      <h1>目录与设置</h1>
+      <p class="lead">管理本机项目目录、共享目录、聊天记录保存位置，以及桌面端启动方式。</p>
+    </div>
+    <div class="top-stats" aria-label="目录统计概览">
+      <span class="stat-pill acc"><span>自动发现</span><b id="statAutoCount">—</b></span>
+      <span class="stat-pill ok"><span>共享资源</span><b id="statSharedCount">—</b></span>
+      <span class="stat-pill"><span>默认项目</span><b id="statProjCount">—</b></span>
+    </div>
   </div>
 
-  <!-- 左栏：多项目与工作目录（主目录 + 多个关联子目录） -->
+  <div class="settings-col">
+  <!-- 左上栏：授权目录与项目发现（① 项目总目录 + ② 共享资源目录为主；默认工作区折叠收底） -->
   <div class="card" id="paths">
-    <h2>项目目录配置 <span class="tag ok" id="projCountBadge">1 个项目</span></h2>
-    <div class="proj-bar" id="projectTabs" aria-label="项目切换列表"></div>
+    <h2>授权目录与项目发现 <span class="tag ok" id="projCountBadge">1 个项目</span></h2>
 
-    <div class="proj-inline">
-      <label class="proj-inline-lbl" for="inpProjName">项目名称</label>
-      <input type="text" id="inpProjName" placeholder="例如：默认项目 / 后端服务" maxlength="40" spellcheck="false"/>
-      <div class="btn-group">
-        <button type="button" class="sm" id="btnSetActiveProj">设为激活</button>
-        <button type="button" class="sm danger" id="btnDelProj">删除</button>
+    <div class="zone-box zone-auto">
+      <div class="zone-title">
+        <span class="zone-title-left"><strong>① 项目总目录</strong><span class="tag" id="projRootsCountBadge">0 个</span></span>
+        <span class="zone-title-right">
+          <span class="zone-sub">新建项目实时自动挂载</span>
+          <button type="button" class="sm" id="btnRefreshProjRoots" title="刷新已配置项目总目录下的新建子项目">重新扫描</button>
+        </span>
+      </div>
+      <p class="hint" style="margin:0 0 7px">配置常用项目父目录（如 D:\Projects），后续在其下新建的任意项目文件夹会自动挂载并被 VPS Claude 实时识别，无需手动添加。</p>
+      <div class="extra-list" id="projRootsList" aria-live="polite"></div>
+      <div class="extra-add">
+        <input type="text" id="inpProjRootNew" placeholder="输入或浏览添加项目总目录（回车添加）" spellcheck="false" autocomplete="off"/>
+        <button type="button" class="sm" id="btnPickProjRoot" title="浏览本机目录">浏览…</button>
+        <button type="button" class="sm" id="btnProjRootAdd">添加</button>
       </div>
     </div>
 
-    <div class="zone-box">
+    <div class="zone-box zone-shared">
       <div class="zone-title">
-        <span class="zone-title-left"><strong>① 项目主目录</strong></span>
+        <span class="zone-title-left"><strong>② 共享资源目录</strong><span class="tag" id="extraCountBadge">0 个</span></span>
+        <span class="zone-sub">全项目共享可读</span>
       </div>
-      <div class="field-with-open">
-        <input type="text" id="inpWork" placeholder="D:\Projects\my-app" spellcheck="false"/>
-        <button type="button" class="sm" id="btnPickWork" title="浏览本机目录">浏览…</button>
-        <button type="button" class="sm" id="btnOpenWork" title="在资源管理器中打开">打开</button>
-      </div>
-    </div>
-
-    <div class="zone-box">
-      <div class="zone-title">
-        <span class="zone-title-left"><strong>② 关联子目录</strong><span class="tag" id="extraCountBadge">0 个</span></span>
-        <span class="zone-sub">跨目录授权</span>
-      </div>
+      <p class="hint" style="margin:0 0 7px">配置后对所有项目（含新建项目与 AionUi 对话）全局共享可读，无需重复挂载。</p>
       <div class="extra-list" id="extraList" aria-live="polite"></div>
       <div class="extra-add">
-        <input type="text" id="inpExtraNew" placeholder="输入或浏览添加关联子目录路径（回车添加）" spellcheck="false" autocomplete="off"/>
+        <input type="text" id="inpExtraNew" placeholder="输入或浏览添加共享资源或关联子目录（回车添加）" spellcheck="false" autocomplete="off"/>
         <button type="button" class="sm" id="btnPickExtra" title="浏览本机目录">浏览…</button>
         <button type="button" class="sm" id="btnExtraAdd">添加</button>
       </div>
@@ -204,53 +266,46 @@ button:disabled{opacity:.48;cursor:not-allowed}
       </details>
     </div>
 
+    <details class="default-ws-fold" id="defaultWorkspaceFold">
+      <summary>
+        <span class="default-ws-sum-left">
+          <span class="default-ws-chevron" aria-hidden="true">▸</span>
+          <span>默认工作区 /workspace（可选 · 兼容 CloudCLI）</span>
+        </span>
+        <span class="vpath" id="defaultWsPreview">—</span>
+      </summary>
+      <div class="default-ws-body">
+        <div class="proj-bar" id="projectTabs" aria-label="项目切换列表" style="margin-bottom:2px"></div>
+        <div class="proj-inline">
+          <label class="proj-inline-lbl" for="inpProjName">项目名称</label>
+          <input type="text" id="inpProjName" placeholder="例如：默认项目 / 后端服务" maxlength="40" spellcheck="false"/>
+          <div class="btn-group">
+            <button type="button" class="sm" id="btnSetActiveProj">设为激活</button>
+            <button type="button" class="sm danger" id="btnDelProj">删除</button>
+          </div>
+        </div>
+        <div class="zone-box zone-project" style="margin-top:0">
+          <div class="zone-title">
+            <span class="zone-title-left"><strong>默认主目录</strong></span>
+          </div>
+          <div class="field-with-open">
+            <input type="text" id="inpWork" placeholder="D:\Projects\my-app" spellcheck="false"/>
+            <button type="button" class="sm" id="btnPickWork" title="浏览本机目录">浏览…</button>
+            <button type="button" class="sm" id="btnOpenWork" title="在资源管理器中打开">打开</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <div class="save-bar">
       <button type="button" class="primary" id="btnSavePaths">保存项目目录</button>
+      <span class="tag warn" id="pathsDirtyBadge" hidden>有未保存更改</span>
       <span class="okmsg" id="pathsOk"></span>
       <span class="err" id="pathsErr"></span>
     </div>
   </div>
 
-  <!-- 右上栏：聊天记录存储（独立分区） + 关闭按钮行为 -->
-  <div class="card" id="chatsCard">
-    <h2>聊天记录存储 <span class="tag">独立分区</span></h2>
-    <div class="field-with-browse">
-      <input type="text" id="inpChats" placeholder="D:\ClaudeChats" spellcheck="false"/>
-      <button type="button" class="sm" id="btnPickChats" title="浏览本机目录">浏览…</button>
-    </div>
-    <div class="row">
-      <button type="button" class="primary sm" id="btnSaveChats">保存聊天目录</button>
-      <button type="button" class="sm" id="btnOpenChats">打开目录</button>
-      <button type="button" class="sm" id="btnSyncChats">同步历史对话</button>
-      <span class="tag" id="chatsCountBadge">会话：—</span>
-      <span class="okmsg" id="chatsOk" style="margin:0"></span>
-      <span class="err" id="chatsErr" style="margin:0"></span>
-    </div>
-
-    <div class="sep"></div>
-    <div class="path dim" id="chatsRoot">本机根目录：读取中…</div>
-    <div id="chatsList" class="chat-node-list"><span class="hint">正在读取节点挂载状态…</span></div>
-
-    <div class="sep"></div>
-    <div id="shellCloseCard">
-      <div class="sub-sec-hd"><span>关闭按钮行为</span></div>
-      <div class="proj-inline">
-        <label class="proj-inline-lbl" for="selCloseAction">关闭时</label>
-        <select id="selCloseAction" style="flex:1;min-width:0;max-width:420px;height:32px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:inherit;padding:0 10px">
-          <option value="ask">每次询问</option>
-          <option value="tray">最小化到系统托盘</option>
-          <option value="exit">直接退出软件</option>
-        </select>
-        <div class="btn-group">
-          <button type="button" class="primary sm" id="btnSaveCloseAction">保存</button>
-        </div>
-      </div>
-      <span class="okmsg" id="closeActionOk" style="margin:4px 0 0"></span>
-      <span class="err" id="closeActionErr" style="margin:4px 0 0"></span>
-    </div>
-  </div>
-
-  <!-- 右下栏：节点与 CloudCLI 隧道（含折叠诊断信息） -->
+  <!-- 左下栏：节点与 CloudCLI 隧道（含折叠诊断信息） -->
   <div class="card" id="nodes">
     <h2>节点与 CloudCLI 隧道</h2>
     <div class="tunnel-card">
@@ -274,6 +329,85 @@ button:disabled{opacity:.48;cursor:not-allowed}
       <p class="err" id="err"></p>
     </details>
   </div>
+  </div>
+
+  <div class="settings-col">
+  <!-- 右上栏：聊天记录存储 -->
+  <div class="card" id="chatsCard">
+    <h2>聊天记录保存位置</h2>
+    <div class="field-with-browse">
+      <input type="text" id="inpChats" placeholder="D:\ClaudeChats" spellcheck="false"/>
+      <button type="button" class="sm" id="btnPickChats" title="浏览本机目录">浏览…</button>
+    </div>
+    <div class="row">
+      <button type="button" class="primary sm" id="btnSaveChats">保存聊天目录</button>
+      <button type="button" class="sm" id="btnOpenChats">打开目录</button>
+      <button type="button" class="sm" id="btnSyncChats">同步历史对话</button>
+      <span class="tag" id="chatsCountBadge">会话：—</span>
+      <span class="okmsg" id="chatsOk" style="margin:0"></span>
+      <span class="err" id="chatsErr" style="margin:0"></span>
+    </div>
+
+    <div class="sep"></div>
+    <div class="path dim" id="chatsRoot">本机根目录：读取中…</div>
+    <div class="hint" id="chatsAutoSyncInfo" style="margin:4px 0 8px">后台每 10 分钟自动增量同步（无 20 MB 上限，64 MB 分块断点续传）。</div>
+    <div id="chatsList" class="chat-node-list"><span class="hint">正在读取节点挂载状态…</span></div>
+
+    <details class="mini-tech" id="coldArchiveBox" style="margin-top:10px">
+      <summary>VPS 大对话冷归档（本机全量保留）</summary>
+      <div class="row" style="margin:8px 0 6px">
+        <button type="button" class="sm" id="btnScanColdArchive">扫描 VPS 大对话</button>
+        <span class="hint" id="coldArchiveStatus">扫描 VPS 上 >= 20 MB 的大对话及仅本机保留的归档项。</span>
+      </div>
+      <div id="coldArchiveList" style="font-size:12px"></div>
+    </details>
+  </div>
+
+  <!-- 右下栏：桌面窗口与启动设置（独立卡片） -->
+  <div class="card" id="desktopPrefsCard">
+    <h2>桌面窗口与启动设置</h2>
+    <div id="shellCloseCard">
+      <div class="sub-sec-hd"><span>关闭按钮行为</span></div>
+      <div class="proj-inline">
+        <label class="proj-inline-lbl" for="selCloseAction">关闭时</label>
+        <select id="selCloseAction" class="sel-compact">
+          <option value="ask">每次询问</option>
+          <option value="tray">最小化到系统托盘</option>
+          <option value="exit">直接退出软件</option>
+        </select>
+        <div class="btn-group">
+          <button type="button" class="primary sm" id="btnSaveCloseAction">保存</button>
+        </div>
+      </div>
+      <span class="okmsg" id="closeActionOk" style="margin:4px 0 0"></span>
+      <span class="err" id="closeActionErr" style="margin:4px 0 0"></span>
+    </div>
+
+    <div class="sep"></div>
+    <div id="autoStartCard">
+      <div class="sub-sec-hd">
+        <span>开机自动启动</span>
+        <span class="tag" id="autoStartBadge">检测中</span>
+      </div>
+      <div class="chk-stack">
+        <label class="chk-row">
+          <input type="checkbox" id="chkAutoStartEnabled"/>
+          <span>Windows 登录时自动启动云桥台</span>
+        </label>
+        <label class="chk-row sub">
+          <input type="checkbox" id="chkAutoStartMinimized" checked/>
+          <span>启动后静默收进系统托盘（推荐）</span>
+        </label>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button type="button" class="primary sm" id="btnSaveAutoStart">保存</button>
+        <span class="okmsg" id="autoStartOk" style="margin:0"></span>
+        <span class="err" id="autoStartErr" style="margin:0"></span>
+      </div>
+      <div class="hint" id="autoStartHint" style="margin-top:4px"></div>
+    </div>
+  </div>
+  </div>
 </main>
 <script>
 function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c];});}
@@ -296,12 +430,51 @@ var activeProjectId='proj_default';
 var editingProjectId='proj_default';
 var extraDirs=[];
 var extraEntries=[];
+var projectRoots=[];
+var projectRootEntries=[];
+var pathsDirty=false;
 var chatsStatusLoaded=false;
+
+function setPathsDirty(on){
+  pathsDirty=!!on;
+  var b=document.getElementById('pathsDirtyBadge');
+  if(b) b.hidden=!pathsDirty;
+}
+
+function updateTopStats(){
+  var sp=document.getElementById('statProjCount');
+  var ss=document.getElementById('statSharedCount');
+  var sa=document.getElementById('statAutoCount');
+  if(sp) sp.textContent=String(projects.length||0);
+  if(ss){
+    var pool={};
+    projects.forEach(function(p){
+      (p&&Array.isArray(p.subDirs)?p.subDirs:[]).forEach(function(sd){ if(sd) pool[pathKey(sd)]=1; });
+    });
+    (extraDirs||[]).forEach(function(d){ if(d) pool[pathKey(d)]=1; });
+    ss.textContent=String(Object.keys(pool).length);
+  }
+  if(sa){
+    var totalDisc=0;
+    (projectRootEntries||[]).forEach(function(r){ totalDisc+=(Number(r&&r.childCount)||0); });
+    sa.textContent=totalDisc>0?String(totalDisc):String(projectRoots.length||0);
+  }
+}
 
 function getEditingProject(){
   var p=projects.find(function(x){return x.id===editingProjectId;});
   if(!p && projects.length){ p=projects[0]; editingProjectId=p.id; }
   return p||null;
+}
+
+function updateDefaultWsPreview(){
+  var el=document.getElementById('defaultWsPreview');
+  if(!el) return;
+  var act=projects.find(function(x){return x.id===activeProjectId;})||projects[0]||null;
+  var wd=stripQuotes(document.getElementById('inpWork')?document.getElementById('inpWork').value:'');
+  var previewPath=(editingProjectId===activeProjectId && wd)?wd:((act&&act.mainDir)||wd||'');
+  el.textContent=previewPath||'未设置';
+  el.title=previewPath||'未设置默认 /workspace';
 }
 
 function flushEditingProjectFromInputs(){
@@ -310,6 +483,7 @@ function flushEditingProjectFromInputs(){
   p.name=(document.getElementById('inpProjName').value||'').trim()||p.name||'默认项目';
   p.mainDir=stripQuotes(document.getElementById('inpWork').value);
   p.subDirs=extraDirs.slice();
+  updateDefaultWsPreview();
 }
 
 function updateAddDirTechSummary(addDirShell, linkCount){
@@ -352,6 +526,7 @@ function loadProjectIntoInputs(p){
   extraEntries=extraDirs.map(function(d){return {path:d};});
   renderProjectTabs();
   renderExtraList();
+  updateDefaultWsPreview();
   updateAddDirTechSummary('', null);
   probeAllExtrasForCurrent();
 }
@@ -516,9 +691,141 @@ wireBrowse('btnPickChats','inpChats','选择聊天记录目录');
     finally{ btn.disabled=false; }
   };
 })();
+(function(){
+  var btn=document.getElementById('btnPickProjRoot');
+  var inp=document.getElementById('inpProjRootNew');
+  if(!btn||!inp) return;
+  btn.onclick=async function(){
+    showErr('pathsErr',''); showOk('pathsOk','');
+    btn.disabled=true;
+    try{
+      var p=await pickFolder('选择项目总目录', stripQuotes(inp.value));
+      if(p){ inp.value=p; addProjRootFromInput(); }
+    }catch(e){ showErr('pathsErr',String(e.message||e)); }
+    finally{ btn.disabled=false; }
+  };
+})();
+
+function renderProjectRoots(){
+  var box=document.getElementById('projRootsList');
+  var badge=document.getElementById('projRootsCountBadge');
+  if(badge){
+    badge.textContent=projectRoots.length+' 个';
+    badge.className='tag'+(projectRoots.length?' ok':'');
+  }
+  updateTopStats();
+  if(!box) return;
+  if(!projectRoots.length){
+    box.innerHTML='<p class="hint" style="margin:0">暂未设置项目总目录；添加常用父目录后，新建子项目将自动挂载识别。</p>';
+    return;
+  }
+  var byPath={};
+  (projectRootEntries||[]).forEach(function(e){ if(e&&e.path) byPath[pathKey(e.path)]=e; });
+  box.innerHTML=projectRoots.map(function(d,i){
+    var meta=byPath[pathKey(d)]||null;
+    var virt=meta&&meta.virtualPath?('<span class="vpath" title="VPS 虚拟路径">'+esc(meta.virtualPath)+'</span>'):'';
+    var stateTag='<span class="tag warn">待保存扫描</span>';
+    if(meta){
+      if(meta.exists===false){
+        stateTag='<span class="tag bad" title="本机未找到该路径">不存在</span>';
+      }else{
+        stateTag='<span class="tag ok">已发现 '+(meta.childCount||0)+' 个子项目</span>';
+      }
+    }
+    var chipsHtml='';
+    if(meta && meta.exists!==false){
+      var kids=Array.isArray(meta.children)?meta.children:[];
+      if(kids.length){
+        chipsHtml='<div class="proot-chips">'+kids.map(function(c){
+          var kCls=esc(c.kind||'dir');
+          var tip=(c.virtualPath?c.virtualPath+' · ':'')+(c.path||'');
+          return '<button type="button" class="proot-chip" data-child-path="'+esc(c.path)+'" title="'+esc(tip)+'">'
+            +'<i class="kind-dot '+kCls+'"></i><span>'+esc(c.name)+'</span></button>';
+        }).join('')+(meta.truncated?('<span class="tag">+'+(Number(meta.childCount)-kids.length)+' 更多</span>'):'')+'</div>';
+      }else{
+        chipsHtml='<div class="proot-chips"><span class="hint" style="margin:0">暂无一级子项目（在其下新建文件夹后将自动出现）</span></div>';
+      }
+    }
+    return '<div class="proot-card" data-i="'+i+'">'
+      +'<div class="proot-head">'
+      +'<div class="extra-main"><span class="path" title="'+esc(d)+'">'+esc(d)+'</span>'+virt+stateTag+'</div>'
+      +'<div class="extra-actions">'
+      +'<button type="button" class="sm" data-act="open">打开</button>'
+      +'<button type="button" class="sm" data-act="del">删除</button>'
+      +'</div></div>'
+      +chipsHtml
+      +'</div>';
+  }).join('');
+  box.querySelectorAll('.proot-card').forEach(function(row){
+    var i=Number(row.getAttribute('data-i'));
+    row.querySelector('[data-act="open"]').onclick=async function(){
+      try{
+        await api('/api/open-local-path',{method:'POST',body:JSON.stringify({path:projectRoots[i],pendingExtra:projectRoots[i]})});
+      }catch(e){ showErr('pathsErr',String(e.message||e)); }
+    };
+    row.querySelector('[data-act="del"]').onclick=function(){
+      var gone=projectRoots.splice(i,1)[0];
+      var gk=pathKey(gone);
+      projectRootEntries=projectRootEntries.filter(function(e){ return e&&pathKey(e.path)!==gk; });
+      setPathsDirty(true);
+      renderProjectRoots();
+      showOk('pathsOk','已移除项目总目录（点「保存项目目录」生效）');
+    };
+    row.querySelectorAll('.proot-chip[data-child-path]').forEach(function(chip){
+      chip.onclick=async function(){
+        var cp=chip.getAttribute('data-child-path');
+        if(!cp) return;
+        try{
+          await api('/api/open-local-path',{method:'POST',body:JSON.stringify({path:cp,pendingExtra:cp})});
+        }catch(e){ showErr('pathsErr',String(e.message||e)); }
+      };
+    });
+  });
+}
+
+function addProjRootFromInput(){
+  showErr('pathsErr',''); showOk('pathsOk','');
+  var inp=document.getElementById('inpProjRootNew');
+  var v=stripQuotes(inp?inp.value:'');
+  if(!v){ showErr('pathsErr','请输入项目总目录绝对路径'); return; }
+  if(!/^[A-Za-z]:[\\/]/.test(v) && !v.startsWith('/') && !v.startsWith('\\\\')){
+    showErr('pathsErr','项目总目录必须是本机绝对路径');
+    return;
+  }
+  v=v.replace(/[\\/]+$/,'');
+  if(/^[A-Za-z]:$/.test(v) || !v || v==='/' || /^\\\\[^\\]+\\[^\\]+$/.test(v)){
+    showErr('pathsErr','不能直接将整盘根目录设为项目总目录');
+    return;
+  }
+  var key=pathKey(v);
+  if(projectRoots.some(function(d){return pathKey(d)===key;})){
+    showErr('pathsErr','该目录已在项目总目录列表中');
+    return;
+  }
+  projectRoots.push(v);
+  if(inp) inp.value='';
+  setPathsDirty(true);
+  renderProjectRoots();
+  showOk('pathsOk','已加入项目总目录（记得点「保存项目目录」生效）');
+}
+document.getElementById('btnProjRootAdd').onclick=addProjRootFromInput;
+document.getElementById('inpProjRootNew').addEventListener('keydown',function(ev){
+  if(ev.key==='Enter'){ ev.preventDefault(); addProjRootFromInput(); }
+});
+document.getElementById('btnRefreshProjRoots').onclick=async function(){
+  var btn=this; btn.disabled=true;
+  showErr('pathsErr',''); showOk('pathsOk','');
+  try{
+    await loadUiPrefs();
+    showOk('pathsOk','已重新扫描项目总目录');
+  }catch(e){
+    showErr('pathsErr',String(e.message||e));
+  }finally{ btn.disabled=false; }
+};
 
 function renderExtraList(){
   var box=document.getElementById('extraList');
+  updateTopStats();
   if(!extraDirs.length){
     box.innerHTML='<p class="hint" style="margin:0">暂未添加关联子目录，可在下方输入或浏览添加。</p>';
     updateAddDirTechSummary('', null);
@@ -529,6 +836,8 @@ function renderExtraList(){
   box.innerHTML=extraDirs.map(function(d,i){
     var meta=byPath[pathKey(d)]||{};
     var tip=meta.linkRel?('映射位置：主目录/'+meta.linkRel):'保存后建立 _extra_dirs 映射';
+    var virt=meta.virtualPath?('<span class="vpath" title="VPS 虚拟路径">'+esc(meta.virtualPath)+'</span>'):'';
+    var sharedBadge='<span class="tag ok" title="对所有项目全局共享可读">全项目共享</span>';
     var stateTag='<span class="tag warn">待校验</span>';
     if(meta.exists===false){
       stateTag='<span class="tag bad" title="本机未找到该路径">不存在</span>';
@@ -540,7 +849,7 @@ function renderExtraList(){
       stateTag='<span class="tag ok" title="'+esc(tip)+'">已映射</span>';
     }
     return '<div class="extra-row" data-i="'+i+'">'
-      +'<div class="extra-main"><span class="path" title="'+esc(d)+'">'+esc(d)+'</span>'+stateTag+'</div>'
+      +'<div class="extra-main"><span class="path" title="'+esc(d)+'">'+esc(d)+'</span>'+virt+sharedBadge+stateTag+'</div>'
       +'<div class="extra-actions">'
       +'<button type="button" class="sm" data-act="open">打开</button>'
       +'<button type="button" class="sm" data-act="del">删除</button>'
@@ -559,6 +868,7 @@ function renderExtraList(){
       var gk=pathKey(gone);
       extraEntries=extraEntries.filter(function(e){ return e&&pathKey(e.path)!==gk; });
       flushEditingProjectFromInputs();
+      setPathsDirty(true);
       renderProjectTabs();
       renderExtraList();
       showOk('pathsOk','已移除子目录（点「保存项目目录」生效）');
@@ -576,7 +886,8 @@ async function probeExtraPath(p){
     var idx=extraDirs.findIndex(function(d){return pathKey(d)===pathKey(p)||pathKey(d)===pk;});
     if(idx>=0) extraDirs[idx]=j.path;
     var ei=extraEntries.findIndex(function(e){return e&&(pathKey(e.path)===pathKey(p)||pathKey(e.path)===pk);});
-    var row={ path:j.path, exists:!!j.exists, alias:j.alias||null, linkRel:j.linkRel||null, linked:false };
+    var prevLinked=ei>=0 && extraEntries[ei] && !!extraEntries[ei].linked;
+    var row={ path:j.path, exists:!!j.exists, alias:j.alias||null, linkRel:j.linkRel||null, linked:prevLinked };
     if(ei>=0) extraEntries[ei]=Object.assign({},extraEntries[ei],row);
     else extraEntries.push(row);
   }catch(_e){ /* keep 待校验 */ }
@@ -611,6 +922,7 @@ async function addExtraFromInput(){
   extraEntries.push({ path:v, exists:null, alias:null, linkRel:null });
   document.getElementById('inpExtraNew').value='';
   flushEditingProjectFromInputs();
+  setPathsDirty(true);
   renderProjectTabs();
   renderExtraList();
   showOk('pathsOk','已加入关联子目录（记得点「保存项目目录」生效）');
@@ -623,7 +935,12 @@ document.getElementById('inpExtraNew').addEventListener('keydown',function(ev){
 });
 document.getElementById('inpProjName').addEventListener('input',function(){
   var p=getEditingProject();
+  setPathsDirty(true);
   if(p){ p.name=(this.value||'').trim()||'未命名项目'; renderProjectTabs(); }
+});
+document.getElementById('inpWork').addEventListener('input',function(){
+  setPathsDirty(true);
+  updateDefaultWsPreview();
 });
 
 async function loadUiPrefs(){
@@ -670,6 +987,12 @@ async function loadUiPrefs(){
     }
     renderProjectTabs();
     renderExtraList();
+    projectRoots=Array.isArray(j.projectRoots)?j.projectRoots.slice():(Array.isArray(p.projectRoots)?p.projectRoots.slice():[]);
+    projectRootEntries=Array.isArray(j.projectRootEntries)?j.projectRootEntries.slice():[];
+    renderProjectRoots();
+    updateDefaultWsPreview();
+    setPathsDirty(false);
+    updateTopStats();
 
     var closeAct=(p.closeAction||'ask');
     var selClose=document.getElementById('selCloseAction');
@@ -700,6 +1023,21 @@ function renderChats(j){
   }
   if(!document.getElementById('inpChats').value.trim() && j.chatsRoot){
     document.getElementById('inpChats').value=j.chatsRoot;
+  }
+  var autoEl=document.getElementById('chatsAutoSyncInfo');
+  if(autoEl){
+    var au=j.autoSync||{};
+    if(au.running){
+      var prog=(au.completedFiles||0)+'/'+(au.totalFiles||0);
+      var mb=((au.transferredBytes||0)/1048576).toFixed(1);
+      autoEl.textContent='正在后台增量同步（'+prog+'，已传 '+mb+' MB）'+(au.currentFile?('：'+au.currentFile):'…');
+    } else if(au.finishedAt){
+      var ts=new Date(au.finishedAt).toLocaleString();
+      var sm=au.lastSummary||{};
+      autoEl.textContent='后台每 10 分钟自动增量同步（无 20 MB 上限） · 上次：'+ts+(sm.scanned!=null?('（扫描 '+sm.scanned+'，更新 '+(sm.syncedFiles||0)+'）'):'')+(au.lastError?(' · 提示：'+au.lastError):'');
+    } else {
+      autoEl.textContent='后台每 10 分钟自动增量同步（无 20 MB 上限，64 MB 分块断点续传）。';
+    }
   }
   var rows=(j.statuses||[]);
   if(!rows.length){
@@ -841,10 +1179,12 @@ document.getElementById('btnSavePaths').onclick=async function(){
   try{
     var out=await api('/api/ui-prefs',{method:'POST',body:JSON.stringify({
       projects:projects,
+      projectRoots:projectRoots,
       activeProjectId:activeProjectId,
       awaitRemoteSync:true
     })});
-    showOk('pathsOk',out.note||'已保存全部项目目录');
+    setPathsDirty(false);
+    showOk('pathsOk',out.note||'已同步项目与总目录配置');
     await Promise.allSettled([loadUiPrefs(), loadDashboard()]);
   }catch(e){
     showErr('pathsErr',String(e.message||e));
@@ -878,6 +1218,88 @@ document.getElementById('btnSaveCloseAction').onclick=async function(){
   }finally{ btn.disabled=false; }
 };
 
+function renderAutoStartState(j){
+  var badge=document.getElementById('autoStartBadge');
+  var chkOn=document.getElementById('chkAutoStartEnabled');
+  var chkMin=document.getElementById('chkAutoStartMinimized');
+  var btn=document.getElementById('btnSaveAutoStart');
+  var hint=document.getElementById('autoStartHint');
+  if(!badge || !chkOn || !chkMin) return;
+  var supported=!(j && j.supported===false);
+  chkOn.disabled=!supported;
+  if(btn) btn.disabled=!supported;
+  if(!supported){
+    badge.textContent='暂不支持';
+    badge.className='tag';
+    chkOn.checked=false;
+    chkMin.checked=true;
+    chkMin.disabled=true;
+    if(hint) hint.textContent='当前仅 Windows 支持注册开机自动启动。';
+    return;
+  }
+  var on=!!(j && j.enabled);
+  chkOn.checked=on;
+  chkMin.checked=(j && j.startMinimized!==false);
+  chkMin.disabled=!on;
+  if(on && j && j.stalePath){
+    badge.textContent='路径已变更';
+    badge.className='tag warn';
+  }else{
+    badge.textContent=on?'已开启':'未开启';
+    badge.className=on?'tag ok':'tag';
+  }
+  if(hint){
+    if(on && j && j.stalePath){
+      hint.textContent='当前注册路径已过期，点击保存可更新为：'+(j.targetPath||'');
+    }else if(j && j.targetPath){
+      hint.textContent=(on?'启动目标：':'开启后将注册：')+j.targetPath;
+    }else{
+      hint.textContent='';
+    }
+  }
+}
+
+async function loadAutoStart(){
+  showErr('autoStartErr','');
+  try{
+    var j=await api('/api/system/auto-start');
+    renderAutoStartState(j);
+  }catch(e){
+    var badge=document.getElementById('autoStartBadge');
+    if(badge){ badge.textContent='读取失败'; badge.className='tag bad'; }
+    showErr('autoStartErr','无法读取开机启动状态：'+(e&&e.message||e));
+  }
+}
+
+(function wireAutoStartUi(){
+  var chkOn=document.getElementById('chkAutoStartEnabled');
+  var chkMin=document.getElementById('chkAutoStartMinimized');
+  var btn=document.getElementById('btnSaveAutoStart');
+  if(chkOn && chkMin){
+    chkOn.onchange=function(){ chkMin.disabled=!chkOn.checked; };
+  }
+  if(btn){
+    btn.onclick=async function(){
+      showErr('autoStartErr',''); showOk('autoStartOk','');
+      btn.disabled=true;
+      try{
+        var enabled=!!(chkOn && chkOn.checked);
+        var startMinimized=!(chkMin && chkMin.checked===false);
+        var out=await api('/api/system/auto-start',{
+          method:'POST',
+          body:JSON.stringify({ enabled:enabled, startMinimized:startMinimized })
+        });
+        renderAutoStartState(out);
+        showOk('autoStartOk',out.note||(enabled?'已开启开机自动启动':'已关闭开机自动启动'));
+      }catch(e){
+        showErr('autoStartErr',String(e&&e.message||e));
+      }finally{
+        btn.disabled=false;
+      }
+    };
+  }
+})();
+
 document.getElementById('btnOpenWork').onclick=async function(){
   try{ await openLocal(stripQuotes(document.getElementById('inpWork').value)); }catch(e){ showErr('pathsErr',String(e.message||e)); }
 };
@@ -892,7 +1314,12 @@ document.getElementById('btnSyncChats').onclick=async function(){
     if(!out.ok) throw new Error(out.error||'同步失败');
     var badge=document.getElementById('chatsCountBadge');
     if(badge && out.totalSessions!=null) badge.textContent='会话：'+out.totalSessions;
-    showOk('chatsOk','已同步 '+(out.syncedFiles||0)+' 个文件，本机共 '+(out.totalSessions||0)+' 段对话');
+    if(out.running || out.backgroundContinued){
+      showOk('chatsOk','已在后台分块增量同步（支持断点续传），可继续使用');
+      setTimeout(function(){ loadChats().catch(function(){}); }, 3500);
+    } else {
+      showOk('chatsOk','已同步 '+(out.syncedFiles||0)+' 个文件，本机共 '+(out.totalSessions||0)+' 段对话');
+    }
     await loadChats();
   }catch(e){
     showErr('chatsErr','同步历史对话失败：'+(e.message||e));
@@ -900,6 +1327,90 @@ document.getElementById('btnSyncChats').onclick=async function(){
     btn.disabled=false; btn.textContent=old||'同步历史对话';
   }
 };
+async function loadColdArchiveCandidates(){
+  var stEl=document.getElementById('coldArchiveStatus');
+  var listEl=document.getElementById('coldArchiveList');
+  var btn=document.getElementById('btnScanColdArchive');
+  if(btn) btn.disabled=true;
+  if(stEl) stEl.textContent='正在扫描 VPS 大对话与本机校验状态…';
+  try{
+    var j=await api('/api/claude-chats/archive/candidates');
+    if(!j.ok) throw new Error(j.error||'扫描失败');
+    var remote=j.remoteLarge||[];
+    var localOnly=j.offloadedOnly||[];
+    var html='';
+    if(!remote.length && !localOnly.length){
+      html='<p class="hint">当前没有 >= 20 MB 的大对话。</p>';
+    } else {
+      if(remote.length){
+        html+='<div style="margin:6px 0 4px;font-weight:600">VPS 上的大对话（'+remote.length+' 个）</div>';
+        html+=remote.map(function(it){
+          var stateTag=it.isActive
+            ? '<span class="tag warn">运行中</span>'
+            : (it.syncedComplete ? '<span class="tag ok">已同步可移出</span>' : '<span class="tag">待追平</span>');
+          var actBtn=it.isActive
+            ? ''
+            : ' <button type="button" class="sm" data-offload="'+esc(it.rel)+'">安全移出 VPS</button>';
+          var sid=String(it.sessionId||'').slice(0,8);
+          return '<div class="chat-node-row" style="padding:6px 0">'
+            +'<div class="chat-node-meta"><div><b>'+esc(sid)+'…</b> '+stateTag+' · '+esc(it.sizeMb)+' MB'+(it.toolResultsMb>0?('（缓存 '+esc(it.toolResultsMb)+' MB）'):'')+'</div>'
+            +'<div class="path dim">'+esc(it.projectDir||'')+'</div></div>'
+            +'<div class="btn-group">'+actBtn+'</div></div>';
+        }).join('');
+      }
+      if(localOnly.length){
+        html+='<div style="margin:10px 0 4px;font-weight:600">仅本机保留的冷归档（'+localOnly.length+' 个）</div>';
+        html+=localOnly.map(function(it){
+          var sid=String(it.sessionId||'').slice(0,8);
+          return '<div class="chat-node-row" style="padding:6px 0">'
+            +'<div class="chat-node-meta"><div><b>'+esc(sid)+'…</b> <span class="tag">本机归档</span> · '+esc(it.localSizeMb)+' MB</div>'
+            +'<div class="path dim">'+esc(it.projectDir||'')+'</div></div>'
+            +'<div class="btn-group"><button type="button" class="sm" data-restore="'+esc(it.rel)+'">推回 VPS 续聊</button></div></div>';
+        }).join('');
+      }
+    }
+    if(listEl){
+      listEl.innerHTML=html;
+      listEl.querySelectorAll('button[data-offload]').forEach(function(b){
+        b.onclick=async function(){
+          var rel=b.getAttribute('data-offload');
+          if(!confirm('确认将此对话安全移出 VPS 吗？\n系统会先追平增量并校验远端与本机 SHA256 完全一致，本机将永久保留完整副本。')) return;
+          b.disabled=true; b.textContent='校验移出中…';
+          showErr('chatsErr',''); showOk('chatsOk','');
+          try{
+            var r=await api('/api/claude-chats/archive/offload',{method:'POST',body:JSON.stringify({relPaths:[rel]})});
+            var first=(r.results||[])[0]||{};
+            if(!r.ok && !first.ok) throw new Error(first.error||'移出失败');
+            showOk('chatsOk','已安全移出 VPS，释放 '+(r.freedMb||first.freedMb||0)+' MB（本机已完整保留）');
+            await loadColdArchiveCandidates();
+          }catch(e){ showErr('chatsErr','移出失败：'+(e.message||e)); }
+          finally{ b.disabled=false; b.textContent='安全移出 VPS'; }
+        };
+      });
+      listEl.querySelectorAll('button[data-restore]').forEach(function(b){
+        b.onclick=async function(){
+          var rel=b.getAttribute('data-restore');
+          b.disabled=true; b.textContent='推回中…';
+          showErr('chatsErr',''); showOk('chatsOk','');
+          try{
+            var r=await api('/api/claude-chats/archive/restore',{method:'POST',body:JSON.stringify({relPath:rel})});
+            if(!r.ok) throw new Error(r.error||'推回失败');
+            showOk('chatsOk','已校验推回 VPS（'+(r.mb||0)+' MB），可继续续聊');
+            await loadColdArchiveCandidates();
+          }catch(e){ showErr('chatsErr','推回失败：'+(e.message||e)); }
+          finally{ b.disabled=false; b.textContent='推回 VPS 续聊'; }
+        };
+      });
+    }
+    if(stEl) stEl.textContent='VPS 大对话 '+remote.length+' 个，仅本机冷归档 '+localOnly.length+' 个。';
+  }catch(e){
+    if(stEl) stEl.textContent='扫描失败：'+(e.message||e);
+  }finally{
+    if(btn) btn.disabled=false;
+  }
+}
+var btnScanCold=document.getElementById('btnScanColdArchive');
+if(btnScanCold) btnScanCold.onclick=loadColdArchiveCandidates;
 document.getElementById('btnCloudTunnel').onclick=async function(){
   var btn=this; btn.disabled=true; btn.textContent='连接中…'; showErr('nodeErr','');
   try{
@@ -947,7 +1458,7 @@ async function loadDiag(){
 }
 
 (async function(){
-  await Promise.allSettled([loadDiag(), loadUiPrefs(), loadDashboard(), loadChats()]);
+  await Promise.allSettled([loadDiag(), loadUiPrefs(), loadAutoStart(), loadDashboard(), loadChats()]);
   if(location.hash==='#paths' || location.hash==='#nodes' || location.hash==='#chatsCard'){
     var t=document.getElementById(location.hash.slice(1));
     if(t) try{ t.scrollIntoView({block:'start'}); }catch(_e){}

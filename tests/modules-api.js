@@ -145,7 +145,8 @@ async function main() {
     const listed = await request(uiPort, { reqPath: '/api/modules' });
     assert.equal(listed.status, 200);
     assert.equal(listed.json && listed.json.ok, true);
-    assert.equal((listed.json.modules || []).length, 7);
+    assert.equal((listed.json.modules || []).length, 6, 'friday must be shielded from /api/modules by default');
+    assert.equal((listed.json.modules || []).some((m) => m.id === 'friday'), false);
     assert.ok(listed.json.acp && typeof listed.json.acp === 'object');
 
     const toggleOff = await request(uiPort, {
@@ -172,10 +173,11 @@ async function main() {
       reqPath: '/api/modules/friday/toggle',
       body: { enabled: true },
     });
-    assert.equal(toggleFriday.status, 200);
-    assert.equal(toggleFriday.json.workbenchMode, 'friday');
-    assert.equal(toggleFriday.json.modules.cloudcli.enabled, false);
-    assert.equal(toggleFriday.json.modules.friday.enabled, true);
+    assert.equal(toggleFriday.status, 404, 'friday toggle API must return 404 when shielded');
+    assert.equal(toggleFriday.json && toggleFriday.json.error, 'friday_disabled');
+
+    const fridayApi = await request(uiPort, { reqPath: '/api/friday/status' });
+    assert.equal(fridayApi.status, 404, '/api/friday/* must return 404 when shielded');
 
     const toggleOn = await request(uiPort, {
       method: 'POST',
@@ -183,9 +185,9 @@ async function main() {
       body: { enabled: true },
     });
     assert.equal(toggleOn.status, 200);
-    assert.equal(toggleOn.json.workbenchMode, 'both');
+    assert.equal(toggleOn.json.workbenchMode, 'cloudcli');
     assert.equal(toggleOn.json.modules.cloudcli.enabled, true);
-    assert.equal(toggleOn.json.modules.friday.enabled, true);
+    assert.equal(toggleOn.json.modules.friday.enabled, false);
 
     const unknown = await request(uiPort, {
       method: 'POST',
@@ -223,6 +225,41 @@ async function main() {
       try { k.kill(); } catch { /* ignore */ }
     }
   }
+
+  // Unit test: statusCacheMs + statusTimeoutMs + pending fallback
+  const moduleRegistry = require('../server/module-registry');
+  let callsDefault = 0;
+  const regDefault = moduleRegistry.createRegistry({
+    getPrefs: () => ({ modules: { 'acp-bridge': { enabled: true } } }),
+    getAcpStatus: async () => { callsDefault += 1; return { n: callsDefault }; },
+  });
+  await regDefault.listWithStatus();
+  await regDefault.listWithStatus();
+  assert.equal(callsDefault, 2, 'default registry must not cache');
+
+  let callsCached = 0;
+  const regCached = moduleRegistry.createRegistry({
+    statusCacheMs: 8000,
+    statusTimeoutMs: 40,
+    getPrefs: () => ({ modules: { 'acp-bridge': { enabled: true } } }),
+    getAcpStatus: async () => {
+      callsCached += 1;
+      await new Promise((r) => setTimeout(r, 90));
+      return { n: callsCached };
+    },
+  });
+  const first = await regCached.listWithStatus();
+  const acpFirst = first.modules.find((m) => m.id === 'acp-bridge');
+  assert.equal(acpFirst.health, 'pending');
+  await new Promise((r) => setTimeout(r, 110));
+  const second = await regCached.listWithStatus();
+  const acpSecond = second.modules.find((m) => m.id === 'acp-bridge');
+  assert.equal(acpSecond.health, 'ok');
+  assert.equal(acpSecond.status.n, 1);
+  const third = await regCached.listWithStatus();
+  assert.equal(third.modules.find((m) => m.id === 'acp-bridge').status.n, 1);
+  assert.equal(callsCached, 1, 'cached status should avoid duplicate slow calls');
+  console.log('modules-registry cache/timeout: ok');
 }
 
 main().catch((err) => {

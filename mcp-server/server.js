@@ -20,15 +20,19 @@
  */
 
 const http = require('node:http');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const { StringDecoder } = require('node:string_decoder');
 
 const cfg = require('../config');
 const privacy = require('./privacy-shield');
 const { createLocalJobManager } = require('./local-jobs');
+const { createLocalMcpProxy } = require('./local-mcp-proxy');
+const { buildSpawnSpec } = require('./lazy-mcp-stdio-proxy');
+const rtkWrap = require('./rtk-wrap');
 let uiPrefs = null;
 try {
   uiPrefs = require('../server/ui-prefs');
@@ -142,10 +146,10 @@ function resolveAuthorizedLocalPath(inputPath = '', opts = {}) {
   const activeRoot = (ws && ws.rawPath) || getActiveWorkDir() || roots[0].rawPath;
   const raw = String(inputPath || '').trim();
 
-  // 拒绝 .ssh 路径段（防止读到 host_ed25519 等私钥）
+  // 拒绝 .ssh 与私钥/证书等隐私保护路径
   const rawNorm = raw.replace(/\\/g, '/');
-  if (/(^|\/)\.ssh(\/|$)/i.test(rawNorm) || /(^|[\\/])\.ssh([\\/]|$)/i.test(raw)) {
-    throw new Error('拒绝访问：禁止访问 .ssh 路径段。');
+  if (privacy.isBlockedSecretPath(raw) || /(^|\/)\.ssh(\/|$)/i.test(rawNorm) || /(^|[\\/])\.ssh([\\/]|$)/i.test(raw)) {
+    throw new Error('拒绝访问：路径命中隐私/私钥保护规则（禁止访问 .ssh、密钥、证书与敏感目录）。');
   }
   if (!opts.allowChats && (rawNorm === '/chats' || rawNorm.startsWith('/chats/'))) {
     throw new Error('拒绝访问：聊天目录请使用 local_chats_* 工具，不能经通用代码文件工具读取。');
@@ -174,8 +178,8 @@ function resolveAuthorizedLocalPath(inputPath = '', opts = {}) {
   }
 
   const candNorm = String(candidate).replace(/\\/g, '/');
-  if (/(^|\/)\.ssh(\/|$)/i.test(candNorm)) {
-    throw new Error('拒绝访问：禁止访问 .ssh 路径段。');
+  if (privacy.isBlockedSecretPath(candidate) || /(^|\/)\.ssh(\/|$)/i.test(candNorm)) {
+    throw new Error('拒绝访问：路径命中隐私/私钥保护规则（禁止访问 .ssh、密钥、证书与敏感目录）。');
   }
 
   const lexicalAllowed = roots.some((r) => isPathWithinRoot(candidate, r.rawPath) || isPathWithinRoot(candidate, r.realPath));
@@ -188,8 +192,8 @@ function resolveAuthorizedLocalPath(inputPath = '', opts = {}) {
   if (fs.existsSync(candidate)) {
     let realTarget = candidate;
     try { realTarget = fs.realpathSync(candidate); } catch { realTarget = candidate; }
-    if (/(^|[\\/])\.ssh([\\/]|$)/i.test(String(realTarget))) {
-      throw new Error('拒绝访问：禁止访问 .ssh 路径段。');
+    if (privacy.isBlockedSecretPath(realTarget) || /(^|[\\/])\.ssh([\\/]|$)/i.test(String(realTarget))) {
+      throw new Error('拒绝访问：路径命中隐私/私钥保护规则（禁止访问 .ssh、密钥、证书与敏感目录）。');
     }
     const realAllowed = roots.some((r) => isPathWithinRoot(realTarget, r.realPath) || isPathWithinRoot(realTarget, r.rawPath));
     if (!realAllowed) {
@@ -291,13 +295,21 @@ function resolveDevBin(kind) {
   const map = {
     python: process.platform === 'win32' ? ['python.exe', 'python', 'py.exe', 'py'] : ['python3', 'python'],
     node: process.platform === 'win32' ? ['node.exe', 'node'] : ['node'],
+    npm: process.platform === 'win32' ? ['npm.cmd', 'npm'] : ['npm'],
+    npx: process.platform === 'win32' ? ['npx.cmd', 'npx'] : ['npx'],
+    uv: process.platform === 'win32' ? ['uv.exe', 'uv'] : ['uv'],
+    uvx: process.platform === 'win32' ? ['uvx.exe', 'uvx'] : ['uvx'],
     git: process.platform === 'win32' ? ['git.exe', 'git'] : ['git'],
     ffmpeg: process.platform === 'win32' ? ['ffmpeg.exe', 'ffmpeg'] : ['ffmpeg'],
     dotnet: process.platform === 'win32' ? ['dotnet.exe', 'dotnet'] : ['dotnet'],
   };
   const names = map[k];
-  if (!names) throw new Error(`不支持的开发工具种类：${kind}（仅 python/git/node/ffmpeg/dotnet）`);
-  const hit = whichOnPath(names);
+  if (!names) throw new Error(`不支持的开发工具种类：${kind}（仅 python/git/node/npm/npx/uv/uvx/ffmpeg/dotnet）`);
+  let hit = whichOnPath(names);
+  if (!hit && (k === 'uv' || k === 'uvx')) {
+    const localBin = path.join(os.homedir(), '.local', 'bin', process.platform === 'win32' ? `${k}.exe` : k);
+    if (fs.existsSync(localBin)) hit = localBin;
+  }
   if (!hit) throw new Error(`本机未找到 ${k} 可执行文件（请安装并确保在 PATH 中）`);
   return hit;
 }
@@ -635,39 +647,78 @@ function runCommand(cmd, args, options = {}) {
     ...(options.extraEnv || {}),
   });
   const stdio = isBgSsh ? 'ignore' : ['ignore', 'pipe', 'pipe'];
+  const spec = buildSpawnSpec(cmd, args);
   return new Promise((resolve) => {
-    const child = options.showWindow
-      ? spawn(cmd, args, { /* intentional-gui */
-        cwd,
-        windowsHide: false,
-        shell: false,
-        env,
-        stdio,
-      })
-      : spawn(cmd, args, {
-        cwd,
-        windowsHide: true,
-        shell: false,
-        env,
-        stdio,
-      });
+    let child;
+    try {
+      child = options.showWindow
+        ? spawn(spec.command, spec.args, { /* intentional-gui */
+          cwd,
+          windowsHide: false,
+          shell: false,
+          env,
+          stdio,
+          ...(spec.spawnOptions || {}),
+        })
+        : spawn(spec.command, spec.args, {
+          cwd,
+          windowsHide: true,
+          shell: false,
+          env,
+          stdio,
+          ...(spec.spawnOptions || {}),
+        });
+    } catch (err) {
+      resolve({ exitCode: -1, stdout: '', stderr: err && err.message ? err.message : String(err), timedOut: false });
+      return;
+    }
     let stdout = '';
     let stderr = '';
     let timedOut = false;
+    const MAX_CMD_OUTPUT_CHARS = 16 * 1024 * 1024;
+    const stdoutDecoder = new StringDecoder('utf8');
+    const stderrDecoder = new StringDecoder('utf8');
     const timer = setTimeout(() => {
       timedOut = true;
-      child.kill('SIGTERM');
+      if (process.platform === 'win32' && child.pid) {
+        try {
+          execFile('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
+        } catch { /* ignore */ }
+      }
+      try { child.kill('SIGTERM'); } catch { /* ignore */ }
     }, timeoutMs);
 
-    if (child.stdout) child.stdout.on('data', (d) => { stdout += d.toString(); });
-    if (child.stderr) child.stderr.on('data', (d) => { stderr += d.toString(); });
+    if (child.stdout) {
+      child.stdout.on('error', () => {});
+      child.stdout.on('data', (d) => {
+        if (stdout.length >= MAX_CMD_OUTPUT_CHARS) return;
+        const txt = Buffer.isBuffer(d) ? stdoutDecoder.write(d) : String(d);
+        stdout = (stdout + txt).slice(0, MAX_CMD_OUTPUT_CHARS);
+      });
+    }
+    if (child.stderr) {
+      child.stderr.on('error', () => {});
+      child.stderr.on('data', (d) => {
+        if (stderr.length >= MAX_CMD_OUTPUT_CHARS) return;
+        const txt = Buffer.isBuffer(d) ? stderrDecoder.write(d) : String(d);
+        stderr = (stderr + txt).slice(0, MAX_CMD_OUTPUT_CHARS);
+      });
+    }
     child.on('error', (err) => {
       clearTimeout(timer);
+      const outTail = stdoutDecoder.end();
+      const errTail = stderrDecoder.end();
+      if (outTail && stdout.length < MAX_CMD_OUTPUT_CHARS) stdout = (stdout + outTail).slice(0, MAX_CMD_OUTPUT_CHARS);
+      if (errTail && stderr.length < MAX_CMD_OUTPUT_CHARS) stderr = (stderr + errTail).slice(0, MAX_CMD_OUTPUT_CHARS);
       resolve({ exitCode: -1, stdout, stderr: stderr + '\n' + err.message, timedOut });
     });
-    child.on('close', (code) => {
+    child.on('close', (code, signal) => {
       clearTimeout(timer);
-      resolve({ exitCode: code ?? 0, stdout, stderr, timedOut });
+      const outTail = stdoutDecoder.end();
+      const errTail = stderrDecoder.end();
+      if (outTail && stdout.length < MAX_CMD_OUTPUT_CHARS) stdout = (stdout + outTail).slice(0, MAX_CMD_OUTPUT_CHARS);
+      if (errTail && stderr.length < MAX_CMD_OUTPUT_CHARS) stderr = (stderr + errTail).slice(0, MAX_CMD_OUTPUT_CHARS);
+      resolve({ exitCode: code == null ? (timedOut || signal ? -1 : 0) : code, stdout, stderr, timedOut });
     });
   });
 }
@@ -827,7 +878,7 @@ const TOOLS = [
   {
     name: 'local_job_start',
     description:
-      '启动本机后台任务并立即返回 job_id（<100ms，永不触发客户端 60s 超时）。kind=godot_cli|godot_capture|blender_python|dev。长耗时 Godot 烘焙/性能测试请用本工具 + local_job_status(wait_sec≤25)，可用 exclusive_tag 防重复启动。',
+      '启动本机任务并默认短等快返（wait_sec=15，上限 25）：短任务 1–15 秒内一次返回退出码与输出（godot_capture 可直接带回帧图），无需再调 local_job_status；超时长任务返回 state=running 与 job_id 再轮询；传 wait_sec=0 立即返回 job_id。kind=godot_cli|godot_capture|blender_python|dev，可用 exclusive_tag 防重复启动。',
     inputSchema: {
       type: 'object',
       properties: {
@@ -838,6 +889,9 @@ const TOOLS = [
         cwd: { type: 'string', description: '授权沙箱工作目录。' },
         show_window: { type: 'boolean', description: '是否显示窗口（godot_capture 默认 true）。' },
         max_duration_sec: { type: 'number', description: '最大运行秒数（默认 300，最大 900）。' },
+        wait_sec: { type: 'number', description: '可选：启动后短等快返秒数（默认 15，上限 25，设 0 立即返回 job_id）。' },
+        include_images: { type: 'boolean', description: '可选：godot_capture 快返完成时是否附带抽帧图片（默认 true）。' },
+        watch_paths: { type: 'array', items: { type: 'string' }, description: '可选：快返完成时一并核查的虚拟路径列表。' },
         exclusive_tag: { type: 'string', description: '可选；同 tag 已有 running 任务则复用其 job_id，不重复拉起。' },
         scene: { type: 'string', description: 'godot_capture：启动场景。' },
         frames: { type: 'number', description: 'godot_capture：帧数。' },
@@ -907,14 +961,14 @@ const TOOLS = [
   {
     name: 'local_view_image',
     description:
-      '只读查看授权目录内的图片（png/jpg/jpeg/webp），自动缩放到 max_dim、剥离 EXIF/文本元数据，并以 MCP image 块返回。禁止用于桌面截图或系统 UI。',
+      '只读查看授权目录内的单张或多张图片（png/jpg/jpeg/webp，每次最多 4 张），自动缩放到 max_dim、压缩超重 PNG、剥离 EXIF/文本元数据，并以 MCP image 块返回。禁止用于桌面截图或系统 UI。',
     inputSchema: {
       type: 'object',
       properties: {
-        path: { type: 'string', description: '图片虚拟路径（/workspace/... 或 /extra/<alias>/...）。' },
-        max_dim: { type: 'number', description: '可选：最大边长像素（默认 1600）。' },
+        path: { type: 'string', description: '单张图片虚拟路径（/workspace/... 或 /extra/<alias>/...）。' },
+        paths: { type: 'array', items: { type: 'string' }, maxItems: 4, description: '可选：一次查看多张图片虚拟路径（最多 4 张），减少审图往返轮次。' },
+        max_dim: { type: 'number', description: '可选：最大边长像素（默认 1024；看像素细节可显式传 1600 或 2048）。' },
       },
-      required: ['path'],
     },
   },
   {
@@ -936,11 +990,11 @@ const TOOLS = [
   {
     name: 'local_dev_run',
     description:
-      '在授权沙箱内白名单运行本机开发工具：python / git / node / ffmpeg / dotnet。同步硬上限 50s（赶在 Claude Code ~60s 客户端超时前收尾）。预计超过 30 秒的批处理/清理/构建/测试请改用 local_job_start(kind=dev)+local_job_status。git 仅允许本地只读与暂存子命令，严禁 push/fetch/pull/clone/remote/config/credential。',
+      '在授权沙箱内白名单运行本机开发工具：python / git / node / npm / npx / uv / uvx / ffmpeg / dotnet。同步硬上限 50s（赶在 Claude Code ~60s 客户端超时前收尾）。预计超过 30 秒的批处理/清理/构建/测试请改用 local_job_start(kind=dev)+local_job_status。git 仅允许本地只读与暂存子命令，严禁 push/fetch/pull/clone/remote/config/credential。',
     inputSchema: {
       type: 'object',
       properties: {
-        tool: { type: 'string', enum: ['python', 'git', 'node', 'ffmpeg', 'dotnet'], description: '工具种类。' },
+        tool: { type: 'string', enum: ['python', 'git', 'node', 'npm', 'npx', 'uv', 'uvx', 'ffmpeg', 'dotnet'], description: '工具种类。' },
         args: { type: 'array', items: { type: 'string' }, description: '参数数组（自动映射虚拟路径）。' },
         cwd: { type: 'string', description: '可选：工作目录（必须在授权沙箱内）。' },
         timeout_sec: { type: 'number', description: '可选：超时秒数（默认 45，硬上限 50；超过请用 local_job_start）。' },
@@ -1352,7 +1406,74 @@ const TOOLS = [
       },
     },
   },
+
+  // --- 10. Multi-Agent Model Routing & Telemetry ---
+  {
+    name: 'team_set_member_model',
+    description: '按功能领域、任务档位或直接指定模型与思考强度，热切团队或独立对话成员的运行模型，受四池余额联动与审美保底锁约束。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        team_id: { type: 'string', description: '可选：目标团队 ID；按成员名切换时必须提供以防跨团队串台。' },
+        slot_id: { type: 'string', description: '推荐：目标成员全局唯一 slot_id（从 team_members 获取），精准定位绝不串台。' },
+        conversation_id: { type: 'string', description: '可选：目标成员或单聊 conversation_id。' },
+        target: { type: 'string', description: '优先传成员 slot_id（从 team_members 获取），也可传 conversation_id、assistant_id 或成员名（传成员名时必须同时提供 team_id）。' },
+        domain: { type: 'string', description: '功能领域（核心架构/审美定调/疑难排障/高危审稿/3D与视觉/常规逻辑/严谨逻辑/配表跑测）。' },
+        tier: { type: 'string', description: '可选覆盖档位（light/standard/heavy/flagship 或 轻量/标准/攻坚/旗舰）。' },
+        model: { type: 'string', description: '可选：显式指定模型 ID。' },
+        effort: { type: 'string', description: '可选：思考强度（low/medium/high/xhigh/max）。' },
+        reason: { type: 'string', description: '切换原因简述。' },
+      },
+      required: ['target'],
+    },
+  },
+  {
+    name: 'team_report_task_outcome',
+    description: '上报某类功能任务的实测结果（一次通过、打回返工、升级、超时或审美终审结论），触发实测自学习与动态调档评估。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        domain: { type: 'string', description: '任务功能领域。' },
+        outcome: { type: 'string', enum: ['ok', 'retry', 'escalated', 'timeout', 'aesthetic_pass', 'aesthetic_reject'], description: '实测结果分类。' },
+        tier: { type: 'string', description: '可选：当时使用的档位。' },
+        duration_ms: { type: 'number', description: '可选：任务耗时毫秒。' },
+        note: { type: 'string', description: '可选：补充说明。' },
+      },
+      required: ['domain', 'outcome'],
+    },
+  },
 ];
+
+function postWorkbenchTeamRoles(subPath, body) {
+  return new Promise((resolve, reject) => {
+    const port = cfg.PORT || 3080;
+    const raw = JSON.stringify(body || {});
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: `/api/team-roles${subPath}`,
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${MCP_TOKEN}`,
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(raw),
+      },
+      timeout: 10000,
+    }, (res) => {
+      const chunks = [];
+      res.on('data', (d) => chunks.push(d));
+      res.on('end', () => {
+        const txt = Buffer.concat(chunks).toString('utf8');
+        try { resolve(JSON.parse(txt)); }
+        catch { resolve({ ok: res.statusCode === 200, status: res.statusCode, raw: txt }); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('workbench team-roles request timeout')));
+    req.write(raw);
+    req.end();
+  });
+}
 
 function stripHtmlToText(html = '') {
   return html
@@ -1599,13 +1720,109 @@ async function executeTool(name, args = {}) {
       } catch {}
       const roots = getAuthorizedLocalRoots();
       const chatsRoot = roots.find((r) => r.role === 'chats');
+      const aionProjects = roots
+        .filter((r) => r.role === 'extra' && r.source && r.source.startsWith('aionui'))
+        .map((r) => ({
+          id: `aionui_${r.alias}`,
+          name: r.label || r.alias,
+          main: r.virtual,
+          subDirs: [],
+          source: r.source,
+        }));
+      const aionLabelMap = new Map();
+      if (process.env.CLAUDEBRIDGE_SKIP_AIONUI_DISCOVERY !== '1') {
+        try {
+          const acpBridgeMod = require('../server/acp-bridge');
+          if (acpBridgeMod && typeof acpBridgeMod.discoverAionUiWorkspaces === 'function') {
+            for (const ws of acpBridgeMod.discoverAionUiWorkspaces()) {
+              if (ws && ws.path && ws.name) {
+                aionLabelMap.set(privacy.normalizePathKey(path.resolve(ws.path)), ws.name);
+              }
+            }
+          }
+        } catch {}
+      }
+      const projectRootEntries = roots.filter((r) => r.role === 'extra' && r.isProjectRoot === true);
+      const discoveredProjects = [];
+      const seenDiscoveredVirt = new Set();
+      for (const pr of projectRootEntries) {
+        let children = [];
+        try {
+          children = fs.readdirSync(pr.rawPath, { withFileTypes: true })
+            .sort((a, b) => a.name.localeCompare(b.name))
+            .slice(0, 60);
+        } catch { continue; }
+        for (const d of children) {
+          if (!d || !d.name) continue;
+          const lowerName = d.name.toLowerCase();
+          if (
+            d.name.startsWith('.')
+            || lowerName === 'node_modules'
+            || lowerName === '_extra_dirs'
+            || /^_(?:backup|archive|tmp|temp)/i.test(lowerName)
+            || /_(?:backup|archive)$/i.test(lowerName)
+          ) {
+            continue;
+          }
+          const childFull = path.join(pr.rawPath, d.name);
+          if (privacy.isBlockedSecretPath(childFull)) continue;
+          let isDir = d.isDirectory();
+          if (!isDir) {
+            try { isDir = fs.statSync(childFull).isDirectory(); } catch { isDir = false; }
+          }
+          if (!isDir) continue;
+          let kind = 'dir';
+          try {
+            if (fs.existsSync(path.join(childFull, 'project.godot'))) kind = 'godot';
+            else if (fs.existsSync(path.join(childFull, 'package.json'))) kind = 'node';
+            else if (fs.existsSync(path.join(childFull, 'pyproject.toml')) || fs.existsSync(path.join(childFull, 'requirements.txt'))) kind = 'python';
+            else if (fs.existsSync(path.join(childFull, '.git'))) kind = 'git';
+          } catch {}
+          const virtPath = privacy.toVirtualPath(childFull, roots);
+          if (seenDiscoveredVirt.has(virtPath)) continue;
+          seenDiscoveredVirt.add(virtPath);
+          const teamLabel = aionLabelMap.get(privacy.normalizePathKey(path.resolve(childFull)));
+          const item = {
+            name: d.name,
+            path: virtPath,
+            parentRoot: pr.virtual,
+            kind,
+          };
+          if (teamLabel) item.label = teamLabel;
+          discoveredProjects.push(item);
+        }
+      }
+      const sharedResources = roots
+        .filter((r) => r.role === 'extra' && r.shared === true)
+        .map((r) => {
+          const preferredAlias = r.unicodeAlias || r.alias;
+          const item = {
+            alias: preferredAlias,
+            path: `/extra/${preferredAlias}`,
+            scope: 'all-projects',
+            shared: true,
+          };
+          if (r.unicodeAlias && r.unicodeAlias !== r.alias) item.asciiPath = r.virtual;
+          return item;
+        });
       return JSON.stringify({
         codeLocation: '100% local on user disk; zero code stored on VPS',
         virtualRoots: {
           workspace: '/workspace',
-          extras: roots.filter((r) => r.role === 'extra').map((r) => ({ alias: r.alias, path: r.virtual })),
+          extras: roots.filter((r) => r.role === 'extra').map((r) => {
+            const item = { alias: r.alias, path: r.virtual };
+            if (r.label) item.label = r.label;
+            if (r.source) item.source = r.source;
+            if (r.isProjectRoot) item.isProjectRoot = true;
+            if (r.shared) item.shared = true;
+            if (r.unicodeAlias) item.unicodePath = `/extra/${r.unicodeAlias}`;
+            return item;
+          }),
           chats: chatsRoot ? '/chats' : null,
         },
+        sharedResources,
+        projectRoots: projectRootEntries.map((r) => ({ alias: r.alias, path: r.virtual })),
+        discoveredProjects,
         activeProject: {
           id: active.id,
           name: active.name,
@@ -1620,7 +1837,7 @@ async function executeTool(name, args = {}) {
           name: p.name,
           main: privacy.toVirtualPath(p.mainDir, roots),
           subDirs: (p.subDirs || []).map((sd) => privacy.toVirtualPath(sd, roots)),
-        })),
+        })).concat(aionProjects),
         authorizedRoots: roots.map((r) => r.virtual),
         topLevelEntries,
         privacyShield: true,
@@ -1656,6 +1873,7 @@ async function executeTool(name, args = {}) {
           }
           const rel = relBase ? `${relBase}/${d.name}` : d.name;
           const full = path.join(dir, d.name);
+          if (privacy.isBlockedSecretPath(full)) continue;
           if (d.isDirectory()) {
             lines.push(`[DIR]  ${rel}/`);
             if (depth < maxDepth && !d.isSymbolicLink()) {
@@ -1779,6 +1997,7 @@ async function executeTool(name, args = {}) {
           const filteredHits = (rg.hits || []).filter((hit) => {
             const rel = String(hit || '').split(':')[0].replace(/\\/g, '/');
             if (!rel) return false;
+            if (privacy.isBlockedSecretPath(path.join(rootTarget, rel))) return false;
             const baseName = rel.split('/').pop() || rel;
             // Empty include globs (work/*probe*, code/e2e*.gd) rely on matchName.
             if (matchName && !matchName(rel, baseName)) return false;
@@ -1816,6 +2035,7 @@ async function executeTool(name, args = {}) {
           for (let i = 0; i < rawList.length; i++) {
             const rel = String(rawList[i] || '').replace(/\\/g, '/');
             if (!rel || seen.has(rel)) continue;
+            if (privacy.isBlockedSecretPath(path.join(rootTarget, rel))) continue;
             if (pathHasSkippedDir(rel, LOCAL_NAME_SEARCH_SKIP_DIRS)) {
               const named = rel.split('/').some((part) => namePatternTargetsDir(namePattern, part));
               if (!named) continue;
@@ -1918,6 +2138,7 @@ async function executeTool(name, args = {}) {
             }
             if (d.isSymbolicLink()) continue;
             const full = path.join(cur.dir, d.name);
+            if (privacy.isBlockedSecretPath(full)) continue;
             let isDir = d.isDirectory();
             let isFile = d.isFile();
             if (!isDir && !isFile) {
@@ -2248,21 +2469,39 @@ async function executeTool(name, args = {}) {
     }
 
     case 'local_view_image': {
-      const imgPath = resolveAuthorizedLocalPath(args.path || '', { mustExist: true });
-      const ext = path.extname(imgPath).toLowerCase();
-      if (!/\.(png|jpe?g|webp)$/i.test(ext)) {
-        throw new Error('仅支持 png / jpg / jpeg / webp 图片');
+      const rawPaths = Array.isArray(args.paths) && args.paths.length > 0
+        ? args.paths.map((x) => String(x || '').trim()).filter(Boolean)
+        : (args.path ? [String(args.path).trim()] : []);
+      if (!rawPaths.length) {
+        throw new Error('请提供 path 或 paths');
       }
-      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1280));
-      const mime = ext === '.webp' ? 'image/webp' : (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png');
-      const img = await loadScaledImageContent(imgPath, ext === '.webp' ? 0 : maxDim, mime, {
-        preferJpegOverBytes: ext === '.png' ? 200 * 1024 : 0,
-      });
-      const virt = privacy.toVirtualPath(imgPath, getAuthorizedLocalRoots());
+      if (rawPaths.length > 4) {
+        throw new Error('单次最多查看 4 张图片');
+      }
+      const maxDim = Math.min(4096, Math.max(64, Number(args.max_dim) || 1024));
+      const roots = getAuthorizedLocalRoots();
+      const virts = [];
+      const images = [];
+      for (const rawPath of rawPaths) {
+        const imgPath = resolveAuthorizedLocalPath(rawPath, { mustExist: true });
+        const ext = path.extname(imgPath).toLowerCase();
+        if (!/\.(png|jpe?g|webp)$/i.test(ext)) {
+          throw new Error('仅支持 png / jpg / jpeg / webp 图片');
+        }
+        const mime = ext === '.webp' ? 'image/webp' : (ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png');
+        const img = await loadScaledImageContent(imgPath, ext === '.webp' ? 0 : maxDim, mime, {
+          preferJpegOverBytes: ext === '.png' ? 120 * 1024 : 0,
+        });
+        virts.push(privacy.toVirtualPath(imgPath, roots));
+        images.push(img);
+      }
+      const headerText = virts.length === 1
+        ? `本地图片预览（已剥离元数据）：${virts[0]}`
+        : `本地批量图片预览（已剥离元数据，共 ${virts.length} 张）：\n${virts.map((v, i) => `${i + 1}. ${v}`).join('\n')}`;
       return {
         __mcp_content: [
-          { type: 'text', text: `本地图片预览（已剥离元数据）：${virt}` },
-          img,
+          { type: 'text', text: headerText },
+          ...images,
         ],
       };
     }
@@ -2322,12 +2561,16 @@ async function executeTool(name, args = {}) {
       if (kind === 'dotnet') cliArgs = assertSafeDotnetArgs(cliArgs);
       const cwd = resolveAuthorizedCwd(args.cwd || '');
       const timeoutMs = syncToolTimeoutMs(args, 5);
-      const res = await runCommand(bin, cliArgs, {
-        cwd, timeoutMs,
-        extraEnv: { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' },
-      });
+      const extraEnv = { PYTHONNOUSERSITE: '1', PYTHONDONTWRITEBYTECODE: '1', PYTHONIOENCODING: 'utf-8' };
+      const inv = rtkWrap.buildRtkInvocation(kind, bin, cliArgs);
+      let usedRtk = inv.wrapped;
+      let res = await runCommand(inv.bin, inv.args, { cwd, timeoutMs, extraEnv });
+      if (usedRtk && res.exitCode === -1 && !res.timedOut) {
+        usedRtk = false;
+        res = await runCommand(bin, cliArgs, { cwd, timeoutMs, extraEnv });
+      }
       const text = [
-        `local_dev_run [${kind}] exitCode=${res.exitCode}${res.timedOut ? ' TIMED_OUT' : ''}`,
+        `local_dev_run [${kind}${usedRtk ? '+rtk' : ''}] exitCode=${res.exitCode}${res.timedOut ? ' TIMED_OUT' : ''}`,
         'STDOUT:',
         res.stdout.slice(-8000),
         'STDERR:',
@@ -2337,7 +2580,8 @@ async function executeTool(name, args = {}) {
     }
 
     case 'local_job_start': {
-      const result = localJobs.start(args || {});
+      const result = await localJobs.start(args || {});
+      if (result && result.__mcp_content) return result;
       return JSON.stringify(result, null, 2);
     }
 
@@ -2968,6 +3212,36 @@ finally:
       return JSON.stringify({ mac_work_dir: dir, files: rows }, null, 2);
     }
 
+    case 'team_set_member_model': {
+      const target = String(args.target || '').trim();
+      const slotId = String(args.slot_id || '').trim();
+      const conversationId = String(args.conversation_id || '').trim();
+      if (!target && !slotId && !conversationId) throw new Error('target / slot_id / conversation_id 至少传一个');
+      const res = await postWorkbenchTeamRoles('/routing/switch', {
+        teamId: args.team_id || '',
+        slotId,
+        conversationId,
+        target,
+        domain: args.domain || '',
+        tier: args.tier || '',
+        model: args.model || '',
+        effort: args.effort || '',
+        reason: args.reason || '',
+      });
+      return JSON.stringify(res, null, 2);
+    }
+
+    case 'team_report_task_outcome': {
+      const res = await postWorkbenchTeamRoles('/routing/feedback', {
+        domainId: args.domain || 'logic_ui',
+        outcome: args.outcome || 'ok',
+        tier: args.tier || '',
+        durationMs: Number(args.duration_ms || 0),
+        note: args.note || '',
+      });
+      return JSON.stringify(res, null, 2);
+    }
+
     default:
       throw new Error(`未知工具: ${name}`);
   }
@@ -3030,8 +3304,17 @@ async function handleJsonRpc(msg) {
         'local_edit_file',
         'local_write_file',
       ]);
+      const DOC_EXT_RE = /\.(?:md|markdown|txt|log|csv|rst|org|rtf)$/i;
+      const isDocTarget = (
+        (toolName === 'local_read_file' || toolName === 'local_edit_file' || toolName === 'local_write_file')
+        && DOC_EXT_RE.test(String(toolArgs.path || '').trim())
+      ) || (
+        toolName === 'local_search_files'
+        && (DOC_EXT_RE.test(String(toolArgs.path || '').trim()) || DOC_EXT_RE.test(String(toolArgs.glob || '').trim()))
+      );
+      const sanitizeMode = (CODE_SANITIZE_TOOLS.has(toolName) && !isDocTarget) ? 'code' : 'strict';
       const sanitizeOk = (t) => privacy.sanitizeForRemoteClaude(String(t), roots, {
-        mode: CODE_SANITIZE_TOOLS.has(toolName) ? 'code' : 'strict',
+        mode: sanitizeMode,
       });
       const sanitizeErr = (t) => privacy.sanitizeForRemoteClaude(String(t), roots, { mode: 'strict' });
       let customNames = [];
@@ -3044,7 +3327,7 @@ async function handleJsonRpc(msg) {
           jsonrpc: '2.0',
           id,
           result: {
-            content: [{ type: 'text', text: sanitizeErr(`Tool Error (${toolName}): 该工具不在安全白名单内，已拒绝（防风控隔离）。`) }],
+            content: [{ type: 'text', text: sanitizeErr(`Tool Error (${toolName}): 该工具不在安全白名单内，已拒绝（安全白名单限制）。`) }],
             isError: true,
           },
         };
@@ -3313,7 +3596,10 @@ const VIEWER_HTML = `<!DOCTYPE html>
 
 if (require.main === module) {
 if (process.argv.includes('--stdio')) {
+  const MAX_STDIO_BUF_CHARS = 32 * 1024 * 1024;
+  const stdinDecoder = new StringDecoder('utf8');
   let buf = '';
+  let dropping = false;
   let inFlight = 0;
   let stdinEnded = false;
   const exitWhenIdle = () => {
@@ -3321,13 +3607,22 @@ if (process.argv.includes('--stdio')) {
     cleanupLocalJobsOnExit();
     process.stdout.write('', () => process.exit(0));
   };
+  process.stdout.on('error', () => {});
+  process.stdin.on('error', () => {
+    stdinEnded = true;
+    exitWhenIdle();
+  });
   process.stdin.on('data', async (chunk) => {
     inFlight += 1;
-    buf += chunk.toString();
+    buf += Buffer.isBuffer(chunk) ? stdinDecoder.write(chunk) : String(chunk || '');
     let idx;
     while ((idx = buf.indexOf('\n')) >= 0) {
       const line = buf.slice(0, idx).trim();
       buf = buf.slice(idx + 1);
+      if (dropping) {
+        dropping = false;
+        continue;
+      }
       if (!line) continue;
       try {
         const msg = JSON.parse(line);
@@ -3337,16 +3632,34 @@ if (process.argv.includes('--stdio')) {
         }
       } catch {}
     }
+    if (buf.length > MAX_STDIO_BUF_CHARS) {
+      buf = '';
+      dropping = true;
+    }
     inFlight -= 1;
     exitWhenIdle();
   });
   // Client disconnected: do not leave background Godot/Blender processes orphaned.
   process.stdin.on('end', () => {
+    const tail = stdinDecoder.end();
+    if (tail && !dropping && (buf.length + tail.length) <= MAX_STDIO_BUF_CHARS) {
+      buf += tail;
+    }
     stdinEnded = true;
     exitWhenIdle();
   });
 } else {
   const sseClients = new Map();
+  const localMcpProxy = createLocalMcpProxy({
+    loadEntries: () => getLocalToolsConfig().localMcps || [],
+    cacheDir: path.join(cfg.TAKT_HOME || cfg.CLAUDEBRIDGE_HOME || path.join(os.homedir(), '.takt-ai'), 'mcp-cache'),
+    sanitizeOutput: (val) => privacy.sanitizeJsonValue(val, getAuthorizedLocalRoots(), { mode: 'strict' }),
+    sanitizeText: (txt) => privacy.sanitizeForRemoteClaude(txt, getAuthorizedLocalRoots(), { mode: 'strict' }),
+    buildEnv: (extra) => privacy.buildSanitizedToolEnv(extra),
+  });
+  process.on('exit', () => { try { localMcpProxy.shutdownAll(); } catch { /* ignore */ } });
+  process.on('SIGINT', () => { try { localMcpProxy.shutdownAll(); } catch { /* ignore */ } process.exit(0); });
+  process.on('SIGTERM', () => { try { localMcpProxy.shutdownAll(); } catch { /* ignore */ } process.exit(0); });
 
   const server = http.createServer(async (req, res) => {
     // No CORS headers on purpose: browsers on other origins must not be able to call this server.
@@ -3357,11 +3670,38 @@ if (process.argv.includes('--stdio')) {
       res.end('Forbidden host');
       return;
     }
+
+    let urlObj;
+    try {
+      urlObj = new URL(req.url || '/', `http://${req.headers.host || '127.0.0.1'}`);
+    } catch {
+      res.writeHead(400, { 'Content-Type': 'text/plain' });
+      res.end('Invalid URL');
+      return;
+    }
+
+    const hasValidMcpToken = () => {
+      const auth = String(req.headers.authorization || '');
+      const supplied = auth.startsWith('Bearer ') ? auth.slice(7).trim() : String(req.headers['x-takt-token'] || urlObj.searchParams.get('token') || '');
+      const a = Buffer.from(supplied);
+      const b = Buffer.from(MCP_TOKEN);
+      return a.length > 0 && a.length === b.length && require('node:crypto').timingSafeEqual(a, b);
+    };
+
     if (req.headers.origin) {
       let originOk = false;
       try {
         const o = new URL(req.headers.origin);
-        originOk = ['127.0.0.1', 'localhost'].includes(o.hostname);
+        const isHttpLocal = (o.protocol === 'http:' || o.protocol === 'https:')
+          && ['127.0.0.1', 'localhost'].includes(o.hostname.toLowerCase());
+        if (isHttpLocal) {
+          const originPort = Number(o.port || (o.protocol === 'https:' ? 443 : 80));
+          const addr = server.address();
+          const mcpPort = Number((addr && addr.port) || PORT || 18765);
+          const hostPort = Number(urlObj.port || mcpPort);
+          const webPort = Number((typeof cfg.port === 'function' ? cfg.port() : cfg.PORT) || 3080);
+          originOk = originPort === mcpPort || originPort === hostPort || originPort === webPort || hasValidMcpToken();
+        }
       } catch {}
       if (!originOk) {
         res.writeHead(403, { 'Content-Type': 'text/plain' });
@@ -3373,26 +3713,34 @@ if (process.argv.includes('--stdio')) {
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Takt-Token');
     }
 
+    if (urlObj.pathname !== '/health' && String(req.headers['sec-fetch-site'] || '').toLowerCase() === 'cross-site') {
+      res.writeHead(403, { 'Content-Type': 'text/plain' });
+      res.end('Forbidden cross-site request');
+      return;
+    }
+
     if (req.method === 'OPTIONS') {
       res.writeHead(204);
       res.end();
       return;
     }
 
-    const urlObj = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
-
     // Security floor: require Bearer token by default. Opt out with CLAUDEBRIDGE_REQUIRE_MCP_TOKEN=0.
-    const isMcpEndpoint = urlObj.pathname === '/mcp' || urlObj.pathname === '/messages' || urlObj.pathname === '/sse';
+    const isMcpEndpoint = urlObj.pathname === '/mcp'
+      || urlObj.pathname === '/messages'
+      || urlObj.pathname === '/sse'
+      || urlObj.pathname.startsWith('/mcp-proxy/');
     if (isMcpEndpoint && cfg.requireMcpToken()) {
-      const auth = String(req.headers.authorization || '');
-      const supplied = auth.startsWith('Bearer ') ? auth.slice(7).trim() : String(req.headers['x-takt-token'] || urlObj.searchParams.get('token') || '');
-      const a = Buffer.from(supplied);
-      const b = Buffer.from(MCP_TOKEN);
-      if (a.length !== b.length || !require('node:crypto').timingSafeEqual(a, b)) {
+      if (!hasValidMcpToken()) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ jsonrpc: '2.0', id: null, error: { code: -32001, message: 'Unauthorized: missing or invalid MCP token' } }));
         return;
       }
+    }
+
+    if (urlObj.pathname.startsWith('/mcp-proxy/')) {
+      await localMcpProxy.handleRequest(req, res, urlObj);
+      return;
     }
 
     if (urlObj.pathname === '/health') {
@@ -3422,7 +3770,43 @@ if (process.argv.includes('--stdio')) {
 
     if (urlObj.pathname === '/remote-desktop' && (req.method === 'POST' || req.method === 'GET')) {
       let rawBody = '';
-      for await (const chunk of req) rawBody += chunk.toString();
+      try {
+        rawBody = await new Promise((resolve, reject) => {
+          const MAX_RD_BODY_BYTES = 64 * 1024;
+          const chunks = [];
+          let total = 0;
+          let done = false;
+          req.on('data', (chunk) => {
+            if (done) return;
+            const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+            total += b.length;
+            if (total > MAX_RD_BODY_BYTES) {
+              done = true;
+              reject(Object.assign(new Error('Body too large'), { statusCode: 413 }));
+              try { req.destroy(); } catch { /* ignore */ }
+              return;
+            }
+            chunks.push(b);
+          });
+          req.on('end', () => {
+            if (done) return;
+            done = true;
+            resolve(Buffer.concat(chunks).toString('utf8'));
+          });
+          req.on('error', (err) => {
+            if (done) return;
+            done = true;
+            reject(err);
+          });
+        });
+      } catch (err) {
+        if (!res.headersSent) {
+          const status = err && err.statusCode === 413 ? 413 : 400;
+          res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, error: status === 413 ? 'body too large' : 'request error' }));
+        }
+        return;
+      }
       let body = {};
       try { body = rawBody ? JSON.parse(rawBody) : {}; } catch {}
       const action = String(body.action || urlObj.searchParams.get('action') || 'start').trim();
@@ -3492,15 +3876,28 @@ if (process.argv.includes('--stdio')) {
     }
 
     if (urlObj.pathname.startsWith('/work/')) {
-      const rel = decodeURIComponent(urlObj.pathname.slice('/work/'.length));
-      let safePath = path.resolve(MAC_WORK_DIR, rel);
-      if (safePath.startsWith(MAC_WORK_DIR) && !fs.existsSync(safePath)) {
+      let rel;
+      try {
+        rel = decodeURIComponent(urlObj.pathname.slice('/work/'.length));
+      } catch {
+        res.writeHead(400, { 'Content-Type': 'text/plain' });
+        res.end('Invalid URI');
+        return;
+      }
+      const workRoot = path.resolve(MAC_WORK_DIR);
+      const realWorkRoot = (() => {
+        try { return fs.realpathSync(workRoot); } catch { return workRoot; }
+      })();
+      const inWork = (p) => p === workRoot || p.startsWith(workRoot + path.sep);
+      const inRealWork = (p) => p === realWorkRoot || p.startsWith(realWorkRoot + path.sep);
+      let safePath = path.resolve(workRoot, rel);
+      if (inWork(safePath) && !fs.existsSync(safePath)) {
         try {
-          const topEntries = fs.readdirSync(MAC_WORK_DIR, { withFileTypes: true });
+          const topEntries = fs.readdirSync(workRoot, { withFileTypes: true });
           for (const ent of topEntries) {
             if (ent.isDirectory() && !ent.name.startsWith('.')) {
-              const cand = path.resolve(MAC_WORK_DIR, ent.name, rel);
-              if (cand.startsWith(MAC_WORK_DIR) && fs.existsSync(cand)) {
+              const cand = path.resolve(workRoot, ent.name, rel);
+              if (inWork(cand) && fs.existsSync(cand)) {
                 safePath = cand;
                 break;
               }
@@ -3508,12 +3905,25 @@ if (process.argv.includes('--stdio')) {
           }
         } catch {}
       }
-      if (!safePath.startsWith(MAC_WORK_DIR) || !fs.existsSync(safePath)) {
+      if (!inWork(safePath) || !fs.existsSync(safePath)) {
         res.writeHead(404);
         res.end('Not found');
         return;
       }
-      const ext = path.extname(safePath).toLowerCase();
+      let realPath = '';
+      try {
+        realPath = fs.realpathSync(safePath);
+      } catch {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      if (!inRealWork(realPath)) {
+        res.writeHead(404);
+        res.end('Not found');
+        return;
+      }
+      const ext = path.extname(realPath).toLowerCase();
       const mimeMap = {
         '.png': 'image/png',
         '.jpg': 'image/jpeg',
@@ -3527,12 +3937,30 @@ if (process.argv.includes('--stdio')) {
       };
       const headers = {
         'Cache-Control': 'no-cache, no-store, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
       };
       if (mimeMap[ext]) {
         headers['Content-Type'] = mimeMap[ext];
       }
-      res.writeHead(200, headers);
-      fs.createReadStream(safePath).pipe(res);
+      if (ext === '.svg' || ext === '.html' || ext === '.htm' || ext === '.xml') {
+        headers['Content-Security-Policy'] = "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox";
+      }
+      const stream = fs.createReadStream(realPath);
+      stream.on('open', () => {
+        if (!res.headersSent) res.writeHead(200, headers);
+        stream.pipe(res);
+      });
+      stream.on('error', () => {
+        if (!res.headersSent) {
+          res.writeHead(404);
+          res.end('Not found');
+        } else if (!res.writableEnded) {
+          try { res.destroy(); } catch { /* ignore */ }
+        }
+      });
+      res.on('close', () => {
+        if (!stream.destroyed) stream.destroy();
+      });
       return;
     }
 
@@ -3841,7 +4269,8 @@ except Exception:
     pass
 egress = ""
 try:
-    rt = subprocess.run(["ip", "route", "get", "160.79.104.10"], capture_output=True, text=True, timeout=2).stdout
+    # Local routing-table lookup only (does not send packets)
+    rt = subprocess.run(["ip", "route", "get", "1.1.1.1"], capture_output=True, text=True, timeout=2).stdout
     m_src = re.search(r"src\\s+(\\S+)", rt)
     egress = m_src.group(1) if m_src else ""
 except Exception:
@@ -3988,7 +4417,7 @@ async function healNodeTunnel(node, refreshRemoteClaudeConfig = false) {
     const sock = nodeTunnelSock(node);
     const legacySock = path.join(SSH_SOCKET_DIR, 'takt-mcp-tunnel.sock');
     await runCommand('ssh', ['-S', sock, '-O', 'exit', node.sshHost], { timeoutMs: 2000 });
-    if (node.id === 'korea-claude') {
+    if (sock !== legacySock && fs.existsSync(legacySock)) {
       await runCommand('ssh', ['-S', legacySock, '-O', 'exit', node.sshHost], { timeoutMs: 1500 });
       try { fs.unlinkSync(legacySock); } catch {}
     }
@@ -4157,7 +4586,7 @@ async function runSystemWatchdogCycle(forceHeal = false) {
 
 function startBridgeAndTunnelWatchdog() {
   if (process.platform === 'win32') {
-    // Windows 下反向隧道由 server/cloudcli-bridge.js 独立托管，不运行 macOS 专属 ControlMaster/pkill 轮询
+    // Windows 下反向隧道由 integrations/cloudcli/cloudcli-bridge.js 独立托管，不运行 macOS 专属 ControlMaster/pkill 轮询
     systemStatusState.mcpStatus = {
       ok: true,
       localMcpOk: true,

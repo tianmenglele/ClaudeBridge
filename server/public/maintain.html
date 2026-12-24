@@ -39,9 +39,9 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;min-width:0}
 .panel h2{margin:0;font-size:13.5px;font-weight:700;color:#8eb6ff;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 #diskGuardPanel{border-color:rgba(91,157,255,.22)}
-#diskGuardPanel .dg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.dg-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
 #diskGuardPanel .dg-card{
-  padding:14px 15px;background:#0d111a;border:1px solid rgba(255,255,255,.07);
+  display:flex;flex-direction:column;padding:14px 15px;background:#0d111a;border:1px solid rgba(255,255,255,.07);
   border-radius:9px;gap:10px;min-height:192px;
 }
 #diskGuardPanel .dg-actions{margin-top:auto;padding-top:4px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -52,6 +52,18 @@ main{flex:1;min-height:0;overflow:auto;padding:16px 20px 22px}
 .tag.A{color:#9ec7ff;border-color:rgba(91,157,255,.38);background:rgba(91,157,255,.1)}
 .tag.B{color:var(--warn);border-color:rgba(240,193,77,.4);background:rgba(240,193,77,.09)}
 .tag.C{color:var(--bad);border-color:rgba(255,142,142,.42);background:rgba(255,142,142,.09)}
+.tag.OK{color:var(--ok);border-color:rgba(107,207,142,.4);background:rgba(107,207,142,.09)}
+
+#aionSessionHealthPanel{border-color:rgba(91,157,255,.22)}
+.ash-stats{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:8px 11px;border-radius:8px;background:#0d111a;border:1px solid var(--line);font-size:12px;color:#c9d6e8}
+.ash-stats b{color:var(--fg)}
+.ash-tbl-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#090d14}
+.ash-tbl{width:100%;border-collapse:collapse;font-size:12px}
+.ash-tbl th,.ash-tbl td{padding:7px 10px;text-align:left;border-bottom:1px solid rgba(255,255,255,.05);white-space:nowrap}
+.ash-tbl th{color:var(--muted);font-weight:650;font-size:11.5px;background:#0d111a}
+.ash-tbl tr:last-child td{border-bottom:none}
+.ash-name{max-width:280px;overflow:hidden;text-overflow:ellipsis}
+.ash-sub{color:var(--muted);font-size:11px;margin-left:6px}
 
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .ip-fields{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -102,15 +114,17 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
 <script src="/claudebridge-i18n.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a class="on" href="/maintain.html">远程维护</a>
-  <a href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -120,16 +134,18 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
     <section class="page-hd">
       <div>
         <h1>远程维护</h1>
+        <p>VPS 磁盘清理与限额、远程桌面隧道，以及高风险高级操作。</p>
       </div>
-      <div class="conn-chip" id="connHint">正在读取连接状态…</div>
+      <div class="conn-chip" id="connHint" style="cursor:pointer" title="点击切换完整/脱敏显示">正在读取连接状态…</div>
     </section>
 
     <div id="diskGuard">
     <section class="panel" id="diskGuardPanel">
       <div class="dg-head">
-        <h2 style="margin:0">VPS 磁盘防满盘治理 <span class="tag" id="dgDiskChip">—</span></h2>
+        <h2 style="margin:0">VPS 磁盘清理与限额 <span class="tag" id="dgDiskChip">—</span></h2>
         <div class="row">
           <button type="button" id="btnDgRefresh">刷新状态</button>
+          <button type="button" id="btnDgQuickClean" title="安全清理旧版 Claude、Chrome/包缓存、过期工具缓存、/tmp、Snap/APT 与归档日志（绝不删除项目与登录态）">一键清理缓存</button>
           <button type="button" class="primary" id="btnDgApplyAll">一键应用全部 3 项</button>
         </div>
       </div>
@@ -167,20 +183,53 @@ dialog .ft{padding:10px 14px;border-top:1px solid var(--line);display:flex;justi
     </section>
     </div>
 
-    <section class="panel">
+    <section class="panel" id="aionSessionHealthPanel">
       <div class="dg-head">
-        <h2>远程桌面 (RDP) 隧道转发</h2>
+        <h2>AionUi 对话体积体检与安全瘦身 <span class="tag" id="ashBadge">—</span></h2>
         <div class="row">
-          <button type="button" class="primary" id="btnRdpFwd">复制 RDP 转发命令</button>
-          <button type="button" id="btnRdpOpen">启动 mstsc · 127.0.0.1:13389</button>
+          <button type="button" id="btnAshRefresh">刷新体检</button>
+          <button type="button" id="btnAshPreview">估算可瘦身</button>
+          <button type="button" class="primary" id="btnAshSlim">一键安全瘦身</button>
         </div>
       </div>
-      <p class="muted" id="launchHint">通过 SSH 回环转发 127.0.0.1:13389 后启动 mstsc 连接 VPS 桌面。</p>
+      <p class="muted">仅清理历史工具调用中的重复副本、内嵌 base64 大图与超长旧输出；对话正文、文件路径、最近 15 条工具调用及团队任务完全保留，操作前自动完整备份。</p>
+      <div class="ash-stats" id="ashSummary">正在读取 AionUi 对话体积…</div>
+      <div class="ash-tbl-wrap" id="ashTableWrap" hidden>
+        <table class="ash-tbl">
+          <thead>
+            <tr>
+              <th>会话 / 成员</th>
+              <th>消息数</th>
+              <th>体积 (MB)</th>
+              <th>内嵌大图占比</th>
+              <th>状态</th>
+            </tr>
+          </thead>
+          <tbody id="ashTbody"></tbody>
+        </table>
+      </div>
+      <details class="takt-fold" id="ashSlimFold" hidden>
+        <summary>查看瘦身预估与执行明细</summary>
+        <pre class="mono" id="ashSlimOut" style="max-height:130px">（尚未执行）</pre>
+      </details>
+    </section>
+
+    <section class="panel" id="rdpPanel">
+      <div class="dg-head">
+        <h2>远程桌面 (RDP) 与免密隧道 <span class="tag" id="rdpStatusTag">检测中</span></h2>
+        <div class="row">
+          <button type="button" class="primary" id="btnRdpAuto">一键打开远程桌面</button>
+          <button type="button" id="btnRdpOpen">隧道直连 · 127.0.0.1:13389</button>
+          <button type="button" class="danger" id="btnRdpStop" hidden>关闭隧道</button>
+          <button type="button" id="btnRdpFwd">复制免密转发命令</button>
+        </div>
+      </div>
+      <p class="muted" id="launchHint">优先复用本机已存桌面档案；或自动建立免密 SSH 隧道并拉起 mstsc 连接 127.0.0.1:13389。</p>
       <pre class="mono" id="launchOut" style="max-height:76px;flex:0 0 auto">（等待读取转发命令…）</pre>
     </section>
 
     <details class="takt-fold" id="highRiskFold">
-      <summary>高风险预演与第三方桥接（IP 核对 / 公网警示 / 远程控制 / Codex 桥接）</summary>
+      <summary>高级与高风险操作（IP 核对 / 公网端口说明 / 远程控制 / Codex 桥接）</summary>
       <div class="grid-2" style="align-items:stretch">
         <section class="panel">
           <h2>出入口 IP 核对 <span class="tag C">C 高风险</span></h2>
@@ -253,7 +302,7 @@ const $=id=>document.getElementById(id);
 function tt(zh,en){ try{ if(window.TaktI18n&&typeof TaktI18n.t==='function') return TaktI18n.t(zh,en); }catch(_e){} return zh; }
 let lastWizardCache=null;
 let lastDiskGuardCache=null;
-function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);}
 async function api(path,opts){
   const r=await fetch(path,Object.assign({headers:{'Content-Type':'application/json','Origin':location.origin}},opts||{}));
   const t=await r.text(); let j; try{j=JSON.parse(t)}catch{j={ok:false,error:t}}
@@ -269,17 +318,27 @@ function postShell(type,payload){
   }catch(_){}
   return false;
 }
-function confirmRisk(title,body){
+function confirmRisk(title,body,opts){
+  const o=opts||{};
   return new Promise(resolve=>{
     $('riskTitle').textContent=title;
     $('riskBody').innerHTML=body;
     const dlg=$('riskDlg');
     const ok=$('riskOk'); const cancel=$('riskCancel');
+    ok.textContent=o.okText||'仍然继续';
+    ok.className=o.okClass||'danger';
     function done(v){ dlg.close(); ok.onclick=null; cancel.onclick=null; resolve(v); }
     ok.onclick=()=>done(true);
     cancel.onclick=()=>done(false);
     dlg.showModal();
   });
+}
+let maintainIpShown = false;
+function maskMaintainHost(h){
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(h || '').trim());
+  if (m) return m[1] + '.*.*.' + m[4];
+  const s = String(h || '');
+  return s.length > 4 ? (s[0] + '***' + s[s.length - 1]) : s;
 }
 function renderConnChip(w){
   const c=w&&w.connection;
@@ -287,8 +346,10 @@ function renderConnChip(w){
   const chip=$('connHint');
   if(!chip) return;
   if(c&&fp){
-    chip.textContent=tt('已连接 ','Linked ')+c.user+'@'+c.host+':'+c.port+tt(' · 指纹已确认',' · fingerprint verified');
+    const hostTxt = maintainIpShown ? c.host : maskMaintainHost(c.host);
+    chip.textContent=tt('已连接 ','Linked ')+c.user+'@'+hostTxt+':'+c.port+tt(' · 指纹已确认',' · fingerprint verified')+(maintainIpShown?'':' · 👁');
     chip.className='conn-chip ok';
+    chip.onclick=()=>{ maintainIpShown=!maintainIpShown; renderConnChip(w); };
   }else if(c){
     chip.textContent=tt('已填连接但未确认指纹 · 请先核对指纹','Connection set · verify host fingerprint');
     chip.className='conn-chip warn';
@@ -296,6 +357,39 @@ function renderConnChip(w){
     chip.textContent=tt('尚未连接 · 请先完成配置向导','Not linked · finish setup wizard');
     chip.className='conn-chip warn';
   }
+}
+function renderRdpStatus(st){
+  const tag=$('rdpStatusTag');
+  const stopBtn=$('btnRdpStop');
+  const active=Boolean(st&&st.tunnelActive);
+  const managedPid=st&&st.managedPid?Number(st.managedPid):0;
+  const prof=st&&st.rdpProfile&&st.rdpProfile.found?st.rdpProfile:null;
+  if(tag){
+    if(active){
+      tag.className='tag OK';
+      tag.textContent='隧道运行中 :13389';
+    }else if(prof){
+      tag.className='tag A';
+      tag.textContent='免密档案就绪';
+    }else{
+      tag.className='tag';
+      tag.textContent='未启动';
+    }
+  }
+  if(stopBtn) stopBtn.hidden=!(active&&managedPid);
+  if(prof&&!active&&$('launchHint')){
+    $('launchHint').textContent='已识别本机免密桌面档案：'+prof.fileName+'（点「一键打开远程桌面」优先使用，或点「隧道直连」后台自动免密建隧道）';
+  }
+}
+async function refreshRdpStatus(){
+  try{
+    const st=await api('/api/maintain/rdp-status');
+    renderRdpStatus(st);
+    if(st&&st.rdpForward){
+      window.__taktLaunch=Object.assign({},window.__taktLaunch||{},{rdpForward:st.rdpForward,rdpTarget:'127.0.0.1:13389'});
+      $('launchOut').textContent=[st.rdpForward,'mstsc → 127.0.0.1:13389'].filter(Boolean).join('\n');
+    }
+  }catch(_e){ /* ignore soft error */ }
 }
 async function refreshConn(){
   try{
@@ -308,6 +402,7 @@ async function refreshConn(){
       $('launchOut').textContent=[h.hints.rdpForward,'mstsc → '+h.hints.rdpTarget].filter(Boolean).join('\n');
       window.__taktLaunch=h.hints;
     }
+    await refreshRdpStatus();
   }catch(e){
     $('connHint').textContent=tt('读取连接失败：','Connection read failed: ')+(e&&e.message||e);
   }
@@ -328,11 +423,40 @@ async function loadFeatures(){
 }
 $('btnRdpFwd').onclick=()=>{
   const cmd=(window.__taktLaunch&&window.__taktLaunch.rdpForward)||'';
-  if(cmd){ navigator.clipboard.writeText(cmd); $('launchHint').textContent='已复制 RDP 转发命令，先开隧道再运行 mstsc'; }
+  if(cmd){ navigator.clipboard.writeText(cmd); $('launchHint').textContent='已复制免密 RDP 转发命令（已自动附带私钥参数）'; }
 };
-$('btnRdpOpen').onclick=()=>{
-  postShell('takt-open-rdp',{host:'127.0.0.1',port:13389});
-  $('launchHint').textContent='已尝试拉起 mstsc 连接 127.0.0.1:13389（请确保已先开启 RDP 转发）';
+async function launchMaintainRdp(btn, mode){
+  const orig=btn.textContent;
+  btn.disabled=true;
+  btn.textContent=mode==='tunnel'?'建隧道并连接…':'连接中…';
+  try{
+    const res=await api('/api/maintain/open-rdp',{method:'POST',body:JSON.stringify({mode})});
+    const via=res.mode==='tunnel'
+      ? ('免密隧道 127.0.0.1:13389'+(res.tunnelReused?'（复用）':'（已自动启动）'))
+      : ((res.rdpProfile&&res.rdpProfile.fileName)||res.target||'直连桌面');
+    $('launchHint').textContent='已打开远程桌面（'+via+'）';
+    await refreshRdpStatus();
+  }catch(e){
+    $('launchHint').textContent='打开远程桌面失败：'+(e&&e.message||e);
+  }finally{
+    btn.disabled=false;
+    btn.textContent=orig;
+  }
+}
+$('btnRdpAuto').onclick=function(){ launchMaintainRdp(this,'auto'); };
+$('btnRdpOpen').onclick=function(){ launchMaintainRdp(this,'tunnel'); };
+$('btnRdpStop').onclick=async function(){
+  const btn=this;
+  btn.disabled=true;
+  try{
+    const res=await api('/api/maintain/stop-rdp-tunnel',{method:'POST',body:'{}'});
+    $('launchHint').textContent=res.tunnelActive?'仍有外部隧道占用 127.0.0.1:13389':'已关闭云桥台托管的 RDP 隧道';
+    await refreshRdpStatus();
+  }catch(e){
+    $('launchHint').textContent='关闭隧道失败：'+(e&&e.message||e);
+  }finally{
+    btn.disabled=false;
+  }
 };
 $('ipRiskAck').onchange=()=>{ $('btnIpApply').disabled=!$('ipRiskAck').checked; };
 $('btnIpPreview').onclick=async()=>{
@@ -390,7 +514,7 @@ function dgCollectOpts(actions){
     cronMinute: Number($('dgCronMinute').value),
   };
 }
-const DG_BTNS = ['btnDgRefresh','btnDgApplyAll','btnDgApplyJournal','btnDgApplyLogrotate','btnDgApplyCron','btnDgPruneNow'];
+const DG_BTNS = ['btnDgRefresh','btnDgQuickClean','btnDgApplyAll','btnDgApplyJournal','btnDgApplyLogrotate','btnDgApplyCron','btnDgPruneNow'];
 function setDiskGuardBusy(busy){
   DG_BTNS.forEach(id => { const el = $(id); if(el) el.disabled = !!busy; });
 }
@@ -486,14 +610,225 @@ async function applyDiskGuard(actions){
     setDiskGuardBusy(false);
   }
 }
+async function runDgQuickCleanup(){
+  setDiskGuardBusy(true);
+  const fold = $('dgOutFold');
+  if(fold) fold.open = true;
+  $('dgOut').textContent = '正在扫描并安全清理 VPS 缓存（Chrome / 旧版 CLI / 过期工具缓存 / 临时文件 / Snap·APT / 日志）…';
+  try{
+    const j = await api('/api/vps/disk-cleanup', { method: 'POST', body: '{}' });
+    const c = (j && j.cleanup) || {};
+    const items = Array.isArray(c.items) ? c.items : [];
+    const lines = [
+      '清理结果：释放 ' + (c.freedMb || 0) + ' MB（' + (c.beforePct ?? '—') + '% → ' + (c.usePct ?? '—') + '%，可用 ' + (c.beforeAvailMb ?? '—') + ' MB → ' + (c.afterAvailMb ?? '—') + ' MB）',
+      '清理旧版 CLI 数：' + (c.removedVersions || 0) + ' · sudo=' + (c.sudoUsed ? '是' : '否'),
+    ];
+    if(items.length){
+      lines.push('分类明细：' + items.map(it => (it.label || it.id) + ' ' + it.freedMb + ' MB').join(' | '));
+    }else{
+      lines.push('分类明细：暂无可安全回收的额外缓存');
+    }
+    if(j && j.disk){
+      const chip = $('dgDiskChip');
+      if(chip){
+        chip.textContent = j.disk.availMb + 'MB 可用 · ' + j.disk.usePct + '%';
+        chip.className = 'tag ' + ((Number(j.disk.usePct) || 0) >= 85 ? 'C' : 'A');
+      }
+    }
+    await refreshDiskGuardStatus();
+    $('dgOut').textContent = lines.join('\n') + '\n\n' + $('dgOut').textContent;
+  }catch(e){
+    $('dgOut').textContent = '一键清理失败：' + (e && e.message || e);
+  }finally{
+    setDiskGuardBusy(false);
+  }
+}
 $('btnDgRefresh').onclick = () => { refreshDiskGuardStatus(); };
+$('btnDgQuickClean').onclick = () => { runDgQuickCleanup(); };
 $('btnDgApplyAll').onclick = () => { applyDiskGuard(['all']); };
 $('btnDgApplyJournal').onclick = () => { applyDiskGuard(['journald']); };
 $('btnDgApplyLogrotate').onclick = () => { applyDiskGuard(['logrotate']); };
 $('btnDgApplyCron').onclick = () => { applyDiskGuard(['cron']); };
 $('btnDgPruneNow').onclick = () => { applyDiskGuard(['pruneNow']); };
 
-loadFeatures().then(refreshConn).then(() => refreshDiskGuardStatus()).catch(e=>{ $('connHint').textContent=e.message||e; });
+let lastSessionHealth = null;
+let lastSlimPreview = null;
+
+function setAshBusy(busy){
+  for(const id of ['btnAshRefresh','btnAshPreview','btnAshSlim']){
+    const el = $(id);
+    if(el) el.disabled = Boolean(busy);
+  }
+}
+
+function renderSessionSummaryLine(){
+  const sumEl = $('ashSummary');
+  if(!sumEl || !lastSessionHealth || lastSessionHealth.available === false || lastSessionHealth.ok === false) return;
+  const sh = lastSessionHealth;
+  const th = sh.thresholds || { warnMb: 30, criticalMb: 100, warnMsgs: 1500 };
+  const pv = lastSlimPreview && lastSlimPreview.ok && lastSlimPreview.available ? lastSlimPreview : null;
+  const estMb = pv ? pv.reclaimableMb : sh.estReclaimableMb;
+  const slimTxt = pv
+    ? ('<b>' + esc(estMb) + ' MB</b>（' + esc(pv.slimableRows) + ' 条旧工具记录）')
+    : (estMb !== undefined ? ('约 <b>' + esc(estMb) + ' MB</b>') : '—');
+  sumEl.innerHTML = '<span>本地库总计：<b>' + esc(sh.dbFileMb) + ' MB</b></span>'
+    + '<span>统计会话：<b>' + esc(sh.totalSessions) + ' 个</b></span>'
+    + '<span>预警会话（&ge;' + esc(th.warnMb) + ' MB 或 &ge;' + esc(th.warnMsgs) + ' 条）：<b>' + esc((Number(sh.criticalCount)||0) + (Number(sh.warnCount)||0)) + ' 个</b></span>'
+    + '<span>最大单会话：<b>' + esc(sh.topSizeMb) + ' MB</b></span>'
+    + '<span>预计可瘦身：' + slimTxt + '</span>';
+}
+
+function renderSessionHealth(sh){
+  const badge = $('ashBadge');
+  const sumEl = $('ashSummary');
+  const wrap = $('ashTableWrap');
+  const tbody = $('ashTbody');
+  if(!badge || !sumEl || !wrap || !tbody) return;
+  lastSessionHealth = sh || null;
+  if(!sh || sh.available === false){
+    badge.textContent = '未检测到';
+    badge.className = 'tag';
+    sumEl.textContent = '本机未检测到 AionUi 数据库，跳过会话体检与瘦身。';
+    wrap.hidden = true;
+    return;
+  }
+  if(sh.ok === false){
+    badge.textContent = '读取受阻';
+    badge.className = 'tag B';
+    sumEl.textContent = '只读读取受阻（' + (sh.error || '数据库短暂锁定') + '），可稍后点击「刷新体检」。';
+    wrap.hidden = true;
+    return;
+  }
+  const st = sh.status || 'ok';
+  if(st === 'critical'){ badge.textContent = '建议瘦身/换新'; badge.className = 'tag C'; }
+  else if(st === 'warn'){ badge.textContent = '部分偏大'; badge.className = 'tag B'; }
+  else { badge.textContent = '轻快正常'; badge.className = 'tag OK'; }
+
+  renderSessionSummaryLine();
+
+  const rows = Array.isArray(sh.sessions) ? sh.sessions.slice(0, 8) : [];
+  if(!rows.length){
+    wrap.hidden = true;
+    tbody.innerHTML = '';
+    return;
+  }
+  wrap.hidden = false;
+  tbody.innerHTML = rows.map(s => {
+    const lvl = s.level === 'critical'
+      ? '<span class="tag C">严重偏胖</span>'
+      : (s.level === 'warn' ? '<span class="tag B">建议换新</span>' : '<span class="tag OK">正常</span>');
+    const sub = s.teamLabel ? '<span class="ash-sub">(' + esc(s.teamLabel) + ')</span>' : '';
+    const imgCol = s.imageBytes > 0 ? (esc(s.imageMb) + ' MB (' + esc(s.imageRatioPct) + '%)') : '0 MB (0%)';
+    return '<tr>'
+      + '<td class="ash-name" title="' + esc((s.name || s.id) + (s.teamLabel ? ' - ' + s.teamLabel : '')) + '"><b>' + esc(s.name || s.id) + '</b>' + sub + '</td>'
+      + '<td>' + esc(s.msgCount) + '</td>'
+      + '<td><b>' + esc(s.sizeMb) + '</b></td>'
+      + '<td>' + imgCol + '</td>'
+      + '<td>' + lvl + '</td>'
+      + '</tr>';
+  }).join('');
+}
+
+async function refreshSessionHealth(){
+  setAshBusy(true);
+  try{
+    const j = await api('/api/team-roles/session-health');
+    renderSessionHealth(j);
+    return j;
+  }catch(e){
+    renderSessionHealth({ ok: false, available: true, error: e && e.message || String(e) });
+  }finally{
+    setAshBusy(false);
+  }
+}
+
+async function refreshSlimPreview(showDetail){
+  setAshBusy(true);
+  const fold = $('ashSlimFold');
+  const out = $('ashSlimOut');
+  try{
+    const pv = await api('/api/team-roles/db-slim/preview');
+    lastSlimPreview = pv || null;
+    renderSessionSummaryLine();
+    if(showDetail && fold && out){
+      fold.hidden = false;
+      fold.open = true;
+      if(!pv || !pv.available){
+        out.textContent = '未检测到本地 AionUi 数据库。';
+      }else if(!pv.ok){
+        out.textContent = '预估失败：' + (pv.error || '未知错误');
+      }else{
+        out.textContent = [
+          '瘦身预估完成：当前库 ' + pv.dbFileMb + ' MB → 预计瘦身后 ' + pv.estimatedAfterMb + ' MB（约释放 ' + pv.reclaimableMb + ' MB）',
+          '可安全裁剪：' + pv.slimableRows + ' 条历史工具记录（已跳过最近保护条数 ' + pv.protectedRecentRows + '）',
+          '空间构成：重复副本 ' + pv.dupMetaMb + ' MB · 内嵌大图 ' + pv.base64Mb + ' MB · 超长旧输出 ' + pv.bigTextMb + ' MB · 空闲页 ' + (pv.freelistMb || 0) + ' MB',
+          '备份目录：' + pv.backupDir + '（现有 ' + ((pv.backups && pv.backups.length) || 0) + ' 份）',
+        ].join('\n');
+      }
+    }
+    return pv;
+  }catch(e){
+    if(showDetail && fold && out){
+      fold.hidden = false;
+      fold.open = true;
+      out.textContent = '预估失败：' + (e && e.message || e);
+    }
+  }finally{
+    setAshBusy(false);
+  }
+}
+
+async function runAionUiDbSlim(){
+  const pv = lastSlimPreview && lastSlimPreview.ok && lastSlimPreview.available ? lastSlimPreview : await refreshSlimPreview(false);
+  const hint = pv && pv.available
+    ? '当前数据库 <b>' + esc(pv.dbFileMb) + ' MB</b>，预计可安全释放约 <b>' + esc(pv.reclaimableMb) + ' MB</b>（处理 ' + esc(pv.slimableRows) + ' 条旧工具记录）。'
+    : '将安全清理 AionUi 历史工具调用中的重复副本、内嵌大图与超长旧日志。';
+  const ok = await confirmRisk(
+    '确认安全瘦身 AionUi 数据库',
+    '<p style="margin:0 0 8px">' + hint + '</p>'
+      + '<p style="margin:0 0 6px;color:#a8b8d0">• 绝不删除对话正文、文件路径、最近 15 条工具记录、团队成员与任务板</p>'
+      + '<p style="margin:0 0 6px;color:#a8b8d0">• 执行前自动完整备份，并在提交后自动运行完整性校验与空间压缩</p>'
+      + '<p style="margin:0;color:#a8b8d0">• 若 AionUi 正在运行且当前空闲，将自动关闭并在瘦身完成后重新拉起</p>',
+    { okText: '开始安全瘦身', okClass: 'primary' }
+  );
+  if(!ok) return;
+
+  setAshBusy(true);
+  const fold = $('ashSlimFold');
+  const out = $('ashSlimOut');
+  if(fold && out){
+    fold.hidden = false;
+    fold.open = true;
+    out.textContent = '正在备份并安全瘦身 AionUi 数据库（请勿强行关闭进程）…';
+  }
+  try{
+    const r = await api('/api/team-roles/db-slim/run', { method: 'POST', body: JSON.stringify({ allowRestart: true }) });
+    if(!r || !r.ok){
+      if(out) out.textContent = '未执行或失败：' + ((r && r.error) || '未知错误') + (r && r.restored ? '\n已自动从备份无损还原原数据库。' : '');
+      return;
+    }
+    if(out){
+      out.textContent = [
+        '安全瘦身完成：' + r.beforeMb + ' MB → ' + r.afterMb + ' MB（释放 ' + r.freedMb + ' MB，耗时 ' + Math.round((r.elapsedMs || 0) / 100) / 10 + 's）',
+        '处理记录：已裁剪 ' + r.slimmedRows + ' 条历史工具记录，跳过受保护记录 ' + r.skippedRows + ' 条',
+        '完整性校验：' + (r.integrityOk ? 'PRAGMA integrity_check = OK' : '未知') + (r.restarted ? ' · 已自动重开 AionUi' : ''),
+        '写前备份：' + (r.backupPath || '—'),
+      ].join('\n');
+    }
+    lastSlimPreview = null;
+    await Promise.all([refreshSessionHealth(), refreshSlimPreview(false)]);
+  }catch(e){
+    if(out) out.textContent = '瘦身请求失败：' + (e && e.message || e);
+  }finally{
+    setAshBusy(false);
+  }
+}
+
+if($('btnAshRefresh')) $('btnAshRefresh').onclick = () => { Promise.all([refreshSessionHealth(), refreshSlimPreview(false)]); };
+if($('btnAshPreview')) $('btnAshPreview').onclick = () => { refreshSlimPreview(true); };
+if($('btnAshSlim')) $('btnAshSlim').onclick = () => { runAionUiDbSlim(); };
+
+loadFeatures().then(refreshConn).then(() => Promise.all([refreshDiskGuardStatus(), refreshSessionHealth(), refreshSlimPreview(false)])).catch(e=>{ $('connHint').textContent=e.message||e; });
 window.addEventListener('takt:locale-change', () => {
   if(lastWizardCache) renderConnChip(lastWizardCache);
   if(lastDiskGuardCache) renderDiskGuardStatus(lastDiskGuardCache);

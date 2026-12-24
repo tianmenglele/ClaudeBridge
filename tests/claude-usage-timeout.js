@@ -412,10 +412,254 @@ async function testStaleWhileRevalidate() {
   console.log('stale-while-revalidate: ok');
 }
 
+async function testCacheFallbackAndLineParseAndDedup() {
+  const usage = freshUsage();
+  usage.resetUsageProbeStateForTests();
+  const future = new Date(Date.now() + 3 * 3600 * 1000).toISOString();
+  const synced = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  assert.equal(usage.saveLastGood({
+    fiveHour: { utilization: 42, pct: 42, resets_at: future },
+  }, {
+    loggedIn: true,
+    subscription: 'pro',
+    tier: 'pro',
+    tokenValid: true,
+    authType: 'oauth',
+  }, synced), true);
+
+  const ready = {
+    loadState: () => ({ connection: { host: 'example.test' }, fingerprint: { confirmed: true } }),
+  };
+
+  // 1. cache-fallback 必须标 windowsStale:true 且不得覆盖 last-good 磁盘文件
+  const fbRes = await usage.fetchClaudeUsage({
+    getChatsRoot: () => '',
+    vpsWizard: {
+      ...ready,
+      async runRemoteScript() {
+        return {
+          exitCode: 0,
+          output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+            ok: true,
+            source: 'cache-fallback',
+            fetchedAt: new Date().toISOString(),
+            account: { loggedIn: true, subscription: 'pro', tier: 'pro' },
+            windows: { fiveHour: { utilization: 99, pct: 99, resets_at: future } },
+            tokens: {},
+          })}`,
+        };
+      },
+    },
+  }, { force: true });
+  assert.equal(fbRes.source, 'cache-fallback');
+  assert.equal(fbRes.windowsStale, true, 'cache-fallback must mark windowsStale=true');
+  const disk = JSON.parse(fs.readFileSync(lastGoodFile, 'utf8'));
+  assert.equal(disk.windows.fiveHour.utilization, 42, 'cache-fallback must not overwrite last-good file');
+
+  // 2. 按行精准解析 TAKT_CLAUDE_USAGE:，免疫 motd 尾部杂字符含 {...} 并取最后一个命中行
+  const noisyUsage = freshUsage();
+  noisyUsage.resetUsageProbeStateForTests();
+  const noisyRes = await noisyUsage.fetchClaudeUsage({
+    getChatsRoot: () => '',
+    vpsWizard: {
+      ...ready,
+      async runRemoteScript() {
+        const line1 = `TAKT_CLAUDE_USAGE:${JSON.stringify({
+          ok: true,
+          source: 'oauth-live',
+          account: { loggedIn: true, subscription: 'pro' },
+          windows: { fiveHour: { utilization: 11, pct: 11, resets_at: future } },
+          tokens: {},
+        })}`;
+        const line2 = `TAKT_CLAUDE_USAGE:${JSON.stringify({
+          ok: true,
+          source: 'oauth-live',
+          account: { loggedIn: true, subscription: 'max' },
+          windows: { fiveHour: { utilization: 23, pct: 23, resets_at: future } },
+          tokens: {},
+        })}`;
+        return {
+          exitCode: 0,
+          output: `Welcome {motd:noise}\n${line1}\n${line2}\ntrailing {not json}\n`,
+        };
+      },
+    },
+  }, { force: true });
+  assert.equal(noisyRes.source, 'oauth-live');
+  assert.equal(noisyRes.account.subscription, 'max', 'must pick the last valid TAKT_CLAUDE_USAGE line');
+  assert.equal(noisyRes.windows.fiveHour.utilization, 23);
+
+  // 3. 并发 force:true 去重为单次 SSH，且结束后立即再点会进入冷却
+  const dedupUsage = freshUsage();
+  dedupUsage.resetUsageProbeStateForTests();
+  let sshHits = 0;
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const dedupDeps = {
+    getChatsRoot: () => '',
+    vpsWizard: {
+      ...ready,
+      async runRemoteScript() {
+        sshHits += 1;
+        await gate;
+        return {
+          exitCode: 0,
+          output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+            ok: true,
+            source: 'oauth-live',
+            account: { loggedIn: true, subscription: 'pro' },
+            windows: { fiveHour: { utilization: 17, pct: 17, resets_at: future } },
+            tokens: {},
+          })}`,
+        };
+      },
+    },
+  };
+  const p1 = dedupUsage.fetchClaudeUsage(dedupDeps, { force: true });
+  const p2 = dedupUsage.fetchClaudeUsage(dedupDeps, { force: true });
+  await new Promise((r) => setTimeout(r, 20));
+  release();
+  const [d1, d2] = await Promise.all([p1, p2]);
+  assert.equal(sshHits, 1, 'concurrent force calls must deduplicate into one SSH call');
+  assert.equal(d1.windows.fiveHour.utilization, 17);
+  assert.equal(d2.windows.fiveHour.utilization, 17);
+  const d3 = await dedupUsage.fetchClaudeUsage(dedupDeps, { force: true });
+  assert.equal(sshHits, 1, 'follow-up force call after completion must hit cooldown');
+  assert.ok(d3.cooldownRemainingSec > 0);
+
+  // 4. 内存缓存返回前重新 rehydrateWindows，过期 5h 窗口应被清为 null
+  const expUsage = freshUsage();
+  expUsage.resetUsageProbeStateForTests();
+  const soon = new Date(Date.now() + 80).toISOString();
+  await expUsage.fetchClaudeUsage({
+    getChatsRoot: () => '',
+    vpsWizard: {
+      ...ready,
+      async runRemoteScript() {
+        return {
+          exitCode: 0,
+          output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+            ok: true,
+            source: 'oauth-live',
+            account: { loggedIn: true, subscription: 'pro' },
+            windows: {
+              fiveHour: { utilization: 33, pct: 33, resets_at: soon },
+              sevenDay: { utilization: 12, pct: 12, resets_at: future },
+            },
+            tokens: {},
+          })}`,
+        };
+      },
+    },
+  }, { force: true });
+  await new Promise((r) => setTimeout(r, 120));
+  const afterExp = await expUsage.fetchClaudeUsage(dedupDeps, { force: false });
+  assert.equal(afterExp.cached, true);
+  assert.equal(afterExp.windows.fiveHour, null, 'expired fiveHour in memory cache must be cleared on rehydrate');
+  assert.equal(afterExp.windows.sevenDay.utilization, 12);
+
+  try { fs.rmSync(lastGoodFile, { force: true }); } catch { /* ignore */ }
+  console.log('cache-fallback/line-parse/dedup/rehydrate: ok');
+}
+
+async function testCacheSourceDegradedAndAwaitRefresh() {
+  const usage = freshUsage();
+  usage.resetUsageProbeStateForTests();
+  const future = new Date(Date.now() + 3600000).toISOString();
+  const goodSynced = '2026-12-21T08:00:00.000Z';
+  const refreshedHits = [];
+  const unsub = usage.onUsageRefreshed((r) => refreshedHits.push(r));
+  try {
+    // 1. 先写入一份有效 oauth-live last-good
+    const liveDeps = {
+      getChatsRoot: () => '',
+      vpsWizard: {
+        loadState: () => ({ connection: { host: 'example.test' }, fingerprint: { confirmed: true } }),
+        async runRemoteScript() {
+          return {
+            exitCode: 0,
+            output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+              ok: true,
+              source: 'oauth-live',
+              fetchedAt: goodSynced,
+              account: { loggedIn: true, subscription: 'max 5x' },
+              windows: { fiveHour: { utilization: 10, pct: 10, resets_at: future } },
+              tokens: {},
+            })}`,
+          };
+        },
+      },
+    };
+    await usage.fetchClaudeUsage(liveDeps, { force: true });
+    assert.equal(refreshedHits.length, 1, 'oauth-live must notify onUsageRefreshed');
+
+    // 2. source === 'cache' 不得覆盖 last-good，且必须标记 windowsStale = true
+    const cacheUsage = freshUsage();
+    cacheUsage.resetUsageProbeStateForTests();
+    const cacheRes = await cacheUsage.fetchClaudeUsage({
+      getChatsRoot: () => '',
+      vpsWizard: {
+        loadState: () => ({ connection: { host: 'example.test' }, fingerprint: { confirmed: true } }),
+        async runRemoteScript() {
+          return {
+            exitCode: 0,
+            output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+              ok: true,
+              source: 'cache',
+              fetchedAt: new Date().toISOString(),
+              account: { loggedIn: true, subscription: 'max 5x' },
+              windows: { fiveHour: { utilization: 88, pct: 88, resets_at: future } },
+              tokens: {},
+            })}`,
+          };
+        },
+      },
+    }, { force: true });
+    assert.equal(cacheRes.windowsStale, true, "source==='cache' must be marked stale");
+    assert.equal(cacheRes.windowsFetchedAt, goodSynced, "source==='cache' must not overwrite last-good timestamp");
+    const saved = JSON.parse(fs.readFileSync(lastGoodFile, 'utf8'));
+    assert.equal(saved.windows.fiveHour.utilization, 10, "source==='cache' must not overwrite last-good file");
+
+    // 3. awaitRefresh: true 时即使有 last-good 也要直等待远端返回而不是先吐旧 SWR 快照
+    let remoteCalls = 0;
+    const waitUsage = freshUsage();
+    waitUsage.resetUsageProbeStateForTests();
+    const waited = await waitUsage.fetchClaudeUsage({
+      getChatsRoot: () => '',
+      vpsWizard: {
+        loadState: () => ({ connection: { host: 'example.test' }, fingerprint: { confirmed: true } }),
+        async runRemoteScript() {
+          remoteCalls += 1;
+          return {
+            exitCode: 0,
+            output: `TAKT_CLAUDE_USAGE:${JSON.stringify({
+              ok: true,
+              source: 'oauth-live',
+              fetchedAt: new Date().toISOString(),
+              account: { loggedIn: true, subscription: 'max 5x' },
+              windows: { fiveHour: { utilization: 35, pct: 35, resets_at: future } },
+              tokens: {},
+            })}`,
+          };
+        },
+      },
+    }, { force: false, awaitRefresh: true, maxAgeMs: 1000 });
+    assert.equal(remoteCalls, 1);
+    assert.equal(waited.windows.fiveHour.utilization, 35);
+    assert.equal(waited.windowsStale, false);
+  } finally {
+    unsub();
+  }
+  try { fs.rmSync(lastGoodFile, { force: true }); } catch { /* ignore */ }
+  console.log('cache source degraded & awaitRefresh: ok');
+}
+
 async function main() {
   testGeneratedScript();
   testPillCopy();
   await testStaleWindows();
+  await testCacheFallbackAndLineParseAndDedup();
+  await testCacheSourceDegradedAndAwaitRefresh();
   await testFetchWiring();
   await testStaleWhileRevalidate();
   const py = findPython();

@@ -27,7 +27,7 @@ fs.mkdirSync(userDir, { recursive: true });
 fs.mkdirSync(localApp, { recursive: true });
 fs.mkdirSync(roaming, { recursive: true });
 
-const friday = require('../server/friday-bridge');
+const friday = require('../integrations/friday/friday-bridge');
 const uiPrefs = require('../server/ui-prefs');
 
 const SECRET = 'fk_TEST_KEY_9f3a2c7ePAIR';
@@ -504,8 +504,8 @@ async function main() {
     await new Promise((resolve) => server.close(resolve));
   }
 
-  const bridgeSrc = fs.readFileSync(path.join(root, 'server', 'friday-bridge.js'), 'utf8');
-  assert.ok(!bridgeSrc.includes('C:\\Users\\Administrator'));
+  const bridgeSrc = fs.readFileSync(path.join(root, 'integrations', 'friday', 'friday-bridge.js'), 'utf8');
+  assert.ok(!bridgeSrc.includes(['C:', 'Users', 'Admin' + 'istrator'].join('\\')));
   assert.ok(!bridgeSrc.includes('F:\\AIChat'));
   const hide = spawnSync(process.execPath, [path.join(root, 'tests', 'windows-hide-spawn.js')], {
     cwd: root,

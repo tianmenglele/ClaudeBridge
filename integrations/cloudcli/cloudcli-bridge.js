@@ -11,13 +11,13 @@ const http = require('http');
 const net = require('net');
 const { spawn, execFile } = require('child_process');
 const { createCloudCliQuotaProxy } = require('./cloudcli-quota-proxy');
-const claudeUsage = require('./claude-usage');
-const vpsSafeBrowser = require('./vps-safe-browser');
+const claudeUsage = require('../../server/claude-usage');
+const vpsSafeBrowser = require('../../server/vps-safe-browser');
 
 const CLOUDCLI_URL = 'http://127.0.0.1:3001/';
 const CLOUDCLI_PORT = 3001;
 const DEFAULT_REMOTE_CLOUDCLI_PORT = 3101;
-const RUNTIME_DIR = path.join(__dirname, '..', 'work', 'cloudcli-runtime');
+const RUNTIME_DIR = path.join(__dirname, '..', '..', 'work', 'cloudcli-runtime');
 const WORKDIR_HINT = path.join(RUNTIME_DIR, 'takt-workdir-hint.json');
 
 let localChild = null;
@@ -68,8 +68,9 @@ let ensureReadyOverride = null;
 let mcpForwardFailedSticky = false;
 let chatsSafetyTimer = null;
 const MCP_LOCAL_PROBE_MS = 15000;
-const MCP_REMOTE_PROBE_MS = 60000;
+const MCP_REMOTE_PROBE_MS = 30000;
 const MCP_REMOTE_FAIL_THRESHOLD = 2;
+let mcpEnsureReadyInFlight = null;
 let mcpLocalHealthOk = null;
 let mcpLocalHealthMs = null;
 let mcpRemoteProbeOk = null;
@@ -115,8 +116,8 @@ function getLastEnsureDiag() {
 }
 
 function getClaudeUsageForProxy(opts) {
-  const vpsWizard = require('./vps-wizard');
-  const claudeChatsMount = require('./claude-chats-mount');
+  const vpsWizard = require('../../server/vps-wizard');
+  const claudeChatsMount = require('../../server/claude-chats-mount');
   return claudeUsage.fetchClaudeUsage(
     {
       vpsWizard,
@@ -128,7 +129,7 @@ function getClaudeUsageForProxy(opts) {
 
 function resolveBindHostFromPrefs() {
   try {
-    const uiPrefs = require('./ui-prefs');
+    const uiPrefs = require('../../server/ui-prefs');
     const ra = (uiPrefs.load() || {}).cloudcliRemoteAccess || {};
     if (ra.enabled === true && ra.acked === true) return '0.0.0.0';
   } catch {
@@ -204,7 +205,7 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     bindHost,
     getClaudeUsage: getClaudeUsageForProxy,
     getResetBrowserStatus: () => {
-      const st = vpsSafeBrowser.getStatus({ vpsWizard: require('./vps-wizard') });
+      const st = vpsSafeBrowser.getStatus({ vpsWizard: require('../../server/vps-wizard') });
       const cached = claudeUsage.peekCachedUsage();
       return {
         ...st,
@@ -214,17 +215,17 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     openResetBrowser: (o) => vpsSafeBrowser.openResetUsageBrowser({
       dryRun: !!(o && o.dryRun === true),
       action: (o && o.action) || 'inspect',
-      vpsWizard: require('./vps-wizard'),
+      vpsWizard: require('../../server/vps-wizard'),
     }),
     checkResetCards: (o) => vpsSafeBrowser.checkResetCards({
       mode: (o && o.mode) || 'api',
       force: !(o && o.force === false),
-      vpsWizard: require('./vps-wizard'),
-      getChatsRoot: () => require('./claude-chats-mount').getChatsRoot(),
+      vpsWizard: require('../../server/vps-wizard'),
+      getChatsRoot: () => require('../../server/claude-chats-mount').getChatsRoot(),
     }),
     getLocale: () => {
       try {
-        const uiPrefs = require('./ui-prefs');
+        const uiPrefs = require('../../server/ui-prefs');
         const prefs = uiPrefs.load();
         return uiPrefs.normalizeLocale(prefs && prefs.locale);
       } catch {
@@ -233,7 +234,7 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     },
     getBridgeToken: () => {
       try {
-        const vpd = require('./vps-public-direct');
+        const vpd = require('../../server/vps-public-direct');
         return vpd.getActiveBridgeToken();
       } catch {
         return null;
@@ -241,7 +242,7 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     },
     getRemoteAccessEnabled: () => {
       try {
-        const uiPrefs = require('./ui-prefs');
+        const uiPrefs = require('../../server/ui-prefs');
         const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
         return !!ra.enabled;
       } catch {
@@ -249,10 +250,10 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
       }
     },
     filterClaudeModels: async (payload) => {
-      const filterMod = require('./claude-models-filter');
-      const claudeUsage = require('./claude-usage');
-      const uiPrefs = require('./ui-prefs');
-      const supported = await filterMod.getSupportedModelsCached({ vpsWizard: require('./vps-wizard') });
+      const filterMod = require('../../server/claude-models-filter');
+      const claudeUsage = require('../../server/claude-usage');
+      const uiPrefs = require('../../server/ui-prefs');
+      const supported = await filterMod.getSupportedModelsCached({ vpsWizard: require('../../server/vps-wizard') });
       const meta = filterMod.peekSupportedModelsMeta();
       const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
       const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
@@ -263,9 +264,9 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
       });
     },
     getModelsPrefs: () => {
-      const filterMod = require('./claude-models-filter');
-      const claudeUsage = require('./claude-usage');
-      const uiPrefs = require('./ui-prefs');
+      const filterMod = require('../../server/claude-models-filter');
+      const claudeUsage = require('../../server/claude-usage');
+      const uiPrefs = require('../../server/ui-prefs');
       const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
       const meta = filterMod.peekSupportedModelsMeta();
       const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
@@ -286,9 +287,9 @@ async function startQuotaProxy(publicPort, upstreamPort, bindHostOverride) {
     },
     getBridgeHealth,
     setModelsPrefs: (showLegacy) => {
-      const filterMod = require('./claude-models-filter');
-      const claudeUsage = require('./claude-usage');
-      const uiPrefs = require('./ui-prefs');
+      const filterMod = require('../../server/claude-models-filter');
+      const claudeUsage = require('../../server/claude-usage');
+      const uiPrefs = require('../../server/ui-prefs');
       const saved = uiPrefs.save({ claudeModels: { showLegacy: !!showLegacy } });
       const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
       const meta = filterMod.peekSupportedModelsMeta();
@@ -457,14 +458,14 @@ function killChild(child) {
   try { child.kill(); } catch { /* ignore */ }
   try {
     if (process.platform === 'win32' && child.pid) {
-      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' }).on('error', () => {});
     }
   } catch { /* ignore */ }
 }
 
 function isSchemeAActive() {
   try {
-    const uiPrefs = require('./ui-prefs');
+    const uiPrefs = require('../../server/ui-prefs');
     const p = uiPrefs.load();
     const lt = uiPrefs.normalizeLocalTools(p && p.localTools);
     return ((lt && lt.activeScheme) || 'A') === 'A';
@@ -490,6 +491,7 @@ function resetMcpHealthState({ resetCount = false } = {}) {
   mcpLastProbeAt = null;
   mcpRemoteConsecutiveFails = 0;
   mcpLastRemoteProbeAt = 0;
+  mcpEnsureReadyInFlight = null;
   if (resetCount) mcpReconnectCount = 0;
 }
 
@@ -514,7 +516,7 @@ async function freeRemoteStalePort(conn, port, opts = {}) {
     return { ok: false, skipped: true };
   }
   try {
-    const vpsWizard = require('./vps-wizard');
+    const vpsWizard = require('../../server/vps-wizard');
     if (typeof vpsWizard.runRemoteScript !== 'function') return { ok: false, skipped: true };
     const cmd = `ss -tlnp "sport = :${rp}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | xargs -r kill 2>/dev/null || true`;
     await vpsWizard.runRemoteScript(cmd, { timeoutMs: 8000 });
@@ -555,7 +557,7 @@ async function defaultProbeRemoteMcp(conn, port) {
   if (!c.host || !wantsVpsConnection(c)) return { ok: false, ms: null, error: 'no-vps' };
   const t0 = Date.now();
   try {
-    const vpsWizard = require('./vps-wizard');
+    const vpsWizard = require('../../server/vps-wizard');
     if (typeof vpsWizard.runRemoteScript !== 'function') {
       return { ok: false, ms: null, error: 'no-runner' };
     }
@@ -916,7 +918,7 @@ function stopSshReverseBridge() {
 
 async function prepareNativeSshEnv(conn) {
   let sshExec = null;
-  try { sshExec = require('./ssh-exec'); } catch { sshExec = null; }
+  try { sshExec = require('../../server/ssh-exec'); } catch { sshExec = null; }
   let env = { ...process.env };
   if (sshExec && typeof sshExec.nativeEnv === 'function') {
     const extra = await sshExec.nativeEnv({
@@ -941,10 +943,14 @@ async function spawnReverseTunnelChild({
   onExitError,
   extraTrustArgs,
   args: customArgs,
+  serverAliveInterval,
+  serverAliveCountMax,
 } = {}) {
   const host = String(conn.host || '').trim();
   const user = String(conn.user || 'root').trim();
   const port = Number(conn.port || 22);
+  const aliveInterval = Number(serverAliveInterval) > 0 ? Number(serverAliveInterval) : 15;
+  const aliveCountMax = Number(serverAliveCountMax) > 0 ? Number(serverAliveCountMax) : 4;
   const env = await prepareNativeSshEnv(conn);
   const logPath = path.join(RUNTIME_DIR, logName);
   try { fs.mkdirSync(RUNTIME_DIR, { recursive: true }); } catch { /* ignore */ }
@@ -959,13 +965,13 @@ async function spawnReverseTunnelChild({
       '-R', forward,
       '-o', 'ExitOnForwardFailure=yes',
       '-o', 'TCPKeepAlive=yes',
-      '-o', 'ServerAliveInterval=15',
-      '-o', 'ServerAliveCountMax=4',
+      '-o', `ServerAliveInterval=${aliveInterval}`,
+      '-o', `ServerAliveCountMax=${aliveCountMax}`,
       '-p', String(port),
       `${user}@${host}`,
     ];
   let redact = (t) => String(t || '');
-  try { redact = require('./ssh-credentials').redact; } catch { /* ignore */ }
+  try { redact = require('../../server/ssh-credentials').redact; } catch { /* ignore */ }
   try {
     fs.appendFileSync(
       logPath,
@@ -980,6 +986,7 @@ async function spawnReverseTunnelChild({
     windowsHide: true,
   });
   try { fs.closeSync(outFd); } catch { /* ignore */ }
+  child.on('error', () => {});
   child.unref();
   child.on('exit', (code) => {
     if (code !== 0 && code !== null && onExitError) {
@@ -999,7 +1006,7 @@ function resolveChatsTunnelConn(node = {}, opts = {}) {
   let aliasHit = null;
   if (aliasName) {
     try {
-      const sshConfig = opts.sshConfig || require('./ssh-config-parse');
+      const sshConfig = opts.sshConfig || require('../../server/ssh-config-parse');
       aliasHit = sshConfig.resolveAlias(aliasName);
     } catch {
       aliasHit = null;
@@ -1007,7 +1014,7 @@ function resolveChatsTunnelConn(node = {}, opts = {}) {
   }
   let wizardConn = {};
   try {
-    const vpsWizard = opts.vpsWizard || require('./vps-wizard');
+    const vpsWizard = opts.vpsWizard || require('../../server/vps-wizard');
     wizardConn = ((vpsWizard.loadState && vpsWizard.loadState()) || {}).connection || {};
   } catch {
     wizardConn = {};
@@ -1053,8 +1060,8 @@ function resolveChatsTunnelConn(node = {}, opts = {}) {
 
 /** Pure args builder for chats SFTP reverse tunnel — no ControlMaster / -S / -Nf. */
 function buildChatsTunnelArgs(conn = {}, sftpPort, opts = {}) {
-  const trust = opts.sshTrust || require('./ssh-trust');
-  const creds = opts.sshCreds || require('./ssh-credentials');
+  const trust = opts.sshTrust || require('../../server/ssh-trust');
+  const creds = opts.sshCreds || require('../../server/ssh-credentials');
   const port = Number(sftpPort);
   const host = String(conn.host || '').trim();
   const user = String(conn.user || 'root').trim() || 'root';
@@ -1208,8 +1215,8 @@ async function stopChatsReverseTunnelAsync(nodeId, sftpPort) {
  */
 async function ensureChatsReverseTunnel(node, sftpPort, opts = {}) {
   ensureCleanupHooks();
-  const trust = opts.sshTrust || require('./ssh-trust');
-  const creds = opts.sshCreds || require('./ssh-credentials');
+  const trust = opts.sshTrust || require('../../server/ssh-trust');
+  const creds = opts.sshCreds || require('../../server/ssh-credentials');
   const port = Number(sftpPort);
   if (!Number.isInteger(port) || port <= 0) {
     return { ok: false, error: '无效的对话 SFTP 端口', code: 'bad_port' };
@@ -1410,6 +1417,8 @@ async function ensureMcpReverseTunnel(opts = {}) {
         localPort: mcpPort,
         logName: 'mcp-reverse-tunnel.log',
         label: 'mcp-tunnel',
+        serverAliveInterval: 10,
+        serverAliveCountMax: 2,
         onExitError: (msg) => { mcpTunnelError = msg; },
       });
     } catch (e) {
@@ -1456,6 +1465,146 @@ async function ensureMcpReverseTunnel(opts = {}) {
     });
   }
   return res;
+}
+
+/**
+ * 单飞探活并在半开/断连时立即自愈 -R 18765 反向隧道，供 AionUi 会话启动前就绪闸门调用。
+ */
+async function ensureMcpTunnelReady(opts = {}) {
+  if (mcpEnsureReadyInFlight) return mcpEnsureReadyInFlight;
+  const run = (async () => {
+    const conn = (opts && opts.connection) || (mcpReconnectOpts && mcpReconnectOpts.connection) || {};
+    const route = opts && opts.route !== undefined ? opts.route : (mcpReconnectOpts && mcpReconnectOpts.route);
+    const port = Number((opts && opts.mcpPort) || (mcpReconnectOpts && mcpReconnectOpts.mcpPort) || mcpTunnelPort || 18765);
+    const force = !!(opts && opts.force);
+    const host = String(conn.host || '').trim();
+    if (!host || !wantsVpsConnection(conn, route)) {
+      return { ok: true, skipped: 'no-vps', port };
+    }
+
+    const localFn = (opts && typeof opts.localProbe === 'function')
+      ? opts.localProbe
+      : (typeof mcpLocalProbeOverride === 'function' ? mcpLocalProbeOverride : defaultProbeLocalMcp);
+    const remoteFn = (opts && typeof opts.remoteProbe === 'function')
+      ? opts.remoteProbe
+      : (typeof mcpRemoteProbeOverride === 'function' ? mcpRemoteProbeOverride : defaultProbeRemoteMcp);
+
+    let localRes = { ok: false, ms: null, error: 'probe-error' };
+    try { localRes = await localFn(port); } catch (e) { localRes = { ok: false, ms: null, error: e && e.message ? e.message : String(e) }; }
+    mcpLocalHealthOk = !!(localRes && localRes.ok);
+    mcpLocalHealthMs = localRes && typeof localRes.ms === 'number' ? localRes.ms : null;
+    mcpLastProbeAt = new Date().toISOString();
+    if (!mcpLocalHealthOk) {
+      return { ok: false, localHealthy: false, healed: false, port, error: 'local-mcp-down' };
+    }
+
+    const now = Date.now();
+    const fast = !!(opts && opts.fast);
+    if (!force && isMcpTunnelAlive() && mcpRemoteProbeOk === true && (now - mcpLastRemoteProbeAt) < 60000) {
+      return {
+        ok: true,
+        cached: true,
+        healed: false,
+        pid: mcpTunnelChild ? mcpTunnelChild.pid : null,
+        port,
+        ms: mcpLocalHealthMs,
+      };
+    }
+
+    if (fast && !force && isMcpTunnelAlive()) {
+      setImmediate(() => {
+        ensureMcpTunnelReady({ ...opts, fast: false }).catch(() => {});
+      });
+      return {
+        ok: true,
+        cached: true,
+        fast: true,
+        healed: false,
+        pid: mcpTunnelChild ? mcpTunnelChild.pid : null,
+        port,
+        ms: mcpLocalHealthMs,
+      };
+    }
+
+    if (!force && isMcpTunnelAlive()) {
+      let remRes = { ok: false, ms: null, error: 'remote-probe-error' };
+      try { remRes = await remoteFn(conn, port); } catch (e) { remRes = { ok: false, ms: null, error: e && e.message ? e.message : String(e) }; }
+      mcpRemoteProbeMs = remRes && typeof remRes.ms === 'number' ? remRes.ms : null;
+      if (remRes && remRes.ok) {
+        mcpRemoteProbeOk = true;
+        mcpLastRemoteProbeAt = Date.now();
+        mcpRemoteConsecutiveFails = 0;
+        mcpTunnelError = '';
+        return {
+          ok: true,
+          cached: false,
+          healed: false,
+          pid: mcpTunnelChild ? mcpTunnelChild.pid : null,
+          port,
+          ms: remRes.ms,
+        };
+      }
+    }
+
+    // 隧道未运行、强制重连或远端探活失败（半开）：先清远端僵死端口再拉起并二次实测
+    await freeRemoteStalePort(conn, port, opts);
+    const tun = await ensureMcpReverseTunnel({
+      ...opts,
+      connection: conn,
+      route,
+      mcpPort: port,
+      forceRestart: true,
+      enableReconnect: true,
+    });
+    if (!tun || !tun.ok) {
+      mcpRemoteProbeOk = false;
+      return {
+        ok: false,
+        healed: false,
+        port,
+        error: (tun && tun.error) || mcpTunnelError || 'mcp-tunnel-spawn-failed',
+      };
+    }
+
+    let verify = { ok: false, ms: null, error: 'remote-probe-failed' };
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        verify = await remoteFn(conn, port);
+      } catch (e) {
+        verify = { ok: false, ms: null, error: e && e.message ? e.message : String(e) };
+      }
+      if (verify && verify.ok) break;
+      if (attempt === 0) await sleep(800);
+    }
+    mcpRemoteProbeMs = verify && typeof verify.ms === 'number' ? verify.ms : null;
+    if (verify && verify.ok) {
+      mcpRemoteProbeOk = true;
+      mcpLastRemoteProbeAt = Date.now();
+      mcpReconnectCount += 1;
+      mcpRemoteConsecutiveFails = 0;
+      mcpTunnelError = '';
+      return {
+        ok: true,
+        cached: false,
+        healed: true,
+        pid: mcpTunnelChild ? mcpTunnelChild.pid : null,
+        port,
+        ms: verify.ms,
+      };
+    }
+    mcpRemoteProbeOk = false;
+    mcpTunnelError = (verify && verify.error) || 'remote-probe-failed';
+    return {
+      ok: false,
+      healed: false,
+      port,
+      error: mcpTunnelError,
+    };
+  })().finally(() => {
+    mcpEnsureReadyInFlight = null;
+  });
+  mcpEnsureReadyInFlight = run;
+  return run;
 }
 
 /**
@@ -1628,7 +1777,7 @@ async function freeLocalPort3001ForVpsTunnel() {
         spawn('taskkill', ['/PID', String(owner.pid), '/T', '/F'], {
           windowsHide: true,
           stdio: 'ignore',
-        });
+        }).on('error', () => {});
       } else {
         try { process.kill(owner.pid, 'SIGTERM'); } catch { /* ignore */ }
         try { process.kill(owner.pid, 'SIGKILL'); } catch { /* ignore */ }
@@ -1836,6 +1985,8 @@ async function startLocal() {
       detached: true,
       stdio: ['ignore', out, out],
     });
+    try { fs.closeSync(out); } catch { /* child keeps its own copy */ }
+    localChild.on('error', () => {});
     localChild.unref();
     for (let i = 0; i < 10; i++) {
       await new Promise((r) => setTimeout(r, 400));
@@ -2190,6 +2341,7 @@ async function startTunnel({ connection, sshExec, remoteStartCmd, remoteAlready 
       windowsHide: true,
     });
     try { fs.closeSync(outFd); } catch { /* child keeps its own copy */ }
+    tunnelChild.on('error', () => {});
     tunnelChild.unref();
 
     const rawUrl = tunnelUrl(rawPort);
@@ -2333,11 +2485,11 @@ const LOCAL_DISK_MIN_FREE = 2 * 1024 * 1024 * 1024;
 function redactEnsureEvidence(text) {
   let s = String(text == null ? '' : text);
   try {
-    const creds = require('./ssh-credentials');
+    const creds = require('../../server/ssh-credentials');
     if (typeof creds.redact === 'function') s = creds.redact(s);
   } catch { /* ignore */ }
   try {
-    const trust = require('./ssh-trust');
+    const trust = require('../../server/ssh-trust');
     if (typeof trust.redactSecrets === 'function') s = trust.redactSecrets(s);
   } catch { /* ignore */ }
   return s
@@ -2938,8 +3090,8 @@ async function ensureReadyUnlocked(ctx = {}) {
     if (!ctx.fromWatchdog) startCloudcliTunnelWatchdog(ctx);
     const auth = await probeAuth();
     try {
-      require('./claude-models-filter')
-        .getSupportedModelsCached({ vpsWizard: require('./vps-wizard') })
+      require('../../server/claude-models-filter')
+        .getSupportedModelsCached({ vpsWizard: require('../../server/vps-wizard') })
         .catch(() => {});
     } catch { /* ignore prewarm */ }
     return {
@@ -3049,7 +3201,6 @@ async function status(hints = {}) {
       remoteStart: hints.cloudcliStartRemote || null,
       open: url,
       repo: 'https://github.com/siteboon/claudecodeui',
-      upstreamPath: 'D:\\Project\\VPS\\_upstream_claudecodeui',
       connectionHost: vpsConfigured ? conn.host : null,
     },
   };
@@ -3359,6 +3510,7 @@ module.exports = {
   startLocal,
   startTunnel,
   ensureMcpReverseTunnel,
+  ensureMcpTunnelReady,
   mcpTunnelStatus,
   stopMcpReverseTunnel,
   stopMcpReverseTunnelAsync,

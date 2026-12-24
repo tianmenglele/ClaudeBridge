@@ -346,6 +346,7 @@ sealed class CliOptions
     public bool UpgradeClickTest { get; init; }
     public bool MainFormE2E { get; init; }
     public string? E2EScenario { get; init; }
+    public bool StartMinimized { get; init; }
     public static CliOptions Parse(string[] args)
     {
         bool selfCheck = false;
@@ -360,6 +361,7 @@ sealed class CliOptions
         bool upgradeClick = false;
         bool mainFormE2E = false;
         string? e2eScenario = null;
+        bool startMinimized = false;
         for (int i = 0; i < args.Length; i++)
         {
             var a = args[i];
@@ -395,6 +397,10 @@ sealed class CliOptions
                 mainFormE2E = true;
             else if (a.Equals("--e2e-scenario", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                 e2eScenario = args[++i];
+            else if (a.Equals("--minimized", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--tray", StringComparison.OrdinalIgnoreCase) ||
+                     a.Equals("--autostart", StringComparison.OrdinalIgnoreCase))
+                startMinimized = true;
         }
         // Automated E2E against a shared home should not tear down the user's services
         // unless the caller explicitly asked for stop-on-exit.
@@ -411,7 +417,8 @@ sealed class CliOptions
             CompatProbe = compatProbe,
             UpgradeClickTest = upgradeClick,
             MainFormE2E = mainFormE2E,
-            E2EScenario = e2eScenario
+            E2EScenario = e2eScenario,
+            StartMinimized = startMinimized
         };
     }
 }

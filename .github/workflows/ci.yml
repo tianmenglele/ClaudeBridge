@@ -45,6 +45,13 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: npm install --no-audit --no-fund
-      - run: npm run test:win-all
+      - name: Run unit tests (full if aionui-bridge-plugin is present, else core)
+        shell: pwsh
+        run: |
+          if ((Test-Path "..\aionui-bridge-plugin\manifest.json") -or (Test-Path "plugins\aionui-bridge-plugin\manifest.json")) {
+            npm run test:win-all
+          } else {
+            npm run test:core
+          }
       - run: npm run test:selfcheck
       - run: dotnet build winapp/ClaudeBridge/ClaudeBridge.csproj -c Release -p:Platform=x64

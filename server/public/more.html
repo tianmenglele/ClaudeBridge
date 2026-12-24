@@ -58,15 +58,17 @@ button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
 <script src="/claudebridge-i18n.js"></script>
 </head><body class="takt-compact">
 <nav class="appnav" aria-label="日常工具">
-  <a href="/home.html">概览主页</a>
+  <a href="/home.html">概览</a>
   <a href="/settings.html">目录与设置</a>
-  <a href="/bridge.html">本机桥接</a>
+  <a href="/bridge.html">本机工具</a>
   <a href="/modules" data-i18n="nav.modules">模块</a>
-  <a href="/updates.html">组件更新</a>
-  <a href="/monitor.html">环境监测</a>
-  <a href="/rescue.html">网络急救</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/updates.html">更新</a>
   <a href="/maintain.html">远程维护</a>
-  <a class="on" href="/more.html">系统更多</a>
+  <span class="nav-sep" aria-hidden="true"></span>
+  <a href="/monitor.html">环境检测</a>
+  <a href="/rescue.html">网络修复</a>
+  <a class="on" href="/more.html">更多</a>
   <span class="spacer"></span>
   <a class="cfg-dim" href="/wizard.html">重新配置</a>
   <span class="zone-pill">日常工具</span>
@@ -74,7 +76,8 @@ button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
 <main>
   <div class="shell">
     <section class="page-hd">
-      <h1>系统更多</h1>
+      <h1>更多</h1>
+      <p class="lead">配置向导、功能边界说明、运行日志与本机后台服务控制。</p>
     </section>
 
     <div class="grid2" style="align-items:stretch">
@@ -137,8 +140,8 @@ button.danger{background:#2d161b;border-color:#74333d;color:#ffb8b8}
     <section class="panel">
       <h2>运行环境信息</h2>
       <div class="env-grid">
-        <div class="env-cell"><span class="env-k">资源版本</span><span class="env-v" id="envVer">读取中…</span></div>
-        <div class="env-cell"><span class="env-k">默认工作区</span><span class="env-v" id="envWork">读取中…</span></div>
+        <div class="env-cell"><span class="env-k">应用版本</span><span class="env-v" id="envVer">读取中…</span></div>
+        <div class="env-cell"><span class="env-k">当前工作区</span><span class="env-v" id="envWork">读取中…</span></div>
         <div class="env-cell"><span class="env-k">本机数据目录</span><span class="env-v" id="envHome">读取中…</span></div>
       </div>
     </section>
@@ -175,11 +178,27 @@ document.getElementById('btnOpenExternal').onclick = function(){
     catch (e) { setMsg('err', '无法打开外部浏览器。'); }
   }
 };
-fetch('/api/platform', { headers: { Origin: location.origin } }).then(function(r){ return r.json(); }).then(function(j){
-  if (!j || !j.ok) return;
-  document.getElementById('envVer').textContent = j.uiAssetsVersion || '—';
-  document.getElementById('envWork').textContent = j.defaultWorkDir || '—';
-  document.getElementById('envHome').textContent = j.taktHome || '—';
+Promise.all([
+  fetch('/api/platform', { headers: { Origin: location.origin } }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+  fetch('/api/ui-prefs', { headers: { Origin: location.origin } }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+  fetch('/api/updates/overview', { headers: { Origin: location.origin } }).then(function(r){ return r.json(); }).catch(function(){ return null; }),
+]).then(function(res){
+  var j = res[0] || {};
+  var p = res[1] || {};
+  var u = res[2] || {};
+  var appVer = (u.app && u.app.currentVersion) ? ('v' + String(u.app.currentVersion).replace(/^v/i, '')) : (j.appVersion ? ('v' + j.appVersion) : '');
+  var verEl = document.getElementById('envVer');
+  if (verEl) {
+    verEl.textContent = appVer || j.uiAssetsVersion || '—';
+    if (j.uiAssetsVersion) verEl.title = '资源标识：' + j.uiAssetsVersion;
+  }
+  var projs = Array.isArray(p.projects) ? p.projects : [];
+  var actProj = projs.find(function(x){ return x && x.id === p.activeProjectId; }) || projs[0];
+  var activeDir = (actProj && actProj.mainDir) || p.workDir || j.defaultWorkDir || '—';
+  var wEl = document.getElementById('envWork');
+  if (wEl) { wEl.textContent = activeDir; wEl.title = activeDir; }
+  var hEl = document.getElementById('envHome');
+  if (hEl) { hEl.textContent = j.taktHome || '—'; hEl.title = j.taktHome || ''; }
 }).catch(function(){ /* ignore */ });
 </script>
 </body></html>

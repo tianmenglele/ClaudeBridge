@@ -133,7 +133,10 @@ async function testListIsolation() {
   });
   const list = await reg.listWithStatus();
   assert.equal(list.ok, true);
-  assert.equal(list.modules.length, 7);
+  assert.equal(list.modules.some((m) => m.id === 'friday'), false, 'friday must be hidden when shielded by default');
+  const fullList = await reg.listWithStatus({ includeHidden: true });
+  assert.equal(fullList.modules.length, 7, 'includeHidden must still expose full catalog');
+  assert.equal(list.modules.length, 6, 'shielded default list must contain 6 visible modules');
   const acp = list.modules.find((x) => x.id === 'acp-bridge');
   const cloud = list.modules.find((x) => x.id === 'cloudcli');
   assert.equal(acp.health, 'degraded');
@@ -194,13 +197,28 @@ async function testToggleEffects() {
   assert.equal(calls.syncAcp, 1);
   assert.equal(r.effects.syncAcp.ok, true);
 
-  // Disable friday — both clients off keeps prior legal fallback (friday), not force cloudcli on
-  r = await reg.toggleModule('friday', { enabled: false });
-  assert.equal(r.module.enabled, false);
-  assert.equal(calls.stopFriday, 1);
-  assert.equal(saved.modules.cloudcli.enabled, false);
-  assert.equal(saved.modules.friday.enabled, false);
-  assert.equal(saved.workbenchMode, 'friday');
+  // Disable friday — verify shielded error by default, then enable env to verify legacy toggle path
+  let fridayShieldErr = null;
+  try {
+    await reg.toggleModule('friday', { enabled: false });
+  } catch (err) {
+    fridayShieldErr = err;
+  }
+  assert.ok(fridayShieldErr && fridayShieldErr.code === 'MODULE_DISABLED' && fridayShieldErr.statusCode === 404, 'friday toggle must be blocked with 404 when shielded');
+
+  const prevFri = process.env.CLAUDEBRIDGE_ENABLE_FRIDAY;
+  process.env.CLAUDEBRIDGE_ENABLE_FRIDAY = '1';
+  try {
+    r = await reg.toggleModule('friday', { enabled: false });
+    assert.equal(r.module.enabled, false);
+    assert.equal(calls.stopFriday, 1);
+    assert.equal(saved.modules.cloudcli.enabled, false);
+    assert.equal(saved.modules.friday.enabled, false);
+    assert.equal(saved.workbenchMode, 'friday');
+  } finally {
+    if (prevFri === undefined) delete process.env.CLAUDEBRIDGE_ENABLE_FRIDAY;
+    else process.env.CLAUDEBRIDGE_ENABLE_FRIDAY = prevFri;
+  }
 
   // remote-access mirrors cloudcliRemoteAccess
   r = await reg.toggleModule('remote-access', { enabled: true });

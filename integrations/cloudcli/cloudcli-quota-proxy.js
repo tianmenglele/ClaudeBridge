@@ -9,18 +9,20 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 
-const WIDGET_FILE = path.join(__dirname, 'public', 'claudebridge-quota.js');
-const LOCAL_MEDIA_UI_FILE = path.join(__dirname, 'public', 'claudebridge-local-media.js');
-const DISPLAY_FILE = path.join(__dirname, 'public', 'claudebridge-cloudcli-display.js');
-const LIVE_FILE = path.join(__dirname, 'public', 'claudebridge-cloudcli-live.js');
+const WIDGET_FILE = path.join(__dirname, '..', '..', 'server', 'public', 'claudebridge-quota.js');
+const LOCAL_MEDIA_UI_FILE = path.join(__dirname, '..', '..', 'server', 'public', 'claudebridge-local-media.js');
+const DISPLAY_FILE = path.join(__dirname, '..', '..', 'server', 'public', 'claudebridge-cloudcli-display.js');
+const LIVE_FILE = path.join(__dirname, '..', '..', 'server', 'public', 'claudebridge-cloudcli-live.js');
 const displayTransform = require('./cloudcli-display-transform');
 const liveStream = require('./cloudcli-live-stream-patch');
-const localMedia = require('./local-media-serve');
-const mediaAuth = require('./media-auth');
-const collabStatus = require('./collab-status');
+const localMedia = require('../../server/local-media-serve');
+const mediaAuth = require('../../server/media-auth');
+const collabStatus = require('../collab/collab-status');
 const assetCache = require('./cloudcli-asset-cache');
 
 const SECRET_KEY_RE = /accessToken|refreshToken|idToken|clientSecret|password|authorization|apiKey|api_key|secretKey|privateKey/i;
+const MAX_STATIC_CACHE_BYTES = 16 * 1024 * 1024;
+const MAX_REWRITE_BODY_BYTES = 24 * 1024 * 1024;
 
 function sendJson(res, status, obj) {
   const body = Buffer.from(JSON.stringify(obj), 'utf8');
@@ -294,7 +296,7 @@ function canServeLocalMedia(req, opts) {
   try {
     if (opts && typeof opts.remoteAccessEnabled === 'boolean') remoteEnabled = opts.remoteAccessEnabled;
     else {
-      const uiPrefs = require('./ui-prefs');
+      const uiPrefs = require('../../server/ui-prefs');
       const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
       remoteEnabled = !!ra.enabled;
     }
@@ -610,7 +612,7 @@ function createCloudCliQuotaProxy(opts) {
       );
       if (!allowUi && siteUi !== 'cross-site') {
         try {
-          const uiPrefs = require('./ui-prefs');
+          const uiPrefs = require('../../server/ui-prefs');
           const ra = uiPrefs.normalizeCloudcliRemoteAccess((uiPrefs.load() || {}).cloudcliRemoteAccess || {});
           allowUi = !!ra.enabled && mediaAuth.isTrustedLanOrTailscale(mediaAuth.peerAddress(clientReq));
         } catch { allowUi = false; }
@@ -715,6 +717,15 @@ function createCloudCliQuotaProxy(opts) {
 
         const isSw = method === 'GET' && status === 200 && /^\/sw\.js(?:\?|$)/.test(urlPath);
         const isMainBundle = wantsMainBundle && status === 200;
+        const destroyClientAndUp = () => {
+          try { if (!upRes.destroyed) upRes.destroy(); } catch { /* ignore */ }
+          try { if (!clientRes.destroyed && !clientRes.writableEnded) clientRes.destroy(); } catch { /* ignore */ }
+        };
+        clientRes.on('close', () => {
+          if (!upRes.destroyed && !clientRes.writableEnded) {
+            try { upRes.destroy(); } catch { /* ignore */ }
+          }
+        });
         if (!isHtml && !needAuthBody && !needModelsFilter && !displayKind && !isSw && !isMainBundle) {
           copyResponseHeaders(upRes.headers, clientRes, {
             dropEncoding: false,
@@ -727,16 +738,57 @@ function createCloudCliQuotaProxy(opts) {
           clientRes.writeHead(status);
           if (method === 'GET' && status === 200 && assetCache.cacheable(urlPath, upRes.headers)) {
             const parts = [];
-            upRes.on('data', (c) => parts.push(c));
-            upRes.on('end', () => assetCache.put(urlPath, upRes.headers, Buffer.concat(parts)));
+            let cachedBytes = 0;
+            let cacheOverflow = false;
+            upRes.on('data', (c) => {
+              if (cacheOverflow) return;
+              cachedBytes += c.length;
+              if (cachedBytes > MAX_STATIC_CACHE_BYTES) {
+                parts.length = 0;
+                cacheOverflow = true;
+                return;
+              }
+              parts.push(c);
+            });
+            upRes.on('end', () => {
+              if (!cacheOverflow) assetCache.put(urlPath, upRes.headers, Buffer.concat(parts));
+            });
           }
+          upRes.on('error', () => {
+            if (!clientRes.headersSent) {
+              try { clientRes.writeHead(502); } catch { /* ignore */ }
+            }
+            if (!clientRes.writableEnded) {
+              try { clientRes.end('upstream error'); } catch { /* ignore */ }
+            }
+            destroyClientAndUp();
+          });
           upRes.pipe(clientRes);
           return;
         }
 
         const chunks = [];
-        upRes.on('data', (c) => chunks.push(c));
+        let bufferedBytes = 0;
+        let rewriteAborted = false;
+        upRes.on('data', (c) => {
+          if (rewriteAborted) return;
+          bufferedBytes += c.length;
+          if (bufferedBytes > MAX_REWRITE_BODY_BYTES) {
+            rewriteAborted = true;
+            chunks.length = 0;
+            try { upRes.destroy(); } catch { /* ignore */ }
+            if (!clientRes.headersSent) {
+              clientRes.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+              clientRes.end('Upstream response too large');
+            } else {
+              try { clientRes.destroy(); } catch { /* ignore */ }
+            }
+            return;
+          }
+          chunks.push(c);
+        });
         upRes.on('end', () => {
+          if (rewriteAborted) return;
           let raw = Buffer.concat(chunks);
           if (needAuthBody && mediaAuth.shouldMintMediaCookie(clientReq, urlPath, status, raw)) {
             mediaAuth.appendMediaOkCookie(clientRes, { secure: false });
@@ -840,17 +892,36 @@ function createCloudCliQuotaProxy(opts) {
           clientRes.end(out);
         });
         upRes.on('error', () => {
-          if (!clientRes.headersSent) clientRes.writeHead(502);
-          clientRes.end('upstream html error');
+          if (rewriteAborted) return;
+          rewriteAborted = true;
+          chunks.length = 0;
+          if (!clientRes.headersSent) {
+            try { clientRes.writeHead(502); } catch { /* ignore */ }
+          }
+          if (!clientRes.writableEnded) {
+            try { clientRes.end('upstream html error'); } catch { /* ignore */ }
+          }
+          destroyClientAndUp();
         });
       }
     );
 
+    const destroyUpReq = () => {
+      try { if (!upReq.destroyed) upReq.destroy(); } catch { /* ignore */ }
+    };
+    clientReq.on('error', destroyUpReq);
+    clientRes.on('error', destroyUpReq);
+    clientRes.on('close', () => {
+      if (!clientRes.writableEnded) destroyUpReq();
+    });
+
     upReq.on('error', () => {
       if (!clientRes.headersSent) {
         clientRes.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+        clientRes.end('Bad Gateway (CloudCLI quota proxy)');
+      } else if (!clientRes.writableEnded) {
+        try { clientRes.destroy(); } catch { /* ignore */ }
       }
-      clientRes.end('Bad Gateway (CloudCLI quota proxy)');
     });
 
     clientReq.pipe(upReq);
@@ -873,10 +944,14 @@ function createCloudCliQuotaProxy(opts) {
     const upstreamPortNow = currentUpstreamPort;
     hardenWsSocket(socket);
     let upstream = null;
+    let failed = false;
     const fail = () => {
-      try { socket.destroy(); } catch { /* ignore */ }
-      try { if (upstream) upstream.destroy(); } catch { /* ignore */ }
+      if (failed) return;
+      failed = true;
+      try { if (!socket.destroyed) socket.destroy(); } catch { /* ignore */ }
+      try { if (upstream && !upstream.destroyed) upstream.destroy(); } catch { /* ignore */ }
     };
+    socket.once('close', fail);
     upstream = net.connect({ host: upstreamHost, port: upstreamPortNow }, () => {
       hardenWsSocket(upstream);
       try {
@@ -900,6 +975,7 @@ function createCloudCliQuotaProxy(opts) {
       }
     });
     upstream.on('error', fail);
+    upstream.once('close', fail);
     socket.on('error', fail);
     // Avoid uncaught 'timeout' events killing the process during long silent thinking.
     socket.on('timeout', () => { try { socket.setTimeout(0); } catch { /* */ } });

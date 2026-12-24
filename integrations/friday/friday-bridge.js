@@ -646,6 +646,7 @@ function killChild(child) {
   if (child.pid && process.platform === 'win32') {
     try {
       const killer = spawnCmd('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      if (killer && typeof killer.on === 'function') killer.on('error', () => {});
       if (killer && typeof killer.unref === 'function') killer.unref();
     } catch { /* ignore */ }
   }
@@ -666,8 +667,8 @@ function tunnelSnapshot(legacy) {
 
 function buildTunnelArgs(conn, port) {
   const safePort = Number(port);
-  const trust = require('./ssh-trust');
-  const creds = require('./ssh-credentials');
+  const trust = require('../../server/ssh-trust');
+  const creds = require('../../server/ssh-credentials');
   const interactive = creds.needsInteractiveSecret(conn || {});
   const forward = `127.0.0.1:${safePort}:127.0.0.1:${safePort}`;
   const args = [
@@ -835,7 +836,7 @@ function installShutdownHooks() {
 
 function prefsSlice(raw) {
   let ui = null;
-  try { ui = require('./ui-prefs'); } catch { ui = null; }
+  try { ui = require('../../server/ui-prefs'); } catch { ui = null; }
   const src = raw && typeof raw === 'object' ? raw : {};
   if (!ui) {
     return {
@@ -855,7 +856,7 @@ function prefsSlice(raw) {
 
 function loadPrefs(ctx) {
   if (ctx && typeof ctx.loadPrefs === 'function') return prefsSlice(ctx.loadPrefs() || {});
-  const ui = (ctx && ctx.uiPrefs) || require('./ui-prefs');
+  const ui = (ctx && ctx.uiPrefs) || require('../../server/ui-prefs');
   return prefsSlice(ui.load());
 }
 
@@ -878,7 +879,7 @@ function resolveConn(ctx) {
     } catch { /* ignore */ }
   }
   try {
-    const wizard = (ctx && ctx.vpsWizard) || require('./vps-wizard');
+    const wizard = (ctx && ctx.vpsWizard) || require('../../server/vps-wizard');
     const stored = (wizard.loadState && wizard.loadState()) || {};
     const conn = stored.connection || {};
     if (conn.host && conn.host !== 'local') {
@@ -899,7 +900,7 @@ function resolveConn(ctx) {
 function getSshExec(ctx) {
   if (deps.sshExec) return deps.sshExec;
   if (ctx && ctx.sshExec) return ctx.sshExec;
-  return require('./ssh-exec');
+  return require('../../server/ssh-exec');
 }
 
 async function execRemote(ctx, script, timeoutMs) {
@@ -1013,6 +1014,7 @@ function spawnFridayGui(exe) {
     detached: true,
     stdio: 'ignore',
   });
+  if (child && typeof child.on === 'function') child.on('error', () => {});
   if (child && typeof child.unref === 'function') child.unref();
   return child;
 }
@@ -1188,10 +1190,11 @@ async function openFriday(opts = {}) {
   if (mode === 'browser') {
     const url = `http://127.0.0.1:${files.httpPort}/`;
     let spec;
-    try { spec = require('./platform').openUrl(url); } catch (err) {
+    try { spec = require('../../server/platform').openUrl(url); } catch (err) {
       return { ok: false, error: redactText(err && err.message ? err.message : err) };
     }
     const child = spawnCmd(spec.cmd, spec.args, { windowsHide: true, stdio: 'ignore', detached: true });
+    if (child && typeof child.on === 'function') child.on('error', () => {});
     if (child && typeof child.unref === 'function') child.unref();
     return { ok: true, mode: 'browser', url };
   }
@@ -1247,6 +1250,7 @@ function readBody(req, limit = 65536) {
       size += chunk.length;
       if (size > limit) {
         reject(Object.assign(new Error('body too large'), { statusCode: 413 }));
+        try { req.destroy(); } catch { /* ignore */ }
         return;
       }
       chunks.push(chunk);
@@ -1282,7 +1286,7 @@ function sendText(res, code, text) {
 }
 
 async function updatePrefs(body, ctx) {
-  const ui = (ctx && ctx.uiPrefs) || require('./ui-prefs');
+  const ui = (ctx && ctx.uiPrefs) || require('../../server/ui-prefs');
   const patch = {};
   if (Object.prototype.hasOwnProperty.call(body, 'workbenchMode')) {
     const mode = String(body.workbenchMode || '').trim().toLowerCase();

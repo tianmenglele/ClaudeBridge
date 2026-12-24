@@ -27,6 +27,11 @@ const { DatabaseSync } = require('node:sqlite');
 const pty = require('node-pty');
 const { WebSocketServer } = require('ws');
 const cfg = require('../config');
+const { escapeRegExp, shSingleQuote, sendJson } = require('./utils');
+const { createPluginsAndModulesHandler } = require('./routes/plugins-and-modules');
+const { createAcpRoutesHandler } = require('./routes/acp-routes');
+const { createLocalMediaRoutesHandler } = require('./routes/local-media-routes');
+const { createVpsChatsRoutesHandler } = require('./routes/vps-chats-routes');
 const platform = require('./platform');
 const vpsWizard = require('./vps-wizard');
 const sshTrust = require('./ssh-trust');
@@ -34,15 +39,111 @@ const sshExec = require('./ssh-exec');
 const sshCreds = require('./ssh-credentials');
 const sshConfigParse = require('./ssh-config-parse');
 const claudeChatsMount = require('./claude-chats-mount');
+const vpsChatsSync = require('./vps-chats-sync');
 const uiPrefs = require('./ui-prefs');
 const claudeUsage = require('./claude-usage');
 const aiToolLimits = require('./ai-tool-limits');
 const vpsSafeBrowser = require('./vps-safe-browser');
-const collabClaudeBridge = require('./collab-claude-bridge');
+const collabClaudeBridge = require('../integrations/collab/collab-claude-bridge');
 const acpBridge = require('./acp-bridge');
 const moduleRegistry = require('./module-registry');
+const autoStart = require('./auto-start');
+const agyPluginAutoLib = require('./agy-plugin-auto');
+const pluginHost = require('./plugin-host');
+const aionuiPluginManager = require('./aionui-plugin-manager').getDefaultPluginManager();
+const agyPluginAuto = agyPluginAutoLib.createAgyPluginAuto({
+  log: (...parts) => {
+    try {
+      fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${parts.join(' ')}\n`, 'utf8');
+    } catch { /* ignore */ }
+  },
+});
+const isFridayEnabled = () => process.env.CLAUDEBRIDGE_ENABLE_FRIDAY === '1';
+
+const localMcpProxyLib = require('../mcp-server/local-mcp-proxy');
+const localMcpProbe = localMcpProxyLib.createLocalMcpProxy({
+  cacheDir: path.join(cfg.resolveDataHome(), 'mcp-cache'),
+  loadEntries: () => {
+    try {
+      const p = uiPrefs.load();
+      return (p && p.localTools && p.localTools.localMcps) || [];
+    } catch { return []; }
+  },
+});
 
 platform.ensureDataDirs();
+
+function bindAionUiPluginHostContext() {
+  aionuiPluginManager.setHostContext({
+    readJsonBody,
+    sendJson,
+    aiToolLimits,
+    claudeUsage,
+    vpsWizard,
+    claudeChatsMount,
+    uiPrefs,
+    sshExec,
+    platform,
+    acpBridge,
+    mediaAuth: require('./media-auth'),
+    cfg,
+    log: (msg) => {
+      try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
+    },
+    getVpsAutoSync: (opts) => require('./vps-claude-auto-sync').getDefaultAutoSync(opts),
+  });
+}
+
+let _turnQuotaTimer = null;
+let _lastTurnQuotaAt = 0;
+
+function activateAionUiPluginHooks(loadedPlugin) {
+  if (!loadedPlugin || typeof loadedPlugin !== 'object') return;
+  try {
+    bindAionUiPluginHostContext();
+    const liveHub = loadedPlugin.modules && loadedPlugin.modules.liveEventsHub;
+    if (liveHub && typeof liveHub.setOnTurnFinished === 'function') {
+      liveHub.setOnTurnFinished(() => {
+        const waitMs = Math.max(2000, 15000 - (Date.now() - _lastTurnQuotaAt));
+        if (_turnQuotaTimer) return;
+        _turnQuotaTimer = setTimeout(() => {
+          _turnQuotaTimer = null;
+          _lastTurnQuotaAt = Date.now();
+          try { aiToolLimits.invalidateCache(); } catch { /* ignore */ }
+          aiToolLimits.fetchAllToolLimits(
+            {
+              claudeUsage,
+              vpsWizard,
+              getChatsRoot: () => claudeChatsMount.getChatsRoot(),
+            },
+            { force: false },
+          ).catch(() => {});
+        }, waitMs);
+        if (_turnQuotaTimer && typeof _turnQuotaTimer.unref === 'function') _turnQuotaTimer.unref();
+      });
+    }
+    if (typeof loadedPlugin.startBootHooks === 'function') {
+      loadedPlugin.startBootHooks({
+        skipBootTunnels: process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS === '1',
+        disablePatchGuard: process.env.CLAUDEBRIDGE_DISABLE_AIONUI_PATCH_GUARD === '1',
+        log: (msg) => {
+          try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
+        },
+      });
+    }
+  } catch { /* ignore */ }
+}
+
+async function handleTeamRolesApi(req, res, subPath, { setCors } = {}) {
+  const applyCors = typeof setCors === 'function' ? setCors : () => {};
+  bindAionUiPluginHostContext();
+  const plugin = aionuiPluginManager.getLoadedPlugin();
+  if (!plugin || typeof plugin.handleTeamRolesApi !== 'function') {
+    pluginHost.sendPluginUnavailable(res, sendJson, aionuiPluginManager.getUnavailableReason(), { pluginId: aionuiPluginManager.PLUGIN_ID }, applyCors);
+    return;
+  }
+  await plugin.handleTeamRolesApi(req, res, subPath, { setCors: applyCors });
+}
 
 /** Apply persisted UI path prefs (work / chats) once at boot. */
 (function applyUiPrefsAtBoot() {
@@ -80,14 +181,11 @@ function isLoopbackHost(hostHeader) {
 function isSameLocalOrigin(origin) {
   try {
     const o = new URL(origin);
-    return isLoopbackHost(o.host) && Number(o.port || 80) === PORT;
+    const defaultPort = o.protocol === 'https:' ? '443' : '80';
+    return isLoopbackHost(o.host) && Number(o.port || defaultPort) === PORT;
   } catch {
     return false;
   }
-}
-
-function shSingleQuote(str) {
-  return `'${String(str).replace(/'/g, `'\\''`)}'`;
 }
 
 function mcpHttpUrl(pathname) {
@@ -318,6 +416,32 @@ function maybeHealWizardNodeBind() {
   } catch {
     return null;
   }
+}
+
+function isVpsNodeOperational(wst, readyNodes, bridge) {
+  if (!Array.isArray(readyNodes) || readyNodes.length === 0) return false;
+  if (wst && wst.stage === 'done') return true;
+  if (
+    wst
+    && wst.connection
+    && wst.fingerprint
+    && wst.fingerprint.confirmed
+    && bridge
+    && typeof bridge.wantsVpsConnection === 'function'
+    && bridge.wantsVpsConnection(wst.connection, wst.route)
+    && nodeBindMatchesConnection(readyNodes[0], wst.connection)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isVpsReadyForOps(wst, bridge) {
+  if (!wst || !bridge || typeof bridge.wantsVpsConnection !== 'function') return false;
+  if (!bridge.wantsVpsConnection(wst.connection, wst.route)) return false;
+  if (wst.stage === 'done') return true;
+  const readyNodes = loadNodes().filter((n) => n && n.enabled && String(n.sshHost || '').trim());
+  return isVpsNodeOperational(wst, readyNodes, bridge);
 }
 
 function getNodeById(nodeId) {
@@ -602,7 +726,7 @@ print(json.dumps({"ok": True, "workDir": work_dir, "mcpUrl": mcp_url, "syncthing
 async function ensureChatsReverseTunnel(node, sftpPort) {
   // Win32-OpenSSH cannot use ControlMaster + -Nf (getsockname failed: Not a socket).
   // Delegate to cloudcli-bridge: ssh -N -R 127.0.0.1:port:127.0.0.1:port + ASKPASS (same as MCP 18765).
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   return bridge.ensureChatsReverseTunnel(node, sftpPort);
 }
 
@@ -674,7 +798,7 @@ async function unmountClaudeChatsOnNode(node) {
   ], 30000);
   const ok = rem.exitCode === 0 && /UNMOUNT_OK/.test(`${rem.stdout}\n${rem.stderr}`);
   try {
-    const bridge = require('./cloudcli-bridge');
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
     await bridge.stopChatsReverseTunnelAsync(node && node.id, node && node.chatsSftpPort);
   } catch { /* ignore */ }
   try {
@@ -806,9 +930,10 @@ async function ensureMacMcpDaemonRunning() {
   }
 }
 
-setInterval(() => {
+const mcpSupervisorTimer = setInterval(() => {
   ensureMacMcpDaemonRunning().catch(() => {});
 }, 5000);
+if (mcpSupervisorTimer && typeof mcpSupervisorTimer.unref === 'function') mcpSupervisorTimer.unref();
 ensureMacMcpDaemonRunning().catch(() => {});
 
 // ============================================================================
@@ -1446,9 +1571,10 @@ function readTreeFromSqlite() {
 }
 
 // Background SQLite sync daemon (every 10 seconds, non-blocking)
-setInterval(() => {
+const sqliteSyncTimer = setInterval(() => {
   syncAllNodesToSqlite().catch(() => {});
 }, 10000);
+if (sqliteSyncTimer && typeof sqliteSyncTimer.unref === 'function') sqliteSyncTimer.unref();
 syncAllNodesToSqlite().catch(() => {});
 
 // ============================================================================
@@ -1663,18 +1789,113 @@ function closePtyTab(tabId, explicitNodeId) {
 // ============================================================================
 // 3. Multi-Node Session File Browser & Preview Helpers (Mac Local Path Priority)
 // ============================================================================
+function normalizeComparePath(p) {
+  const norm = String(p || '').trim().replace(/\\/g, '/').replace(/\/+$/, '');
+  return cfg.IS_WIN ? norm.toLowerCase() : norm;
+}
+
+function isPathInside(candidate, root) {
+  if (!candidate || !root) return false;
+  let c = path.resolve(String(candidate));
+  let r = path.resolve(String(root));
+  if (process.platform === 'win32') {
+    c = c.toLowerCase();
+    r = r.toLowerCase();
+  }
+  if (c === r) return true;
+  const rWithSep = r.endsWith(path.sep) ? r : r + path.sep;
+  return c.startsWith(rWithSep);
+}
+
+function getAuthorizedLocalRoots() {
+  const roots = [
+    BASE_TAKT_DIR,
+    LOCAL_WORK_DIR,
+    REMOTE_FILE_CACHE_DIR,
+    CHAT_IMAGE_CACHE_DIR,
+    TAKT_CACHE_DIR,
+  ];
+  if (KOREA_WORKSPACE_DIR) roots.push(KOREA_WORKSPACE_DIR);
+  if (cfg.IS_DARWIN && cfg.HOME) roots.push(cfg.HOME);
+  try {
+    const chatsRoot = claudeChatsMount.getChatsRoot();
+    if (chatsRoot) roots.push(chatsRoot);
+  } catch {}
+  try {
+    for (const n of loadNodes()) {
+      if (n && n.localWorkDir) roots.push(n.localWorkDir);
+      if (n && n.claudeChatsLocalDir) roots.push(n.claudeChatsLocalDir);
+    }
+  } catch {}
+  try {
+    const prefs = uiPrefs.load();
+    if (prefs.workDir) roots.push(prefs.workDir);
+    if (prefs.chatsDir) roots.push(prefs.chatsDir);
+    for (const d of uiPrefs.normalizeExtraDirs(prefs.extraDirs || [])) roots.push(d);
+    for (const pr of uiPrefs.normalizeProjectRoots(prefs.projectRoots || [])) roots.push(pr);
+    for (const proj of (prefs.projects || [])) {
+      if (proj && proj.mainDir && platform.pathLooksLocal(proj.mainDir)) roots.push(proj.mainDir);
+      for (const sd of (proj && proj.subDirs) || []) {
+        if (sd && platform.pathLooksLocal(sd)) roots.push(sd);
+      }
+    }
+  } catch {}
+  return roots.filter(Boolean).map((p) => path.resolve(String(p)));
+}
+
+function resolveRealPathOrParent(p) {
+  let cur = path.resolve(String(p));
+  const suffix = [];
+  for (let i = 0; i < 64; i += 1) {
+    try {
+      const rp = fs.realpathSync(cur);
+      return suffix.length ? path.join(rp, ...suffix.reverse()) : rp;
+    } catch {
+      const parent = path.dirname(cur);
+      if (!parent || parent === cur) break;
+      suffix.push(path.basename(cur));
+      cur = parent;
+    }
+  }
+  return path.resolve(String(p));
+}
+
+function isAuthorizedLocalPath(candidate, opts = {}) {
+  if (!candidate) return false;
+  const resolved = path.resolve(String(candidate));
+  const realTarget = resolveRealPathOrParent(resolved);
+  try {
+    const privacy = require('../mcp-server/privacy-shield');
+    if (
+      privacy
+      && typeof privacy.isBlockedSecretPath === 'function'
+      && (privacy.isBlockedSecretPath(resolved) || privacy.isBlockedSecretPath(realTarget))
+    ) {
+      return false;
+    }
+  } catch {}
+  const roots = Array.isArray(opts.roots) && opts.roots.length
+    ? opts.roots.filter(Boolean).map((p) => path.resolve(String(p)))
+    : getAuthorizedLocalRoots();
+  return roots.some((root) => isPathInside(resolved, root) && isPathInside(realTarget, root));
+}
+
 function inferNodeFromPathOrId(inputPath = '', nodeId = '') {
   const nodes = loadNodes();
-  const raw = String(inputPath || '').trim();
+  const rawCmp = normalizeComparePath(inputPath);
   // First check if raw path explicitly starts with a node's localWorkDir (sort longest first so work2 matches before work!)
-  const sortedByLocalLen = [...nodes].sort((a, b) => (b.localWorkDir || '').length - (a.localWorkDir || '').length);
+  const sortedByLocalLen = [...nodes].sort((a, b) => normalizeComparePath(b.localWorkDir || '').length - normalizeComparePath(a.localWorkDir || '').length);
   for (const n of sortedByLocalLen) {
-    if (n.localWorkDir && (raw === n.localWorkDir || raw.startsWith(n.localWorkDir + '/'))) {
+    const localCmp = normalizeComparePath(n.localWorkDir || '');
+    if (localCmp && (rawCmp === localCmp || rawCmp.startsWith(localCmp + '/'))) {
       return n;
     }
-    const docAliasDir = path.join(KOREA_WORKSPACE_DIR, n.localWorkAlias || 'work');
-    if (raw === docAliasDir || raw.startsWith(docAliasDir + '/')) {
-      return n;
+    if (KOREA_WORKSPACE_DIR) {
+      const docAliasDir = path.join(KOREA_WORKSPACE_DIR, n.localWorkAlias || 'work');
+      const docAliasCmp = normalizeComparePath(docAliasDir);
+      if (docAliasCmp && (rawCmp === docAliasCmp || rawCmp.startsWith(docAliasCmp + '/'))) {
+        return n;
+      }
     }
   }
   if (nodeId) {
@@ -1688,30 +1909,36 @@ function mapRemoteCwdToLocal(remoteCwd = '/root/work', nodeId = '') {
   const node = inferNodeFromPathOrId(remoteCwd, nodeId);
   const localBase = node.localWorkDir || LOCAL_WORK_DIR;
   const remoteBase = (node.remoteWorkDir || '/root/work').replace(/\/+$/, '') || '/root/work';
-  const docAliasBase = path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work');
+  const docAliasBase = KOREA_WORKSPACE_DIR ? path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work') : '';
 
-  const clean = String(remoteCwd || remoteBase).trim().replace(/\/+$/, '') || remoteBase;
-  if (clean === localBase || clean === remoteBase || clean === docAliasBase) {
+  const rawTrim = String(remoteCwd || remoteBase).trim();
+  const cleanSlash = rawTrim.replace(/\\/g, '/').replace(/\/+$/, '') || remoteBase;
+  const cleanNorm = normalizeComparePath(cleanSlash);
+  const localNorm = normalizeComparePath(localBase);
+  const remoteNorm = normalizeComparePath(remoteBase);
+  const docAliasNorm = docAliasBase ? normalizeComparePath(docAliasBase) : '';
+
+  if (cleanNorm === localNorm || cleanNorm === remoteNorm || (docAliasNorm && cleanNorm === docAliasNorm)) {
     return localBase;
   }
-  if (clean.startsWith(localBase + '/')) {
-    const resolved = path.resolve(clean);
-    if (resolved.startsWith(localBase)) return resolved;
+  if (localNorm && cleanNorm.startsWith(localNorm + '/')) {
+    const resolved = path.resolve(rawTrim);
+    if (isPathInside(resolved, localBase)) return resolved;
   }
-  if (clean.startsWith(docAliasBase + '/')) {
-    const rel = clean.slice(docAliasBase.length + 1);
+  if (docAliasNorm && cleanNorm.startsWith(docAliasNorm + '/')) {
+    const rel = cleanSlash.slice(docAliasNorm.length + 1);
     const resolved = path.resolve(localBase, rel);
-    if (resolved.startsWith(localBase)) return resolved;
+    if (isPathInside(resolved, localBase)) return resolved;
   }
-  if (clean.startsWith(remoteBase + '/')) {
-    const rel = clean.slice(remoteBase.length + 1);
+  if (remoteNorm && cleanNorm.startsWith(remoteNorm + '/')) {
+    const rel = cleanSlash.slice(remoteNorm.length + 1);
     const resolved = path.resolve(localBase, rel);
-    if (resolved.startsWith(localBase)) return resolved;
+    if (isPathInside(resolved, localBase)) return resolved;
   }
-  if (clean.startsWith('/root/work/')) {
-    const rel = clean.slice('/root/work/'.length);
+  if (cleanNorm.startsWith('/root/work/')) {
+    const rel = cleanSlash.slice('/root/work/'.length);
     const resolved = path.resolve(localBase, rel);
-    if (resolved.startsWith(localBase)) return resolved;
+    if (isPathInside(resolved, localBase)) return resolved;
   }
   return localBase;
 }
@@ -1730,8 +1957,8 @@ function cwdMapsToLocal(cwd, node) {
   if (!clean || !clean.startsWith('/')) return true;
   const localBase = node.localWorkDir || LOCAL_WORK_DIR;
   const remoteBase = (node.remoteWorkDir || '/root/work').replace(/\/+$/, '') || '/root/work';
-  const docAliasBase = path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work');
-  return [localBase, remoteBase, docAliasBase, '/root/work'].some((b) => clean === b || clean.startsWith(`${b}/`));
+  const docAliasBase = KOREA_WORKSPACE_DIR ? path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work') : '';
+  return [localBase, remoteBase, docAliasBase, '/root/work'].filter(Boolean).some((b) => clean === b || clean.startsWith(`${b}/`));
 }
 
 function resolveAnyFilePathToLocalAndRemote(inputPath, sessionCwd = '/root/work', nodeId = '') {
@@ -1747,27 +1974,50 @@ function resolveAnyFilePathToLocalAndRemote(inputPath, sessionCwd = '/root/work'
   const node = inferNodeFromPathOrId(raw || sessionCwd, nodeId);
   const localBase = node.localWorkDir || LOCAL_WORK_DIR;
   const remoteBase = (node.remoteWorkDir || '/root/work').replace(/\/+$/, '') || '/root/work';
-  const docAliasBase = path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work');
+  const docAliasBase = KOREA_WORKSPACE_DIR ? path.join(KOREA_WORKSPACE_DIR, node.localWorkAlias || 'work') : '';
+  const rawSlash = raw.replace(/\\/g, '/');
+  const rawNorm = normalizeComparePath(rawSlash);
+  const localNorm = normalizeComparePath(localBase);
+  const docAliasNorm = docAliasBase ? normalizeComparePath(docAliasBase) : '';
 
   let remotePath = '';
   let localPath = '';
 
-  if (raw === localBase || raw.startsWith(localBase + '/')) {
-    localPath = path.resolve(raw);
-    const rel = localPath.slice(localBase.length).replace(/^\/+/, '');
-    remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
-  } else if (raw === docAliasBase || raw.startsWith(docAliasBase + '/')) {
-    const rel = raw.slice(docAliasBase.length).replace(/^\/+/, '');
-    localPath = path.resolve(localBase, rel);
-    remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
+  if (localNorm && (rawNorm === localNorm || rawNorm.startsWith(localNorm + '/'))) {
+    const candidate = path.resolve(raw);
+    if (isPathInside(candidate, localBase)) {
+      localPath = candidate;
+      const rel = path.relative(localBase, localPath).split(path.sep).join('/');
+      remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
+    } else {
+      localPath = '';
+    }
+  } else if (docAliasNorm && (rawNorm === docAliasNorm || rawNorm.startsWith(docAliasNorm + '/'))) {
+    const rel = rawSlash.slice(docAliasNorm.length).replace(/^\/+/, '');
+    const candidate = path.resolve(localBase, rel);
+    if (isPathInside(candidate, localBase)) {
+      localPath = candidate;
+      const safeRel = path.relative(localBase, localPath).split(path.sep).join('/');
+      remotePath = safeRel ? `${remoteBase}/${safeRel}` : remoteBase;
+    } else {
+      localPath = '';
+    }
   } else if (raw === remoteBase || raw.startsWith(remoteBase + '/')) {
     remotePath = path.posix.normalize(raw);
     const rel = remotePath.slice(remoteBase.length).replace(/^\/+/, '');
-    localPath = path.resolve(localBase, rel);
-  } else if (raw.startsWith('/root/work')) {
+    const candidate = path.resolve(localBase, rel);
+    localPath = isPathInside(candidate, localBase) ? candidate : '';
+  } else if (raw === '/root/work' || raw.startsWith('/root/work/')) {
     const rel = raw.slice('/root/work'.length).replace(/^\/+/, '');
-    localPath = path.resolve(localBase, rel);
-    remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
+    const candidate = path.resolve(localBase, rel);
+    if (isPathInside(candidate, localBase)) {
+      localPath = candidate;
+      const safeRel = path.relative(localBase, localPath).split(path.sep).join('/');
+      remotePath = safeRel ? `${remoteBase}/${safeRel}` : remoteBase;
+    } else {
+      localPath = '';
+      remotePath = path.posix.normalize(raw);
+    }
   } else if (cfg.IS_DARWIN && raw.startsWith(cfg.HOME + '/')) {
     localPath = path.resolve(raw);
     remotePath = localPath;
@@ -1783,11 +2033,13 @@ function resolveAnyFilePathToLocalAndRemote(inputPath, sessionCwd = '/root/work'
     localPath = '';
   } else {
     const baseLocal = mapRemoteCwdToLocal(sessionCwd, node.id);
-    localPath = path.resolve(baseLocal, raw);
-    if (localPath.startsWith(localBase)) {
-      const rel = localPath.slice(localBase.length).replace(/^\/+/, '');
+    const candidate = path.resolve(baseLocal, raw);
+    if (isPathInside(candidate, localBase)) {
+      localPath = candidate;
+      const rel = path.relative(localBase, localPath).split(path.sep).join('/');
       remotePath = rel ? `${remoteBase}/${rel}` : remoteBase;
     } else {
+      localPath = '';
       const baseRemote = mapAnyCwdToRemote(sessionCwd, node.id);
       remotePath = path.posix.normalize(path.posix.join(baseRemote, raw));
     }
@@ -1983,8 +2235,15 @@ async function getCombinedSystemStatus() {
     : (mcpData?.mcpStatus?.pingMs || null);
   const activeHostSummary = onlineNodeEntries.length > 0
     ? onlineNodeEntries.map((n) => n.sshHost).join('+')
-    : 'korea-claude';
-  const egressIp = onlineNodeEntries[0]?.egressIp || mcpData?.remoteCli?.egressIp || '210.121.44.96';
+    : String((nodeEntries[0] && nodeEntries[0].sshHost) || '');
+  const egressIp = String(onlineNodeEntries[0]?.egressIp || mcpData?.remoteCli?.egressIp || '');
+  const ingressIp = String(onlineNodeEntries[0]?.ingressIp || '');
+  const lockedEgressSet = new Set(
+    String(process.env.CLAUDEBRIDGE_LOCKED_EGRESS_IPS || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
   const remoteTailscaleOk = Boolean(mcpData?.remoteCli?.tailscaleOk);
   const remoteTailscaleIp = mcpData?.remoteCli?.tailscaleIp || '';
 
@@ -1993,9 +2252,9 @@ async function getCombinedSystemStatus() {
     ssh: {
       online: anyNodeOnline,
       host: activeHostSummary,
-      ingressIp: '210.126.238.129',
+      ingressIp,
       egressIp,
-      egressLocked: egressIp === '210.121.44.96',
+      egressLocked: Boolean(egressIp && lockedEgressSet.has(egressIp)),
       pingMs: bestPing,
       remoteCliProcesses: totalCliProcs,
       activeWorkbenchTabs: activePtyTabs.size,
@@ -2014,7 +2273,7 @@ async function getCombinedSystemStatus() {
       localHttpOk: Boolean(mcpData?.mcpStatus?.localMcpOk),
       remoteTunnelOk: anyMcpOk || Boolean(mcpData?.mcpStatus?.remoteTunnelOk),
       edaBridgeOk: Boolean(mcpData?.mcpStatus?.edaBridgeOk),
-      tools: mcpData?.mcpStatus?.tools || 23,
+      tools: mcpData?.mcpStatus?.tools || 0,
     },
     syncthing: {
       ok: Boolean(mcpData?.diskSync?.connected) || (mcpData?.diskSync?.inSyncFiles > 0),
@@ -3336,10 +3595,14 @@ function formatByteSize(n) {
 // Paths that already live on this Mac (never fetched from a node)
 function isLocalMacPath(p) {
   const s = String(p || '');
-  if (s === BASE_TAKT_DIR || s.startsWith(BASE_TAKT_DIR + path.sep) || s.startsWith(BASE_TAKT_DIR + '/')) return true;
-  if (KOREA_WORKSPACE_DIR && (s === KOREA_WORKSPACE_DIR || s.startsWith(KOREA_WORKSPACE_DIR + path.sep) || s.startsWith(KOREA_WORKSPACE_DIR + '/'))) return true;
-  if (cfg.IS_WIN) return platform.pathLooksLocal(s) && s.toLowerCase().startsWith(String(BASE_TAKT_DIR).toLowerCase());
-  return s.startsWith('/Users/') || s === BASE_TAKT_DIR || s.startsWith(`${BASE_TAKT_DIR}/`) || (KOREA_WORKSPACE_DIR && s.startsWith(`${KOREA_WORKSPACE_DIR}/`));
+  if (!s) return false;
+  const looksLocal = cfg.IS_WIN ? platform.pathLooksLocal(s) : s.startsWith('/');
+  if (looksLocal) {
+    if (isPathInside(s, BASE_TAKT_DIR)) return true;
+    if (KOREA_WORKSPACE_DIR && isPathInside(s, KOREA_WORKSPACE_DIR)) return true;
+    if (!cfg.IS_WIN && s.startsWith('/Users/')) return true;
+  }
+  return false;
 }
 
 function remoteShellPath(p) {
@@ -3694,7 +3957,7 @@ function vpsDirectCtx() {
     uiPrefs,
     vpsWizard,
     sshExec,
-    bridge: require('./cloudcli-bridge'),
+    bridge: require('../integrations/cloudcli/cloudcli-bridge'),
     getUiPort: () => PORT,
     getUpstreamPort: () => (lastRemoteCloudcliMeta && Number(lastRemoteCloudcliMeta.remotePort))
       || require('./env-desktop').TAKT_REMOTE_CLOUDCLI_PORT || 3101,
@@ -3706,21 +3969,20 @@ function aionuiRemoteCtx() {
 }
 
 function buildAcpStatusSnapshot() {
+  bindAionUiPluginHostContext();
   const base = acpBridge.detectEnvironment();
+  const aionuiPlugin = aionuiPluginManager.getStatus();
   let aionuiPatch = null;
-  try {
-    const patch = require('./aionui-media-patch');
-    aionuiPatch = {
-      ...patch.getPatchStatus(),
-      guard: patch.getPatchGuardState(),
-      logonTask: patch.getLogonGuardTaskStatus(),
-    };
-  } catch { /* ignore */ }
   let aionuiRemote = null;
-  try {
-    aionuiRemote = require('./aionui-remote-access').getStatus(aionuiRemoteCtx());
-  } catch { /* ignore */ }
-  return { ...base, aionuiPatch, aionuiRemote };
+  const plugin = aionuiPluginManager.getLoadedPlugin();
+  if (plugin && typeof plugin.getAcpStatusExtra === 'function') {
+    try {
+      const extra = plugin.getAcpStatusExtra() || {};
+      aionuiPatch = extra.aionuiPatch || null;
+      aionuiRemote = extra.aionuiRemote || null;
+    } catch { /* ignore */ }
+  }
+  return { ...base, aionuiPlugin, aionuiPatch, aionuiRemote };
 }
 
 function parseCloudOnboarding(text) {
@@ -3759,7 +4021,7 @@ function parseRemoteToolsJson(text) {
 
 function parseTaggedJsonMarker(text, marker) {
   const src = String(text || '');
-  const re = new RegExp(String(marker).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ':(\\{[^\\n]*\\})', 'g');
+  const re = new RegExp(escapeRegExp(marker) + ':(\\{[^\\n]*\\})', 'g');
   let last = null;
   let match;
   while ((match = re.exec(src))) last = match[1];
@@ -3770,6 +4032,7 @@ function parseTaggedJsonMarker(text, marker) {
 /** In-memory VPS disk probe cache — never blocks /api/dashboard first paint. */
 let _vpsDiskCache = { at: 0, disk: null, error: null };
 const VPS_DISK_CACHE_TTL_MS = 60 * 1000;
+let _vpsDiskCleanupInflight = null;
 
 function parseRemoteReadyInfo(text) {
   const src = String(text || '');
@@ -3948,22 +4211,50 @@ async function ensureRemoteCloudcliStarted(hints = {}, syncCtx = {}) {
   }
 }
 
-function readJsonBody(req) {
+function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
+  const limit = Number(maxBytes) > 0 ? Math.floor(Number(maxBytes)) : (2 * 1024 * 1024);
   return new Promise((resolve) => {
-    let body = '';
-    req.on('data', (c) => { body += c.toString(); });
-    req.on('end', () => {
-      try { resolve(JSON.parse(body || '{}')); } catch { resolve({}); }
+    const chunks = [];
+    let total = 0;
+    let settled = false;
+    let tooLarge = false;
+    function done(val) {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    }
+    req.on('data', (c) => {
+      if (settled || tooLarge) return;
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      total += buf.length;
+      if (total > limit) {
+        tooLarge = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(buf);
     });
+    req.on('end', () => {
+      if (tooLarge) {
+        done({ __tooLarge: true, limit });
+        return;
+      }
+      const raw = chunks.length ? Buffer.concat(chunks).toString('utf8') : '';
+      if (!raw.trim()) {
+        done({});
+        return;
+      }
+      try {
+        done(JSON.parse(raw));
+      } catch {
+        const invalid = {};
+        Object.defineProperty(invalid, '__invalidJson', { value: true, enumerable: false });
+        done(invalid);
+      }
+    });
+    req.on('error', () => done({}));
+    req.on('aborted', () => done({}));
   });
-}
-
-function sendJson(res, status, obj) {
-  res.writeHead(status, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Cache-Control': 'no-store',
-  });
-  res.end(JSON.stringify(obj));
 }
 
 /** True unless prefs.modules.cloudcli.enabled is explicitly false. */
@@ -3993,7 +4284,7 @@ function resolveActiveSshHost() {
 }
 
 async function stopCloudcliLocalForModule() {
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   try { bridge.stopCloudcliTunnelWatchdog(); } catch { /* ignore */ }
   try { bridge.stopManagedProcesses(); } catch { /* ignore */ }
   try {
@@ -4031,10 +4322,12 @@ async function runRemoteCloudcliScript({ stopAll, keepPort }) {
 }
 
 const registry = moduleRegistry.createRegistry({
+  statusCacheMs: 8000,
+  statusTimeoutMs: 2500,
   getPrefs: () => uiPrefs.load(),
   savePrefs: (partial) => uiPrefs.save(partial || {}),
   getCloudcliStatus: async () => {
-    const bridge = require('./cloudcli-bridge');
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
     const envDesktop = require('./env-desktop');
     let conn = {};
     let route = null;
@@ -4062,18 +4355,20 @@ const registry = moduleRegistry.createRegistry({
     return acpBridge.syncSandboxConfig({ sshHost, prefs });
   },
   getFridayStatus: async () => {
-    const fridayBridge = require('./friday-bridge');
+    if (!isFridayEnabled()) return { ok: true, shielded: true, running: false };
+    const fridayBridge = require('../integrations/friday/friday-bridge');
     return fridayBridge.status({
       ctx: { uiPrefs, getNodeById, vpsWizard, sshExec },
     });
   },
   stopFriday: () => {
-    const fridayBridge = require('./friday-bridge');
+    if (!isFridayEnabled()) return { ok: true, shielded: true, stopped: false };
+    const fridayBridge = require('../integrations/friday/friday-bridge');
     return fridayBridge.stopTunnel();
   },
   getMcpStatus: async () => {
     try {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       return {
         ok: true,
         mcpTunnel: bridge.mcpTunnelStatus(),
@@ -4086,7 +4381,7 @@ const registry = moduleRegistry.createRegistry({
   getRemoteAccessStatus: () => {
     const prefs = uiPrefs.load();
     const ra = uiPrefs.normalizeCloudcliRemoteAccess(prefs.cloudcliRemoteAccess || {});
-    const bridge = require('./cloudcli-bridge');
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
     const bindInfo = bridge.getProxyBindInfo();
     return {
       enabled: !!ra.enabled,
@@ -4271,6 +4566,7 @@ function detectExternalSshReverseTunnelAsync(remotePort = 2222, localSshPort = 2
     const patForward = `(?<!\\d)${Number(remotePort)}:127\\.0\\.0\\.1:${Number(localSshPort)}(?!\\d)`;
     const ps = [
       "$ErrorActionPreference = 'SilentlyContinue'",
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
       `Get-CimInstance Win32_Process | Where-Object { $_.ProcessId -ne $PID -and ($_.Name -match 'powershell|pwsh|ssh') -and ($_.CommandLine -notmatch 'Get-CimInstance') -and ($_.CommandLine -match 'start-reverse-tunnel|${patForward}') } | Select-Object ProcessId, Name, CommandLine | ConvertTo-Json -Compress`,
     ].join('; ');
     const child = spawn(
@@ -4323,7 +4619,7 @@ function detectExternalSshReverseTunnelAsync(remotePort = 2222, localSshPort = 2
 
 async function stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal = true } = {}) {
   invalidateExternalSshReverseTunnelCache();
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   bridge.stopSshReverseBridge();
   let stoppedExternalPids = [];
   let disabledScheduledTasks = [];
@@ -4333,6 +4629,7 @@ async function stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal = true } = {}) 
     const patForward = `(?<!\\d)${rp}:127\\.0\\.0\\.1:${lp}(?!\\d)`;
     const ps = [
       "$ErrorActionPreference = 'SilentlyContinue'",
+      "[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)",
       "$killed = @()",
       "$disabledTasks = @()",
       "$tasks = @(Get-ScheduledTask -ErrorAction SilentlyContinue | Where-Object { $_.TaskName -eq 'VPS-LocalProjects-Tunnel' -or ((($_.Actions | ForEach-Object { $_.Arguments }) -join ' ') -match 'start-reverse-tunnel') })",
@@ -4396,13 +4693,14 @@ function countLocalChatSessionsSafe() {
 }
 
 /**
- * Incrementally archive VPS ~/.claude/projects JSONL chats into local chatsRoot.
- * Skips .ssh and files over 20MB. Uses sshExec for full stdout (not truncated wizard tail).
+ * Incrementally sync VPS ~/.claude/projects JSONL chats into local chatsRoot.
+ * No 20MB cap — uses independent `.vps-sync-state.json` + 64MB gzipped chunks (resumable).
  */
 async function syncVpsChatsToLocalAsync(opts = {}) {
   const force = !!(opts && opts.force);
   const now = Date.now();
   if (!force && _chatsSyncInFlight) return _chatsSyncInFlight;
+  if (_chatsSyncInFlight) return _chatsSyncInFlight;
   if (!force && _chatsSyncLastAt && (now - _chatsSyncLastAt) < CHATS_SYNC_THROTTLE_MS) {
     return {
       ok: true,
@@ -4412,6 +4710,7 @@ async function syncVpsChatsToLocalAsync(opts = {}) {
       totalSessions: countLocalChatSessionsSafe(),
       bytes: 0,
       syncedAt: new Date(_chatsSyncLastAt).toISOString(),
+      autoSync: vpsChatsSync.getSyncStatus(),
     };
   }
 
@@ -4456,115 +4755,30 @@ async function syncVpsChatsToLocalAsync(opts = {}) {
       };
     }
 
-    const listPy = `
-import os, json
-root = os.path.expanduser("~/.claude/projects")
-out = []
-if os.path.isdir(root):
-  for dp, dns, fns in os.walk(root):
-    dns[:] = [d for d in dns if d != ".ssh" and not d.startswith(".")]
-    parts = dp.replace("\\\\", "/").split("/")
-    if ".ssh" in parts:
-      continue
-    for fn in fns:
-      if not fn.endswith(".jsonl"):
-        continue
-      p = os.path.join(dp, fn)
-      try:
-        st = os.stat(p)
-      except Exception:
-        continue
-      if st.st_size > 20 * 1024 * 1024:
-        continue
-      rel = os.path.relpath(p, root).replace("\\\\", "/")
-      if ".ssh/" in rel or rel.startswith(".ssh"):
-        continue
-      out.append({"rel": rel, "size": int(st.st_size), "mtime": int(st.st_mtime)})
-print("TAKT_CHAT_MANIFEST:" + json.dumps(out, ensure_ascii=False))
-`.trim();
-    const listB64 = Buffer.from(listPy, 'utf8').toString('base64');
-    const listRes = await sshExec.execCommand(
-      conn,
-      `python3 -c "import base64;exec(base64.b64decode('${listB64}'))"`,
-      { timeoutMs: 90000 }
-    );
-    const listOut = `${listRes.stdout || ''}\n${listRes.stderr || ''}`;
-    const mm = listOut.match(/TAKT_CHAT_MANIFEST:(\[[\s\S]*\])/);
-    let manifest = [];
-    if (mm) {
-      try { manifest = JSON.parse(mm[1]); } catch { manifest = []; }
+    try {
+      const out = await vpsChatsSync.syncVpsChatsIncremental({
+        conn,
+        chatsRoot,
+        sshExec,
+      });
+      _chatsSyncLastAt = Date.now();
+      return {
+        ...out,
+        totalSessions: out.totalSessions != null ? out.totalSessions : countLocalChatSessionsSafe(),
+        autoSync: vpsChatsSync.getSyncStatus(),
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        error: e && e.message ? e.message : String(e),
+        chatsRoot,
+        syncedFiles: 0,
+        totalSessions: countLocalChatSessionsSafe(),
+        bytes: 0,
+        syncedAt: new Date().toISOString(),
+        autoSync: vpsChatsSync.getSyncStatus(),
+      };
     }
-    if (!Array.isArray(manifest)) manifest = [];
-
-    let syncedFiles = 0;
-    let bytes = 0;
-    for (const item of manifest) {
-      const rel = String((item && item.rel) || '').replace(/\\/g, '/').replace(/^\/+/, '');
-      if (!rel || rel.includes('..') || rel.includes('.ssh')) continue;
-      const remoteSize = Number(item.size) || 0;
-      const remoteMtime = Number(item.mtime) || 0;
-      if (remoteSize > 20 * 1024 * 1024) continue;
-
-      // Map: project/session.jsonl → chatsRoot/project/session.jsonl
-      const localPath = path.join(chatsRoot, ...rel.split('/'));
-      try {
-        if (fs.existsSync(localPath)) {
-          const st = fs.statSync(localPath);
-          if (st.size === remoteSize && Math.floor(st.mtimeMs / 1000) >= remoteMtime) {
-            continue; // unchanged
-          }
-        }
-      } catch { /* fetch */ }
-
-      const remoteAbs = `~/.claude/projects/${rel}`.replace(/'/g, `'\\''`);
-      const fetchPy = `
-import os, base64, json
-p = os.path.expanduser('${remoteAbs}')
-if not os.path.isfile(p):
-  print("TAKT_CHAT_FILE:" + json.dumps({"ok": False, "error": "missing"}))
-else:
-  data = open(p, "rb").read()
-  if len(data) > 20 * 1024 * 1024:
-    print("TAKT_CHAT_FILE:" + json.dumps({"ok": False, "error": "too_large"}))
-  else:
-    print("TAKT_CHAT_FILE:" + json.dumps({"ok": True, "b64": base64.b64encode(data).decode("ascii"), "size": len(data)}))
-`.trim();
-      const fetchB64 = Buffer.from(fetchPy, 'utf8').toString('base64');
-      let fetchRes;
-      try {
-        fetchRes = await sshExec.execCommand(
-          conn,
-          `python3 -c "import base64;exec(base64.b64decode('${fetchB64}'))"`,
-          { timeoutMs: 120000 }
-        );
-      } catch { continue; }
-      const fetchOut = `${(fetchRes && fetchRes.stdout) || ''}\n${(fetchRes && fetchRes.stderr) || ''}`;
-      const fm = fetchOut.match(/TAKT_CHAT_FILE:(\{[\s\S]*\})/);
-      if (!fm) continue;
-      let payload = null;
-      try { payload = JSON.parse(fm[1]); } catch { continue; }
-      if (!payload || !payload.ok || !payload.b64) continue;
-      let buf;
-      try { buf = Buffer.from(payload.b64, 'base64'); } catch { continue; }
-      fs.mkdirSync(path.dirname(localPath), { recursive: true });
-      fs.writeFileSync(localPath, buf);
-      try {
-        if (remoteMtime > 0) fs.utimesSync(localPath, remoteMtime, remoteMtime);
-      } catch { /* ignore */ }
-      syncedFiles += 1;
-      bytes += buf.length;
-    }
-
-    _chatsSyncLastAt = Date.now();
-    return {
-      ok: true,
-      chatsRoot,
-      syncedFiles,
-      totalSessions: countLocalChatSessionsSafe(),
-      bytes,
-      syncedAt: new Date(_chatsSyncLastAt).toISOString(),
-      scanned: manifest.length,
-    };
   })();
 
   _chatsSyncInFlight = run.finally(() => { _chatsSyncInFlight = null; });
@@ -4578,50 +4792,135 @@ function scheduleChatsSyncBackground(reason) {
 }
 
 
+function getManagedLocalMcpsList() {
+  try {
+    const p = uiPrefs.load();
+    return uiPrefs.normalizeLocalMcps((p && p.localTools && p.localTools.localMcps) || []);
+  } catch {
+    return [];
+  }
+}
+
+function buildManagedLocalMcpsPayload(mcpPort, mcpToken) {
+  const list = getManagedLocalMcpsList();
+  const out = {};
+  for (const item of list) {
+    if (!item || item.enabled === false) continue;
+    out[item.id] = {
+      type: 'http',
+      url: `http://127.0.0.1:${mcpPort}/mcp-proxy/${encodeURIComponent(item.id)}`,
+      headers: {
+        Authorization: `Bearer ${mcpToken}`,
+        'X-ClaudeBridge-Proxy': '1',
+      },
+    };
+  }
+  return out;
+}
+
 function buildLocalMcpGuideMarkdown(localSummary) {
   const loc = localSummary || {};
   const extras = Array.isArray(loc.subDirs) && loc.subDirs.length
     ? loc.subDirs.map((_, i) => `/extra/${loc.subAliases && loc.subAliases[i] ? loc.subAliases[i] : ('dir' + (i + 1))}`).join(', ')
     : '（无）';
+  const enabledMcps = getManagedLocalMcpsList().filter((m) => m && m.enabled !== false);
+  const mcpLine = enabledMcps.length
+    ? `- **已桥接本机 MCP 服务（原生直调）**：${enabledMcps.map((m) => `\`${m.id}\`（${m.name}）`).join('、')}。涉及 Godot 实时编辑器查看/改节点/调材质/读报错/截屏优先直调 \`godot-ai\` MCP；涉及 Blender 实时建模/场景控制优先直调 \`blender\` MCP；文件读写、CLI 回归测试与后台长任务继续用 \`takt-local-tools\`。`
+    : '';
   return [
     '<!-- TAKT-LOCAL-MCP-GUIDE-START -->',
-    '## 本机代码 / 聊天与引擎访问规则（云桥台方案 A · 100% 留本地 · 隐私防风控盾）',
-    '- 用户的项目代码、资源与聊天记录**全部留在用户本机**（不在 VPS 磁盘上），**严禁把项目代码或聊天复制/同步到 VPS**。',
+    '## 工作区代码 / 聊天与引擎访问规则（虚拟路径规范）',
+    '- 用户的项目代码、资源与聊天记录**全部留在工作区所在宿主机**（不在云端磁盘上），**严禁把项目代码或聊天复制/同步到云端**。',
     `- 当前激活项目：${loc.activeProjectName || ''} | 主目录虚拟路径：\`/workspace\` | 关联目录：${extras} | 聊天：\`/chats\``,
-    '- 请始终通过 MCP 服务器 `takt-local-tools` 使用**中性虚拟路径**（切勿探测主机名、用户名、盘符、时区、公网 IP、任务栏/时钟或桌面）：',
+    ...(mcpLine ? [mcpLine] : []),
+    '- **新建项目 / 团队目录自动发现**：当工作区总目录（`projectRoots`）下新建项目文件夹或新建团队工作区时，随时调用 `local_workspace_info` 即可实时获取全部最新授权目录（`discoveredProjects` 与 `/extra/<项目名>`），直接用 `local_list_dir` / `local_read_file` 访问，无需重启或手动登记/搬运文件。',
+    '- **挂载资源目录全局共享**：已配置的所有挂载资源 / 关联目录（`local_workspace_info` 中 `sharedResources` 与上述 `/extra/<alias>`）**对所有项目全局共享可读**（含任何新建项目与团队/对话）；切到任意项目时，无需重复挂载或复制，直接用 `/extra/<alias>/...` 调用 `local_list_dir` / `local_read_file` / `local_view_image` 读取即可。',
+    '- 请始终通过 MCP 服务器 `takt-local-tools` 使用**中性虚拟路径**（切勿探测主机名、用户名、宿主根路径、时区、公网 IP、任务栏/时钟或桌面）：',
     '  - 代码：`local_workspace_info` / `local_list_dir` / `local_search_files` / `local_read_file` / `local_edit_file` / `local_write_file`',
-    '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（本机归档，增量可查历史）',
+    '  - 聊天：`local_chats_list` / `local_chats_read` / `local_chats_search`（归档于 `/chats`，增量可查历史）',
     '  - 引擎：`local_tools_list` / `godot_*`（含 `godot_capture_frames` 仅采集游戏 GPU 渲染帧；**同步硬上限 50s**） / `blender_*` / 自定义白名单 CLI',
-    '  - 后台长任务：`local_job_start` / `local_job_status` / `local_job_stop`（立即返回 job_id；`wait_sec≤25`；可用 `exclusive_tag:"godot"` 防重复启动）。**凡预计超过 30 秒的本机开发任务（含 Godot 烘焙 / GPU 性能测试 / 多帧采集 / 批量删文件 / 构建 / 测试 / 清理），一律走 `local_job_start(kind=\'dev\'|\'godot_cli\'|\'godot_capture\')` + `local_job_status(wait_sec=20)`**；同步工具（`local_dev_run` / `godot_run_cli` / `godot_check_project` / `local_custom_tool_run` / `godot_capture_frames`）硬上限 50s，超时会优雅返回并提示改用后台任务——**禁止**死等撞上 Claude Code 客户端 60s `The operation timed out.`，也**禁止**盲轮询 `local_read_file` / `local_view_image`。',
-    '  - 派单不要把长任务写进 `local_custom_tool_run` 的 args 或 `--task`，否则参数 JSON 会被截断并出现红字 InputValidationError。先用 `local_write_file` 把正文写到 `/workspace/.../work/collab/inbox/` 下的 md，调用时 args 只留 `--cli`、`--project-dir`、`--agent`、`--session`、`--title` 等短参数，并把该虚拟路径放进 `task_file`。',
-    '  - 本机开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；同步≤50s；更长任务改 `local_job_start(kind=dev)`；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
-    '- **CloudCLI 网页内联预览（100% 留本地）**：当用户想直接在聊天里看到图片/音频/视频/HTML/Markdown/PDF 时，只需把保存在本机授权目录的路径用反引号写出（例如 `` `/workspace/XX/tests/frame.png` `` 或相对路径 `` `tests/.../frame.png` ``）。云桥台本机浏览器会经 loopback 代理自动渲染预览卡片；**媒体字节绝不上传 VPS**，也绝不开放未授权目录或 `.ssh`。',
-    '- **AionUi 聊天内联媒体直发（100% 留本地，桌面与手机均可见）**：在 AionUi 对话中展示本机图片/视频/音频/任意文件时，**直接输出标准 Markdown 虚拟路径**即可——图片用 `![说明](/workspace/相对路径/图.png)` 或 `![说明](/extra/<alias>/相对路径/图.png)`，视频/音频/附件用 `[文件名.mp4](/workspace/.../demo.mp4)`（或文末 `[[AION_FILES]]` 区块逐行写虚拟路径）。云桥台本机 `acp-stdio-proxy` 与 AionUi 增强补丁会自动把虚拟路径改写为本机路径并渲染为可播放/可复制/可下载的内联卡片（手机远程经本机代理流式播放，媒体字节绝不落 VPS 盘）。**严禁**因看不到 Windows 盘符而探测盘符、自建临时 HTML 网页绕行，或把「发图/发视频」转包给本地 Cursor/Antigravity 代发。',
-    '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有工具输出已经过脱敏防火墙；图片会剥离 PNG/JPEG 元数据。',
+    '  - 后台长任务：`local_job_start` / `local_job_status` / `local_job_stop`（立即返回 job_id；`wait_sec≤25`；可用 `exclusive_tag:"godot"` 防重复启动）。**凡预计超过 30 秒的耗时开发任务（含 Godot 烘焙 / GPU 性能测试 / 多帧采集 / 批量删文件 / 构建 / 测试 / 清理），一律走 `local_job_start(kind=\'dev\'|\'godot_cli\'|\'godot_capture\')` + `local_job_status(wait_sec=20)`**；同步工具（`local_dev_run` / `godot_run_cli` / `godot_check_project` / `local_custom_tool_run` / `godot_capture_frames`）硬上限 50s，超时会优雅返回并提示改用后台任务——**禁止**死等撞上 Claude Code 客户端 60s `The operation timed out.`，也**禁止**盲轮询 `local_read_file` / `local_view_image`。',
+    '  - 派单不要把长任务写进 `local_custom_tool_run` 的 args 或 `--task`，否则参数 JSON 会被截断并出现红字 InputValidationError。先用 `local_write_file` 把正文写到 `/workspace/.../work/tasks/` 下的 md，调用时 args 只留 `--cli`、`--project-dir`、`--agent`、`--session`、`--title` 等短参数，并把该虚拟路径放进 `task_file`。',
+    '  - 工程开发：`local_dev_run`（白名单 python/git/node/ffmpeg/dotnet；同步≤50s；更长任务改 `local_job_start(kind=dev)`；git 仅本地只读/暂存，严禁 push/fetch/pull/clone/remote/config/credential）',
+    '- **CloudCLI 网页内联预览**：当用户想直接在聊天里看到图片/音频/视频/HTML/Markdown/PDF 时，只需把保存在授权目录的路径用反引号写出（例如 `` `/workspace/my-app/tests/frame.png` `` 或相对路径 `` `tests/.../frame.png` ``），端侧会自动渲染预览卡片；**严禁**开放未授权目录或 `.ssh`。',
+    '- **AionUi 聊天内联媒体直发（桌面与手机均可见）**：在 AionUi 对话中展示图片/视频/音频/任意文件时，**直接输出标准 Markdown 虚拟路径**即可——图片用 `![说明](/workspace/相对路径/图.png)` 或 `![说明](/extra/<alias>/相对路径/图.png)`，视频/音频/附件用 `[文件名.mp4](/workspace/.../demo.mp4)`（或文末 `[[AION_FILES]]` 区块逐行写虚拟路径）。代理层会自动把虚拟路径改写为端侧路径并渲染为可播放/可复制/可下载的内联卡片（流式播放，媒体字节不落远端盘）。**严禁**因看不到宿主文件系统路径而探测盘符/根目录、自建临时 HTML 网页绕行，或把「发图/发视频」转包给本地 Cursor/Antigravity 代发。',
+    '- 路径约定：`/workspace/...`、`/extra/<alias>/...`、`/chats/...`；若见到 `/home/.../work/...` 也会自动映射。所有路径统一使用虚拟路径前缀访问。',
     '<!-- TAKT-LOCAL-MCP-GUIDE-END -->',
     '',
   ].join('\n');
 }
+function enrichUiPathsWithMounts(prefs, extraDirEntries, projectRootEntries) {
+  let mountMap = new Map();
+  try {
+    if (acpBridge && typeof acpBridge.buildMountsFromPrefs === 'function') {
+      const built = acpBridge.buildMountsFromPrefs(prefs || {}, { includeAionUiWorkspaces: false });
+      const entries = (built && built.entries) || [];
+      for (const e of entries) {
+        if (e && e.host && e.virtual) {
+          const k = process.platform === 'win32' ? path.resolve(e.host).toLowerCase() : path.resolve(e.host);
+          mountMap.set(k, e.virtual);
+        }
+      }
+    }
+  } catch { /* ignore */ }
+  const lookup = (p) => {
+    if (!p) return null;
+    try {
+      const k = process.platform === 'win32' ? path.resolve(p).toLowerCase() : path.resolve(p);
+      return mountMap.get(k) || null;
+    } catch { return null; }
+  };
+  const nextExtra = Array.isArray(extraDirEntries)
+    ? extraDirEntries.map((e) => (e && e.path ? { ...e, virtualPath: lookup(e.path) || (`/extra/${(acpBridge && acpBridge.aliasFromPath ? acpBridge.aliasFromPath(e.path) : (e.alias || 'dir'))}`) } : e))
+    : [];
+  const nextRoots = Array.isArray(projectRootEntries)
+    ? projectRootEntries.map((r) => {
+      if (!r || !r.path) return r;
+      const vp = lookup(r.path) || r.virtualPath || null;
+      if (!vp || vp === r.virtualPath) return r;
+      return {
+        ...r,
+        virtualPath: vp,
+        children: Array.isArray(r.children)
+          ? r.children.map((c) => ({ ...c, virtualPath: `${vp}/${c.name}` }))
+          : [],
+      };
+    })
+    : [];
+  return { extraDirEntries: nextExtra, projectRootEntries: nextRoots };
+}
+
 function collectAuthorizedLocalDirsSummary() {
   const prefs = uiPrefs.load();
   const projects = uiPrefs.normalizeProjects(prefs.projects, prefs.workDir || LOCAL_WORK_DIR, prefs.extraDirs || []);
   const activeProj = projects.find((p) => p.id === prefs.activeProjectId) || projects[0] || null;
   const mainDir = (activeProj && activeProj.mainDir) || prefs.workDir || LOCAL_WORK_DIR;
-  const subDirs = (activeProj && Array.isArray(activeProj.subDirs)) ? activeProj.subDirs : (prefs.extraDirs || []);
+  const rawShared = [];
+  if (activeProj && Array.isArray(activeProj.subDirs)) rawShared.push(...activeProj.subDirs);
+  if (Array.isArray(prefs.extraDirs)) rawShared.push(...prefs.extraDirs);
+  for (const pr of projects) {
+    if (pr && Array.isArray(pr.subDirs)) rawShared.push(...pr.subDirs);
+  }
+  const subDirs = uiPrefs.normalizeExtraDirs(rawShared);
   let aliasFromPathFn = null;
-  try {
-    const privacy = require('../mcp-server/privacy-shield');
-    if (privacy && typeof privacy.aliasFromPath === 'function') aliasFromPathFn = privacy.aliasFromPath;
-  } catch { /* ignore */ }
+  if (acpBridge && typeof acpBridge.aliasFromPath === 'function') {
+    aliasFromPathFn = acpBridge.aliasFromPath;
+  } else {
+    try {
+      const privacy = require('../mcp-server/privacy-shield');
+      if (privacy && typeof privacy.unicodeAliasFromPath === 'function') aliasFromPathFn = privacy.unicodeAliasFromPath;
+      else if (privacy && typeof privacy.aliasFromPath === 'function') aliasFromPathFn = privacy.aliasFromPath;
+    } catch { /* ignore */ }
+  }
   if (!aliasFromPathFn) {
     aliasFromPathFn = (absPath) => {
       const base = path.basename(String(absPath || '').replace(/[\\/]+$/, '')) || 'dir';
-      return String(base).replace(/[^a-zA-Z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
+      return String(base).replace(/[^\p{L}\p{N}._-]+/gu, '_').replace(/^_+|_+$/g, '').slice(0, 48) || 'dir';
     };
   }
   const used = new Set();
   const subAliases = subDirs.map((d) => {
-    let alias = aliasFromPathFn(d);
+    const alias = aliasFromPathFn(d);
     let unique = alias;
     let n = 2;
     while (used.has(unique)) unique = `${alias}_${n++}`;
@@ -4646,7 +4945,7 @@ function collectAuthorizedLocalDirsSummary() {
 
 async function removeLocalMcpGuideOnVpsAsync() {
   try {
-    const bridge = require('./cloudcli-bridge');
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
     const wst = vpsWizard.loadState() || {};
     if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) return;
     const py = `
@@ -4668,13 +4967,13 @@ if os.path.exists(p):
   } catch { /* best effort */ }
 }
 
-async function activateSchemeAOnVpsAsync() {
-  const bridge = require('./cloudcli-bridge');
+async function ensureLocalMcpServerUp(mcpPort = Number(cfg.MCP_PORT || 18765)) {
+  const port = Number(mcpPort || 18765);
   const probeLocalMcp = async () => {
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), 1200);
-      const r = await fetch(`http://127.0.0.1:${cfg.MCP_PORT}/health`, { signal: ac.signal });
+      const r = await fetch(`http://127.0.0.1:${port}/health`, { signal: ac.signal });
       clearTimeout(t);
       if (!r.ok) return null;
       const j = await r.json().catch(() => null);
@@ -4697,8 +4996,15 @@ async function activateSchemeAOnVpsAsync() {
       if (mcpHealth) break;
     }
   }
+  return mcpHealth;
+}
+
+async function activateSchemeAOnVpsAsync() {
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
+  const mcpPort = Number(cfg.MCP_PORT || 18765);
+  const mcpHealth = await ensureLocalMcpServerUp(mcpPort);
   if (!mcpHealth) {
-    return { ok: false, statusCode: 503, error: `本机 MCP 服务 (127.0.0.1:${cfg.MCP_PORT}) 未能启动，请检查日志。` };
+    return { ok: false, statusCode: 503, error: `本机 MCP 服务 (127.0.0.1:${mcpPort}) 未能启动，请检查日志。` };
   }
 
   const wst = vpsWizard.loadState() || {};
@@ -4706,7 +5012,6 @@ async function activateSchemeAOnVpsAsync() {
     return { ok: false, statusCode: 400, error: '尚未配置完成的 VPS SSH 连接，请先完成向导连接。' };
   }
 
-  const mcpPort = Number(cfg.MCP_PORT || 18765);
   await bridge.stopMcpReverseTunnelAsync(mcpPort);
   await vpsWizard.runRemoteScript(
     `ss -tlnp "sport = :${mcpPort}" 2>/dev/null | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | xargs -r kill 2>/dev/null || true`,
@@ -4734,6 +5039,7 @@ async function activateSchemeAOnVpsAsync() {
   }
 
   const mcpToken = cfg.getMcpToken();
+  const managedMcps = buildManagedLocalMcpsPayload(mcpPort, mcpToken);
   const localSummary = collectAuthorizedLocalDirsSummary();
   const guideBlock = buildLocalMcpGuideMarkdown(localSummary);
   const pyScript = `
@@ -4755,6 +5061,16 @@ data["mcpServers"]["takt-local-tools"] = {
         "Authorization": "Bearer ${mcpToken}"
     }
 }
+managed_mcps = ${JSON.stringify(managedMcps)}
+for k in list(data["mcpServers"].keys()):
+    if k == "takt-local-tools":
+        continue
+    v = data["mcpServers"].get(k)
+    hdrs = v.get("headers") if isinstance(v, dict) else None
+    if isinstance(hdrs, dict) and hdrs.get("X-ClaudeBridge-Proxy") == "1" and k not in managed_mcps:
+        del data["mcpServers"][k]
+for k, v in managed_mcps.items():
+    data["mcpServers"][k] = v
 with open(cfg_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2, ensure_ascii=False)
 
@@ -4816,6 +5132,16 @@ print("TAKT_MCP_SYNC_JSON:" + json.dumps({"ok": True, "cfgPath": cfg_path, "mdPa
       mcpTunnel: bridge.mcpTunnelStatus(),
     };
   }
+  const syncedAt = new Date().toISOString();
+  const syncedIds = Object.keys(managedMcps);
+  try {
+    uiPrefs.save({
+      localTools: {
+        syncedLocalMcpIds: syncedIds,
+        localMcpsSyncedAt: syncedAt,
+      },
+    });
+  } catch { /* best effort */ }
   // Background incremental archive of VPS chat transcripts (throttled)
   try { scheduleChatsSyncBackground('scheme-A'); } catch { /* ignore */ }
   return {
@@ -4842,12 +5168,12 @@ let schemeAAutoInFlight = null;
 async function ensureSavedSchemeAAutoAsync(reason = 'auto') {
   if ((process.env.CLAUDEBRIDGE_DISABLE_AUTO_BRIDGE || process.env.TAKT_DISABLE_AUTO_BRIDGE) === '1') return { ok: true, skipped: 'env' };
   try {
-    const bridge = require('./cloudcli-bridge');
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
     const prefs = uiPrefs.load();
     const lt = uiPrefs.normalizeLocalTools(prefs && prefs.localTools);
     if (!lt || lt.activeScheme !== 'A') return { ok: true, skipped: 'scheme' };
     const wst = vpsWizard.loadState() || {};
-    if (!(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route))) {
+    if (!isVpsReadyForOps(wst, bridge)) {
       return { ok: true, skipped: 'no-vps' };
     }
     // Before checking MCP tunnel / activating A: clear residual Scheme B (boot-task revival).
@@ -4884,12 +5210,12 @@ let mcpGuideSyncLastAt = 0;
 async function syncLocalMcpGuideOnlyOnVpsAsync(opts = {}) {
   const force = !!(opts && opts.force);
   if ((process.env.CLAUDEBRIDGE_DISABLE_AUTO_BRIDGE || process.env.TAKT_DISABLE_AUTO_BRIDGE) === '1') return { ok: true, skipped: 'env' };
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   const prefs = uiPrefs.load();
   const lt = uiPrefs.normalizeLocalTools(prefs && prefs.localTools);
   if (!lt || lt.activeScheme !== 'A') return { ok: true, skipped: 'scheme' };
   const wst = vpsWizard.loadState() || {};
-  if (!(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route))) {
+  if (!isVpsReadyForOps(wst, bridge)) {
     return { ok: true, skipped: 'no-vps' };
   }
   const guideBlock = buildLocalMcpGuideMarkdown(collectAuthorizedLocalDirsSummary());
@@ -4936,6 +5262,363 @@ print("TAKT_GUIDE_ONLY_SYNC_OK:" + md_path)
   return mcpGuideSyncInFlight;
 }
 
+/** Module-level SSH RDP tunnel & endpoint helpers (must NOT live inside createServer). */
+let _rdpTunnel = { proc: null, pid: null, localPort: 13389, target: '', startedAt: 0 };
+let _rdpTunnelStarting = null;
+
+function stopRdpTunnel() {
+  const proc = _rdpTunnel && _rdpTunnel.proc;
+  _rdpTunnel = { proc: null, pid: null, localPort: 13389, target: '', startedAt: 0 };
+  if (!proc || proc.killed) return false;
+  try {
+    proc.kill();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+process.once('exit', () => {
+  try { stopRdpTunnel(); } catch { /* ignore */ }
+});
+
+function resolveVpsSshEndpoint() {
+  const wst = vpsWizard.loadState() || {};
+  const conn = wst.connection || {};
+  const nodes = loadNodes();
+  const primary = nodes.find((n) => n && n.enabled && String(n.sshHost || '').trim())
+    || nodes.find((n) => n && n.enabled)
+    || nodes[0]
+    || null;
+  const host = String(conn.host || (primary && primary.hostName) || '').trim();
+  const user = String(conn.user || (primary && primary.sshUser) || 'dev').trim() || 'dev';
+  const port = Number(conn.port || (primary && primary.sshPort) || 22) || 22;
+  const expandTildePath = (p) => {
+    const s = String(p || '').trim().replace(/^["']|["']$/g, '');
+    if (!s) return '';
+    if (s === '~') return os.homedir();
+    if (s.startsWith('~/') || s.startsWith('~\\')) return path.join(os.homedir(), s.slice(2));
+    return s;
+  };
+  let identityFile = expandTildePath(conn.identityFile || (primary && primary.identityFile) || '');
+  let aliasHasIdentity = false;
+  if (!identityFile && host && host !== 'local') {
+    try {
+      const listRes = sshConfigParse.listHosts();
+      const sshHosts = (listRes && Array.isArray(listRes.hosts)) ? listRes.hosts : [];
+      const aliasWanted = String((primary && (primary.configAlias || primary.sshHost)) || conn.configAlias || '').trim();
+      const byAlias = aliasWanted ? sshHosts.find((h) => h && h.alias === aliasWanted && h.identityFile) : null;
+      if (byAlias) aliasHasIdentity = true;
+      const byTuple = sshHosts.find((h) => h && h.usable !== false && h.identityFile
+        && String(h.hostName || '').trim() === host
+        && Number(h.port || 22) === port
+        && (!h.user || String(h.user).trim() === user));
+      const picked = byAlias || byTuple;
+      if (picked && picked.identityFile) {
+        const cand = expandTildePath(picked.identityFile);
+        if (cand && fs.existsSync(cand)) identityFile = cand;
+      }
+    } catch { /* ignore read-only ssh config lookup error */ }
+  }
+  if (identityFile && !fs.existsSync(identityFile)) identityFile = '';
+  const target = (primary && primary.sshHost && conn.authMethod !== 'password')
+    ? String(primary.sshHost)
+    : (host && host !== 'local' ? `${user}@${host}` : '');
+  const sshArgs = [];
+  if (target && !target.includes('@') && primary && primary.sshHost) {
+    if (identityFile && !aliasHasIdentity) sshArgs.push('-i', identityFile, '-o', 'IdentitiesOnly=yes');
+    sshArgs.push(target);
+  } else if (host && host !== 'local') {
+    if (port !== 22) sshArgs.push('-p', String(port));
+    if (identityFile) sshArgs.push('-i', identityFile, '-o', 'IdentitiesOnly=yes');
+    sshArgs.push(`${user}@${host}`);
+  }
+  const sshCmd = sshArgs.length
+    ? ('ssh ' + sshArgs.map((a) => (/[\s"]/.test(a) ? `"${a}"` : a)).join(' '))
+    : '';
+  return { host, user, port, identityFile, aliasHasIdentity, target, sshArgs, sshCmd, primary, conn };
+}
+
+function buildRdpTunnelArgs(ep, localPort = 13389, remotePort = 3389) {
+  if (!ep) return [];
+  const prefix = [
+    '-N',
+    '-L', `127.0.0.1:${localPort}:127.0.0.1:${remotePort}`,
+    '-o', 'BatchMode=yes',
+    '-o', 'ExitOnForwardFailure=yes',
+    '-o', 'ServerAliveInterval=30',
+    '-o', 'ServerAliveCountMax=3',
+    '-o', 'ConnectTimeout=10',
+  ];
+  if (ep.target && !ep.target.includes('@') && ep.primary && ep.primary.sshHost) {
+    if (ep.identityFile && !ep.aliasHasIdentity) {
+      prefix.push('-i', ep.identityFile, '-o', 'IdentitiesOnly=yes');
+    }
+    prefix.push(ep.target);
+    return prefix;
+  }
+  if (ep.host && ep.host !== 'local') {
+    if (Number(ep.port) && Number(ep.port) !== 22) prefix.push('-p', String(ep.port));
+    if (ep.identityFile) prefix.push('-i', ep.identityFile, '-o', 'IdentitiesOnly=yes');
+    prefix.push(`${ep.user}@${ep.host}`);
+    return prefix;
+  }
+  return [];
+}
+
+function probeTcpPort(host, port, timeoutMs = 1200) {
+  return new Promise((resolve) => {
+    const h = String(host || '').trim();
+    const p = Number(port) || 0;
+    if (!h || p <= 0) return resolve(false);
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      resolve(ok);
+    };
+    const sock = net.createConnection({ host: h, port: p });
+    sock.setTimeout(Math.max(150, timeoutMs));
+    sock.once('connect', () => {
+      try { sock.destroy(); } catch { /* ignore */ }
+      done(true);
+    });
+    sock.once('timeout', () => {
+      try { sock.destroy(); } catch { /* ignore */ }
+      done(false);
+    });
+    sock.once('error', () => {
+      try { sock.destroy(); } catch { /* ignore */ }
+      done(false);
+    });
+  });
+}
+
+function findMatchingLocalRdpFile(host, user) {
+  if (process.platform !== 'win32') return null;
+  const targetHost = String(host || '').trim();
+  const targetUser = String(user || '').trim().toLowerCase();
+  if (!targetHost || targetHost === 'local') return null;
+  const dirs = [
+    { dir: path.join(os.homedir(), 'Desktop'), rank: 2 },
+    { dir: path.join(os.homedir(), 'Documents'), rank: 1 },
+  ];
+  const hits = [];
+  let scanned = 0;
+  for (const d of dirs) {
+    let entries;
+    try {
+      entries = fs.readdirSync(d.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const ent of entries) {
+      if (scanned >= 50) break;
+      if (!ent.isFile() || !ent.name.toLowerCase().endsWith('.rdp')) continue;
+      scanned += 1;
+      const fullPath = path.join(d.dir, ent.name);
+      let stat;
+      try {
+        stat = fs.statSync(fullPath);
+      } catch {
+        continue;
+      }
+      if (!stat || stat.size > 64 * 1024) continue;
+      let buf;
+      try {
+        buf = fs.readFileSync(fullPath);
+      } catch {
+        continue;
+      }
+      const isUtf16Le = buf.length >= 2 && buf[0] === 0xff && buf[1] === 0xfe;
+      const text = buf.toString(isUtf16Le ? 'utf16le' : 'utf8').replace(/^\uFEFF/, '');
+      let rawAddr = '';
+      let rdpUser = '';
+      for (const line of text.split(/\r?\n/)) {
+        const lower = line.toLowerCase();
+        if (lower.startsWith('full address:s:')) {
+          rawAddr = line.slice('full address:s:'.length).trim();
+        } else if (lower.startsWith('username:s:')) {
+          rdpUser = line.slice('username:s:'.length).trim();
+        }
+      }
+      if (!rawAddr) continue;
+      let rdpHost = rawAddr;
+      let rdpPort = 3389;
+      const m = rawAddr.match(/^\[?([^\]]+)\]?:(\d+)$/);
+      if (m) {
+        rdpHost = m[1].trim();
+        rdpPort = Number(m[2]) || 3389;
+      }
+      if (rdpHost !== targetHost) continue;
+      if (rdpUser && targetUser && rdpUser.toLowerCase() !== targetUser) continue;
+      let score = d.rank * 10;
+      if (/远程桌面|vps/i.test(ent.name)) score += 5;
+      if (rdpUser) score += 2;
+      hits.push({
+        score,
+        path: fullPath,
+        fileName: ent.name,
+        host: rdpHost,
+        port: rdpPort,
+        address: rawAddr,
+        username: rdpUser,
+      });
+    }
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => b.score - a.score);
+  return hits[0];
+}
+
+function redactRdpProfile(prof) {
+  if (!prof) return { found: false };
+  return {
+    found: true,
+    fileName: prof.fileName,
+    address: prof.address,
+    username: prof.username || '',
+  };
+}
+
+async function ensureRdpTunnel(ep, localPort = 13389) {
+  if (_rdpTunnelStarting) return _rdpTunnelStarting;
+  const run = (async () => {
+    const targetLabel = ep.target || (ep.host ? `${ep.user}@${ep.host}` : '');
+    if (await probeTcpPort('127.0.0.1', localPort, 400)) {
+      return {
+        ok: true,
+        reused: true,
+        localPort,
+        pid: _rdpTunnel.pid || null,
+        target: _rdpTunnel.target || targetLabel,
+      };
+    }
+    const tunnelArgs = buildRdpTunnelArgs(ep, localPort, 3389);
+    if (!tunnelArgs.length) {
+      throw new Error('尚未配置有效的 VPS SSH 连接');
+    }
+    stopRdpTunnel();
+    const child = spawn('ssh', tunnelArgs, {
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderrBuf = '';
+    let exitInfo = null;
+    if (child.stderr) {
+      child.stderr.on('data', (chunk) => {
+        if (stderrBuf.length < 1024) {
+          stderrBuf += String(chunk || '').slice(0, 1024 - stderrBuf.length);
+        }
+      });
+    }
+    const onDone = (code, signal) => {
+      exitInfo = { code, signal };
+      if (_rdpTunnel && _rdpTunnel.proc === child) {
+        _rdpTunnel = { proc: null, pid: null, localPort, target: '', startedAt: 0 };
+      }
+    };
+    child.once('exit', onDone);
+    child.once('error', (err) => {
+      stderrBuf = stderrBuf || (err && err.message ? err.message : String(err));
+      onDone(-1, null);
+    });
+    _rdpTunnel = {
+      proc: child,
+      pid: child.pid || null,
+      localPort,
+      target: targetLabel,
+      startedAt: Date.now(),
+    };
+    const deadline = Date.now() + 6000;
+    while (Date.now() < deadline) {
+      if (exitInfo) {
+        throw new Error(stderrBuf.trim() || `SSH RDP 隧道提前退出 (code=${exitInfo.code})`);
+      }
+      if (await probeTcpPort('127.0.0.1', localPort, 300)) {
+        return {
+          ok: true,
+          reused: false,
+          localPort,
+          pid: child.pid || null,
+          target: targetLabel,
+        };
+      }
+      await new Promise((r) => setTimeout(r, 150));
+    }
+    stopRdpTunnel();
+    throw new Error(stderrBuf.trim() || `等待 RDP 隧道端口 127.0.0.1:${localPort} 超时`);
+  })();
+  _rdpTunnelStarting = run;
+  try {
+    return await run;
+  } finally {
+    if (_rdpTunnelStarting === run) _rdpTunnelStarting = null;
+  }
+}
+
+const handlePluginsAndModules = createPluginsAndModulesHandler({
+  PUBLIC_DIR,
+  DSH_WEB_LOG,
+  registry,
+  buildAcpStatusSnapshot,
+  readJsonBody,
+  sendJson,
+  runRemoteCloudcliScript,
+  aionuiPluginManager,
+  activateAionUiPluginHooks,
+});
+
+const handleAcpRoutes = createAcpRoutesHandler({
+  buildAcpStatusSnapshot,
+  uiPrefs,
+  resolveActiveSshHost,
+  acpBridge,
+  readJsonBody,
+  sendJson,
+  aionuiPluginManager,
+  syncLocalMcpGuideOnlyOnVpsAsync,
+  handleTeamRolesApi,
+  bindAionUiPluginHostContext,
+  pluginHost,
+});
+
+const handleLocalMediaRoutes = createLocalMediaRoutesHandler({
+  PUBLIC_DIR,
+  isSameLocalOrigin,
+  handleTeamRolesApi,
+  agyPluginAuto,
+  readJsonBody,
+  sendJson,
+  claudeUsage,
+  uiPrefs,
+  vpsWizard,
+  claudeChatsMount,
+  aiToolLimits,
+  vpsSafeBrowser,
+});
+
+const handleVpsChatsRoutes = createVpsChatsRoutesHandler({
+  loadNodes,
+  saveNodes,
+  ensureNodeChatsFields,
+  healthClaudeChatsOnNode,
+  claudeChatsMount,
+  countLocalChatSessionsSafe,
+  getLastSyncAt: () => _chatsSyncLastAt,
+  vpsChatsSync,
+  readJsonBody,
+  sendJson,
+  getNodeById,
+  cfg,
+  mountClaudeChatsOnNode,
+  unmountClaudeChatsOnNode,
+  vpsWizard,
+  syncVpsChatsToLocalAsync,
+  sshExec,
+  setVpsDiskCache: (val) => { _vpsDiskCache = val; },
+});
+
 const server = http.createServer(async (req, res) => {
   try {
     const u = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
@@ -4946,332 +5629,44 @@ const server = http.createServer(async (req, res) => {
       res.end('Forbidden host');
       return;
     }
-    if (req.headers.origin && req.method !== 'GET' && req.method !== 'HEAD' && !isSameLocalOrigin(req.headers.origin)) {
+    const isAionUiBridgeOriginMethod = req.method === 'OPTIONS' || req.method === 'POST' || (req.method === 'GET' && u.pathname.startsWith('/__takt/plugins/'));
+    const isAionUiBridgePath = u.pathname.startsWith('/__takt/team-roles/') || u.pathname.startsWith('/__takt/plugins/') || u.pathname === '/__takt/ai-limits' || u.pathname === '/__takt/fetch-image';
+    let isAionUiTokenBridgeReq = false;
+    if (req.headers.origin && isAionUiBridgeOriginMethod && isAionUiBridgePath) {
+      try {
+        const mediaAuthEarly = require('./media-auth');
+        const isLoopback = mediaAuthEarly.isLoopbackIp(mediaAuthEarly.peerAddress(req));
+        const hasTok = mediaAuthEarly.verifyAionUiMediaToken(u.searchParams.get('tok'))
+          || mediaAuthEarly.verifyAionUiMediaToken(req.headers['x-takt-media-bridge-token']);
+        const acReqHdrs = String(req.headers['access-control-request-headers'] || '').toLowerCase();
+        const isTokenPreflight = req.method === 'OPTIONS' && acReqHdrs.includes('x-takt-media-bridge-token');
+        isAionUiTokenBridgeReq = isLoopback && (hasTok || isTokenPreflight);
+      } catch {
+        isAionUiTokenBridgeReq = false;
+      }
+    }
+    if (
+      req.headers.origin
+      && req.method !== 'GET'
+      && req.method !== 'HEAD'
+      && !isSameLocalOrigin(req.headers.origin)
+      && !isAionUiTokenBridgeReq
+    ) {
       res.writeHead(403, { 'Content-Type': 'text/plain' });
       res.end('Forbidden origin');
       return;
     }
 
     // --- Module center + ACP stealth bridge (after Host/Origin guards) ---
-    if (req.method === 'GET' && (u.pathname === '/modules' || u.pathname === '/modules.html')) {
-      const modulesPath = path.join(PUBLIC_DIR, 'modules.html');
-      if (!fs.existsSync(modulesPath)) {
-        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('modules.html missing');
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-      fs.createReadStream(modulesPath).pipe(res);
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/modules') {
-      try {
-        const listed = await registry.listWithStatus();
-        const acp = buildAcpStatusSnapshot();
-        sendJson(res, 200, { ...listed, acp });
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && /^\/api\/modules\/[^/]+\/toggle$/.test(u.pathname)) {
-      const id = decodeURIComponent(u.pathname.split('/')[3] || '');
-      if (!id || id === 'unknown') {
-        sendJson(res, 400, { ok: false, error: 'unknown_module' });
-        return;
-      }
-      try {
-        const body = await readJsonBody(req);
-        const out = await registry.toggleModule(id, {
-          enabled: !!(body && body.enabled),
-          stopRemote: !!(body && body.stopRemote),
-        });
-        sendJson(res, 200, out);
-      } catch (e) {
-        const code = e && e.code === 'UNKNOWN_MODULE' ? 400 : 500;
-        sendJson(res, code, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/modules/cloudcli/dedupe') {
-      try {
-        const envDesktop = require('./env-desktop');
-        const keepPort = envDesktop.TAKT_REMOTE_CLOUDCLI_PORT || 3101;
-        const out = await runRemoteCloudcliScript({ stopAll: false, keepPort });
-        sendJson(res, out.ok || out.skipped ? 200 : 500, out);
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/acp/status') {
-      try {
-        sendJson(res, 200, buildAcpStatusSnapshot());
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/sync-mounts') {
-      try {
-        const prefs = uiPrefs.load();
-        const sshHost = resolveActiveSshHost();
-        sendJson(res, 200, acpBridge.syncSandboxConfig({ sshHost, prefs }));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/sync-aionui') {
-      try {
-        const body = await readJsonBody(req);
-        const prefs = uiPrefs.load();
-        const sshHost = resolveActiveSshHost();
-        const allowRestart = !!(body && body.allowRestart);
-        const out = acpBridge.syncToAionUi({
-          sshHost,
-          prefs,
-          allowRestart,
-        });
-        if (out && out.ok) {
-          if (!(body && body.installMediaPatch === false)) {
-            try {
-              const patch = require('./aionui-media-patch');
-              const st = patch.getPatchStatus();
-              if (st.exists && !st.upToDate) {
-                out.mediaPatch = await patch.installPatch({ allowRestart });
-              } else {
-                out.mediaPatch = { ok: true, skipped: st.upToDate ? 'up_to_date' : 'not_installed', ...st };
-              }
-            } catch (ep) {
-              out.mediaPatch = { ok: false, error: ep && ep.message ? ep.message : String(ep) };
-            }
-          }
-          if (!(body && body.syncVpsGuide === false) && process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1') {
-            try {
-              out.vpsGuideSync = await Promise.race([
-                syncLocalMcpGuideOnlyOnVpsAsync({ force: true }),
-                new Promise((r) => setTimeout(() => r({ ok: false, skipped: 'timeout' }), 10000)),
-              ]);
-            } catch (eg) {
-              out.vpsGuideSync = { ok: false, error: eg && eg.message ? eg.message : String(eg) };
-            }
-          }
-        }
-        sendJson(res, 200, out);
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/open-aionui') {
-      try {
-        sendJson(res, 200, acpBridge.openAionUi());
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/acp/export') {
-      try {
-        const client = String(u.searchParams.get('client') || 'generic').trim().toLowerCase();
-        const sshHost = resolveActiveSshHost();
-        sendJson(res, 200, acpBridge.exportClientConfig(client, { sshHost }));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-media-patch/status') {
-      try {
-        const patch = require('./aionui-media-patch');
-        sendJson(res, 200, {
-          ...patch.getPatchStatus(),
-          guard: patch.getPatchGuardState(),
-          logonTask: patch.getLogonGuardTaskStatus(),
-        });
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/check') {
-      try {
-        const patch = require('./aionui-media-patch');
-        const guard = patch.startAionUiPatchGuard({
-          log: (msg) => {
-            try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
-          },
-        });
-        const out = await guard.checkNow('api');
-        sendJson(res, 200, out);
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/features') {
-      try {
-        const body = await readJsonBody(req);
-        const patch = require('./aionui-media-patch');
-        const rawFeat = body && body.features && typeof body.features === 'object' ? body.features : {};
-        uiPrefs.save({ aionuiPatchFeatures: rawFeat });
-        sendJson(res, 200, {
-          ...patch.getPatchStatus(),
-          guard: patch.getPatchGuardState(),
-          logonTask: patch.getLogonGuardTaskStatus(),
-        });
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/install') {
-      try {
-        const body = await readJsonBody(req);
-        const patch = require('./aionui-media-patch');
-        const allowRestart = !!(body && body.allowRestart);
-        const hasFeatures = !!(body && body.features && typeof body.features === 'object');
-        if (hasFeatures) {
-          uiPrefs.save({ aionuiPatchFeatures: body.features });
-        }
-        const rawDelay = Number(body && body.delayMs);
-        const delayMs = Number.isFinite(rawDelay) && rawDelay > 0 ? Math.min(30000, Math.floor(rawDelay)) : 0;
-        if (delayMs > 0) {
-          const logFile = path.join(__dirname, '..', 'work', 'aionui-quota-patch-apply.log');
-          setTimeout(() => {
-            patch.installPatch({ allowRestart, ...(hasFeatures ? { features: body.features } : {}) }).then((r) => {
-              try {
-                fs.mkdirSync(path.dirname(logFile), { recursive: true });
-                fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ...r }, null, 2), 'utf8');
-              } catch { /* ignore */ }
-            }).catch((err) => {
-              try {
-                fs.mkdirSync(path.dirname(logFile), { recursive: true });
-                fs.writeFileSync(logFile, JSON.stringify({ at: new Date().toISOString(), ok: false, error: err && err.message ? err.message : String(err) }, null, 2), 'utf8');
-              } catch { /* ignore */ }
-            });
-          }, delayMs);
-          sendJson(res, 202, { ok: true, scheduled: true, delayMs, allowRestart });
-          return;
-        }
-        const out = await patch.installPatch({ allowRestart, ...(hasFeatures ? { features: body.features } : {}) });
-        sendJson(res, 200, {
-          ...out,
-          status: patch.getPatchStatus(),
-        });
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/register-guard') {
-      try {
-        const patch = require('./aionui-media-patch');
-        sendJson(res, 200, patch.registerLogonGuardTask());
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-media-patch/uninstall') {
-      try {
-        const body = await readJsonBody(req);
-        const patch = require('./aionui-media-patch');
-        sendJson(res, 200, await patch.uninstallPatch({ allowRestart: !!(body && body.allowRestart) }));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/sync-vps-guide') {
-      try {
-        if (process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS === '1') {
-          sendJson(res, 200, { ok: true, skipped: 'env' });
-          return;
-        }
-        sendJson(res, 200, await syncLocalMcpGuideOnlyOnVpsAsync({ force: true }));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-remote/status') {
-      try {
-        const remote = require('./aionui-remote-access');
-        const ctx = aionuiRemoteCtx();
-        if (u.searchParams.get('probe') === '1') {
-          await remote.probeRemoteStatus(ctx);
-        }
-        sendJson(res, 200, remote.getStatus(ctx));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/setup') {
-      try {
-        const body = await readJsonBody(req);
-        const remote = require('./aionui-remote-access');
-        sendJson(res, 200, await remote.setupRemote(aionuiRemoteCtx(), body || {}));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/toggle') {
-      try {
-        const body = await readJsonBody(req);
-        const remote = require('./aionui-remote-access');
-        sendJson(res, 200, await remote.setEnabled(aionuiRemoteCtx(), body || {}));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/rotate-cert') {
-      try {
-        const remote = require('./aionui-remote-access');
-        sendJson(res, 200, await remote.rotateClientCert(aionuiRemoteCtx()));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'GET' && u.pathname === '/api/acp/aionui-remote/download') {
-      try {
-        const remote = require('./aionui-remote-access');
-        const variant = String(u.searchParams.get('variant') || 'modern').trim().toLowerCase();
-        const info = remote.getP12FilePath(aionuiRemoteCtx(), variant);
-        if (!info.ok || !info.exists) {
-          sendJson(res, 404, { ok: false, error: '尚未生成客户端 .p12 证书，请先执行一次一键部署或轮换证书' });
-          return;
-        }
-        const buf = fs.readFileSync(info.filePath);
-        res.writeHead(200, {
-          'Content-Type': 'application/x-pkcs12',
-          'Content-Length': buf.length,
-          'Content-Disposition': `attachment; filename="${info.filename}"`,
-          'Cache-Control': 'no-store',
-        });
-        res.end(buf);
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/acp/aionui-remote/audit') {
-      try {
-        const remote = require('./aionui-remote-access');
-        sendJson(res, 200, await remote.runLeakAudit(aionuiRemoteCtx()));
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-      }
-      return;
-    }
+    if (await handlePluginsAndModules(req, res, u)) return;
+    if (await handleAcpRoutes(req, res, u)) return;
 
     if (u.pathname === '/api/friday' || u.pathname.startsWith('/api/friday/')) {
-      const fridayBridge = require('./friday-bridge');
+      if (!isFridayEnabled()) {
+        sendJson(res, 404, { ok: false, error: 'friday_disabled' });
+        return;
+      }
+      const fridayBridge = require('../integrations/friday/friday-bridge');
       await fridayBridge.handleHttp(req, res, {
         port: PORT,
         uiPrefs,
@@ -5298,7 +5693,7 @@ const server = http.createServer(async (req, res) => {
           const st = await collabClaudeBridge.getCollabStatus({
             vpsWizard,
             sshCreds,
-            bridge: require('./cloudcli-bridge'),
+            bridge: require('../integrations/cloudcli/cloudcli-bridge'),
             cfg,
             uiPrefs,
           });
@@ -5323,7 +5718,7 @@ const server = http.createServer(async (req, res) => {
           sshExec,
           cfg,
           uiPrefs,
-          bridge: require('./cloudcli-bridge'),
+          bridge: require('../integrations/cloudcli/cloudcli-bridge'),
         });
         sendJson(res, out.statusCode || 200, out);
       } catch (e) {
@@ -5379,276 +5774,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // VPS media/quota bridge landfall: always-on :3080 (does NOT require CloudCLI :3001).
-    // Allow loopback peers, or requests with a valid X-Takt-Media-Bridge-Token.
-    if (req.method === 'OPTIONS' && u.pathname === '/__takt/ai-limits') {
-      const mediaAuth = require('./media-auth');
-      const peer = mediaAuth.peerAddress(req);
-      if (!mediaAuth.isLoopbackIp(peer)) {
-        sendJson(res, 403, { ok: false, error: 'loopback required' });
-        return;
-      }
-      res.writeHead(204, {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Methods': 'GET, OPTIONS',
-        'Access-Control-Allow-Headers': 'Content-Type, X-Takt-Media-Bridge-Token',
-        'Cross-Origin-Resource-Policy': 'cross-origin',
-        'Cache-Control': 'no-store',
-      });
-      res.end();
-      return;
-    }
-
-    if (
-      (
-        (req.method === 'GET' || req.method === 'HEAD')
-        && (u.pathname === '/__takt_local_media__'
-          || u.pathname === '/__takt/local-media.js'
-          || u.pathname === '/__takt_local_media_ui.js'
-          || u.pathname === '/__takt/quota-widget.js'
-          || u.pathname === '/__takt/claude-usage'
-          || u.pathname === '/__takt/ai-limits'
-          || u.pathname === '/__takt/reset-cards'
-          || u.pathname === '/__takt/check-reset-cards'
-          || u.pathname === '/__takt/claude-models-prefs')
-      )
-      || (req.method === 'POST' && (u.pathname === '/__takt/claude-models-prefs' || u.pathname === '/__takt/claude-models/filter'))
-    ) {
-      const mediaAuth = require('./media-auth');
-      const localMedia = require('./local-media-serve');
-      const site = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-      const peer = mediaAuth.peerAddress(req);
-      const mediaPathEarly = u.searchParams.get('path') || '';
-      const modeEarly = String(u.searchParams.get('mode') || 'meta').toLowerCase();
-      let aionuiStreamBypass = false;
-      let aionuiQuotaBypass = false;
-      if (
-        site === 'cross-site'
-        && u.pathname === '/__takt_local_media__'
-        && modeEarly === 'raw'
-        && mediaAuth.isLoopbackIp(peer)
-        && mediaAuth.verifyAionUiMediaToken(u.searchParams.get('tok'))
-      ) {
-        const resolvedEarly = localMedia.resolveLocalMediaPath(mediaPathEarly);
-        const streamKind = resolvedEarly && resolvedEarly.ok
-          && (resolvedEarly.kind === 'audio' || resolvedEarly.kind === 'video');
-        if (streamKind) {
-          aionuiStreamBypass = true;
-        }
-      }
-      if (
-        site === 'cross-site'
-        && u.pathname === '/__takt/ai-limits'
-        && mediaAuth.isLoopbackIp(peer)
-        && mediaAuth.verifyAionUiMediaToken(u.searchParams.get('tok'))
-      ) {
-        aionuiQuotaBypass = true;
-      }
-      if (site === 'cross-site' && !aionuiStreamBypass && !aionuiQuotaBypass) {
-        sendJson(res, 403, { ok: false, exists: false, error: 'cross-site media denied' });
-        return;
-      }
-      let bridgeToken = null;
-      try { bridgeToken = require('./vps-public-direct').getActiveBridgeToken(); } catch { bridgeToken = null; }
-      const allow = mediaAuth.isLoopbackIp(peer)
-        || (bridgeToken && mediaAuth.hasValidBridgeToken(req, bridgeToken));
-      if (!allow) {
-        sendJson(res, 403, { ok: false, exists: false, error: 'local media denied (bridge token or loopback required)' });
-        return;
-      }
-      if (u.pathname === '/__takt/claude-models-prefs') {
-        try {
-          const filterMod = require('./claude-models-filter');
-          const meta = filterMod.peekSupportedModelsMeta();
-          const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
-          if (req.method === 'POST') {
-            const body = await readJsonBody(req);
-            const saved = uiPrefs.save({ claudeModels: { showLegacy: !!(body && body.showLegacy === true) } });
-            const cm = uiPrefs.normalizeClaudeModels(saved && saved.claudeModels);
-            const summary = filterMod.summarizeSupportedModels(filterMod.peekSupportedModelsCached(), {
-              hideCreditsOnly,
-              meta,
-            });
-            sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, hideCreditsOnly, ...summary });
-            return;
-          }
-          const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
-          const cached = filterMod.peekSupportedModelsCached()
-            || await filterMod.getSupportedModelsCached({ vpsWizard }).catch(() => null);
-          const freshMeta = filterMod.peekSupportedModelsMeta() || meta;
-          const freshHide = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), freshMeta);
-          const summary = filterMod.summarizeSupportedModels(cached, {
-            hideCreditsOnly: freshHide,
-            meta: freshMeta,
-          });
-          sendJson(res, 200, { ok: true, showLegacy: cm.showLegacy, hideCreditsOnly: freshHide, ...summary });
-        } catch (e) {
-          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/claude-models/filter') {
-        try {
-          const filterMod = require('./claude-models-filter');
-          const body = await readJsonBody(req, 512 * 1024);
-          const supported = await filterMod.getSupportedModelsCached({ vpsWizard });
-          const meta = filterMod.peekSupportedModelsMeta();
-          const hideCreditsOnly = filterMod.shouldHideCreditsOnlyModels(claudeUsage.peekCachedUsage(), meta);
-          const cm = uiPrefs.normalizeClaudeModels((uiPrefs.load() || {}).claudeModels || {});
-          const filtered = filterMod.filterClaudeModelsPayload(body, supported, {
-            showLegacy: cm.showLegacy,
-            hideCreditsOnly,
-            meta,
-          });
-          sendJson(res, 200, filtered || body);
-        } catch (e) {
-          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/quota-widget.js') {
-        try {
-          const jsPath = path.join(PUBLIC_DIR, 'claudebridge-quota.js');
-          const body = await fsp.readFile(jsPath);
-          res.writeHead(200, {
-            'Content-Type': 'application/javascript; charset=utf-8',
-            'Content-Length': body.length,
-            'Cache-Control': 'no-store, no-cache, must-revalidate',
-          });
-          res.end(body);
-        } catch (e) {
-          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/claude-usage') {
-        const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
-          || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
-        try {
-          const { scrubSecrets } = require('./cloudcli-quota-proxy');
-          const result = await claudeUsage.fetchClaudeUsage(
-            {
-              vpsWizard,
-              getChatsRoot: () => claudeChatsMount.getChatsRoot(),
-            },
-            { force }
-          );
-          const safe = scrubSecrets(result || {}, 0) || {
-            ok: false,
-            source: 'empty',
-            account: null,
-            windows: {},
-            tokens: null,
-            resetCard: claudeUsage.emptyResetCard('empty'),
-          };
-          sendJson(res, 200, safe);
-        } catch (e) {
-          sendJson(res, 500, {
-            ok: false,
-            source: 'bridge-error',
-            cached: false,
-            fetchedAt: new Date().toISOString(),
-            cooldownRemainingSec: 0,
-            oauthNote: e && e.message ? e.message : String(e),
-            account: null,
-            windows: {},
-            tokens: null,
-            resetCard: claudeUsage.emptyResetCard(e && e.message ? e.message : String(e)),
-          });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/ai-limits') {
-        const force = u.searchParams.get('force') === '1' || u.searchParams.get('force') === 'true'
-          || u.searchParams.get('refresh') === '1' || u.searchParams.get('refresh') === 'true';
-        const setCors = () => {
-          if (aionuiQuotaBypass || mediaAuth.isLoopbackIp(peer)) {
-            try {
-              res.setHeader('Access-Control-Allow-Origin', '*');
-              res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-            } catch { /* */ }
-          }
-        };
-        try {
-          const { scrubSecrets } = require('./cloudcli-quota-proxy');
-          const result = await aiToolLimits.fetchAllToolLimits(
-            {
-              claudeUsage,
-              vpsWizard,
-              getChatsRoot: () => claudeChatsMount.getChatsRoot(),
-            },
-            { force }
-          );
-          const safe = scrubSecrets(result || {}, 0) || { ok: true, fetchedAt: new Date().toISOString(), tools: [] };
-          setCors();
-          sendJson(res, 200, safe);
-        } catch (e) {
-          setCors();
-          sendJson(res, 500, {
-            ok: false,
-            fetchedAt: new Date().toISOString(),
-            error: e && e.message ? e.message : String(e),
-            tools: [],
-          });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/reset-cards' || u.pathname === '/__takt/check-reset-cards') {
-        const mode = String(u.searchParams.get('mode') || 'api').toLowerCase();
-        try {
-          const { scrubSecrets } = require('./cloudcli-quota-proxy');
-          // Mobile/VPS bridge is read-only: always API mode (never launch host browser).
-          const r = await vpsSafeBrowser.checkResetCards({
-            vpsWizard,
-            force: true,
-            mode: 'api',
-            getChatsRoot: () => claudeChatsMount.getChatsRoot(),
-          });
-          const safe = scrubSecrets(r || {}, 0) || {
-            ok: false,
-            resetCard: claudeUsage.emptyResetCard('empty'),
-          };
-          if (mode === 'browser') {
-            safe.note = (safe.note || '') + (safe.note ? ' · ' : '')
-              + '跨设备桥接仅支持 API 只读查询，隔离浏览器请在主控电脑操作';
-          }
-          sendJson(res, safe.ok === false ? 502 : 200, safe);
-        } catch (e) {
-          sendJson(res, 500, {
-            ok: false,
-            resetCard: claudeUsage.emptyResetCard(e && e.message ? e.message : String(e)),
-            error: e && e.message ? e.message : String(e),
-          });
-        }
-        return;
-      }
-      if (u.pathname === '/__takt/local-media.js' || u.pathname === '/__takt_local_media_ui.js') {
-        try {
-          const jsPath = path.join(PUBLIC_DIR, 'claudebridge-local-media.js');
-          const body = await fsp.readFile(jsPath);
-          res.writeHead(200, {
-            'Content-Type': 'application/javascript; charset=utf-8',
-            'Content-Length': body.length,
-            'Cache-Control': 'no-cache',
-          });
-          res.end(body);
-        } catch (e) {
-          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
-        }
-        return;
-      }
-      const mediaPath = u.searchParams.get('path') || '';
-      const mode = String(u.searchParams.get('mode') || 'meta').toLowerCase();
-      if (mode === 'raw') {
-        if (aionuiStreamBypass) {
-          try { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); } catch { /* */ }
-        }
-        await localMedia.sendMediaRaw(req, res, mediaPath);
-      } else {
-        localMedia.sendMediaMeta(res, mediaPath);
-      }
-      return;
-    }
+    // VPS media/quota bridge landfall (:3080).
+    if (await handleLocalMediaRoutes(req, res, u)) return;
 
     // Serve vendor static files
     if (req.method === 'GET' && u.pathname.startsWith('/vendor/')) {
@@ -5668,7 +5795,7 @@ const server = http.createServer(async (req, res) => {
     // Root: CloudCLI online → 302; offline → minimal Chinese diagnostic page (no DockTerm UI).
     if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/index.html')) {
       try {
-        const bridge = require('./cloudcli-bridge');
+        const bridge = require('../integrations/cloudcli/cloudcli-bridge');
         let conn = {};
         let route = null;
         try {
@@ -5778,89 +5905,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
-    // Claude chats: direct local storage via sshfs mount
-    if (req.method === 'GET' && u.pathname === '/api/claude-chats/status') {
-      const nodes = loadNodes();
-      const id = String(u.searchParams.get('nodeId') || '').trim();
-      const list = id ? nodes.filter((n) => n.id === id) : nodes;
-      const statuses = [];
-      for (const n of list) {
-        ensureNodeChatsFields(n);
-        statuses.push({ nodeId: n.id, name: n.name, ...(await healthClaudeChatsOnNode(n)) });
-      }
-      sendJson(res, 200, {
-        ok: true,
-        chatsRoot: claudeChatsMount.getChatsRoot(),
-        sessionCount: countLocalChatSessionsSafe(),
-        lastSyncAt: _chatsSyncLastAt ? new Date(_chatsSyncLastAt).toISOString() : null,
-        statuses,
-      });
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/claude-chats/mount') {
-      const body = await readJsonBody(req);
-      const node = getNodeById(body.nodeId || cfg.PRIMARY_NODE_ID);
-      if (!node || !node.sshHost) {
-        sendJson(res, 400, { ok: false, error: '节点未配置 SSH，请先完成连接向导' });
-        return;
-      }
-      ensureNodeChatsFields(node);
-      node.claudeChatsMount = true;
-      let sftp;
-      try {
-        sftp = await claudeChatsMount.ensureLocalSftp(node.id, node.chatsSftpPort);
-      } catch (e) {
-        sendJson(res, 500, { ok: false, error: '本机 SFTP 启动失败: ' + (e && e.message ? e.message : e) });
-        return;
-      }
-      node.chatsSftpPort = sftp.port;
-      node.claudeChatsLocalDir = sftp.root;
-      const mountOut = await mountClaudeChatsOnNode(node, sftp);
-      node.claudeChatsMounted = !!mountOut.ok;
-      node.claudeChatsLastError = mountOut.ok ? null : (mountOut.error || 'mount failed');
-      const nodes = loadNodes();
-      const t = nodes.find((n) => n.id === node.id);
-      if (t) {
-        Object.assign(t, {
-          chatsSftpPort: node.chatsSftpPort,
-          claudeChatsLocalDir: node.claudeChatsLocalDir,
-          claudeChatsMount: true,
-          claudeChatsMounted: node.claudeChatsMounted,
-          claudeChatsLastError: node.claudeChatsLastError,
-        });
-        saveNodes(nodes);
-      }
-      sendJson(res, 200, {
-        ok: !!mountOut.ok,
-        node,
-        logs: mountOut.logs || [],
-        health: await healthClaudeChatsOnNode(node),
-        error: node.claudeChatsLastError || null,
-      });
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/claude-chats/unmount') {
-      const body = await readJsonBody(req);
-      const node = getNodeById(body.nodeId || cfg.PRIMARY_NODE_ID);
-      if (!node || !node.sshHost) {
-        sendJson(res, 400, { ok: false, error: '节点未配置 SSH' });
-        return;
-      }
-      const out = await unmountClaudeChatsOnNode(node);
-      node.claudeChatsMounted = false;
-      const nodes = loadNodes();
-      const t = nodes.find((n) => n.id === node.id);
-      if (t) t.claudeChatsMounted = false;
-      saveNodes(nodes);
-      sendJson(res, 200, { ok: out.ok, ...out, health: await healthClaudeChatsOnNode(node) });
-      return;
-    }
-    if (req.method === 'POST' && u.pathname === '/api/claude-chats/sync') {
-      const body = await readJsonBody(req).catch(() => ({}));
-      const out = await syncVpsChatsToLocalAsync({ force: body && body.force !== false });
-      sendJson(res, out && out.ok ? 200 : 500, out);
-      return;
-    }
+    // Claude chats: mount, incremental sync & cold archive.
+    if (await handleVpsChatsRoutes(req, res, u)) return;
 
     // API: Create or Update a Linux Node (binds SSH Host <-> local workN + Syncthing + MCP Reverse Tunnel)
     if (req.method === 'POST' && u.pathname === '/api/nodes') {
@@ -6104,6 +6150,10 @@ const server = http.createServer(async (req, res) => {
         return;
       }
       const { localPath, remotePath, lineNum, node } = resolveAnyFilePathToLocalAndRemote(reqPath, cwd, nodeId);
+      if (localPath && !isAuthorizedLocalPath(localPath)) {
+        sendJson(res, 403, { ok: false, error: '路径不在允许预览的目录范围内' });
+        return;
+      }
       const displayPath = localPath || remotePath;
       const baseName = path.basename(displayPath);
       const lowerBase = baseName.toLowerCase();
@@ -6315,6 +6365,11 @@ const server = http.createServer(async (req, res) => {
       const cwd = String(u.searchParams.get('cwd') || '/root/work').trim();
       const nodeId = String(u.searchParams.get('nodeId') || '').trim();
       const found = await resolveReadableLocalFile(reqPath, cwd, nodeId, REMOTE_PREVIEW_MAX_BYTES);
+      if (found.readPath && !isAuthorizedLocalPath(found.readPath)) {
+        res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Forbidden');
+        return;
+      }
       const ext = path.extname(found.localPath || found.remotePath || '').toLowerCase();
       const contentType = MIME_MAP[ext] || 'application/octet-stream';
 
@@ -6327,7 +6382,17 @@ const server = http.createServer(async (req, res) => {
           'X-Content-Type-Options': 'nosniff',
           ...(active ? { 'Content-Security-Policy': 'sandbox allow-scripts allow-forms allow-popups allow-modals' } : {}),
         });
-        fs.createReadStream(found.readPath).pipe(res);
+        const rs = fs.createReadStream(found.readPath);
+        rs.on('error', () => {
+          if (!res.headersSent) {
+            res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+            res.end('Local file not found');
+          } else {
+            res.destroy();
+          }
+        });
+        res.on('close', () => rs.destroy());
+        rs.pipe(res);
         return;
       }
 
@@ -6355,7 +6420,17 @@ const server = http.createServer(async (req, res) => {
         'Cache-Control': 'private, max-age=604800, immutable',
         'X-Content-Type-Options': 'nosniff',
       });
-      fs.createReadStream(r.localPath).pipe(res);
+      const rs = fs.createReadStream(r.localPath);
+      rs.on('error', () => {
+        if (!res.headersSent) {
+          res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end('not found');
+        } else {
+          res.destroy();
+        }
+      });
+      res.on('close', () => rs.destroy());
+      rs.pipe(res);
       return;
     }
 
@@ -6380,6 +6455,10 @@ const server = http.createServer(async (req, res) => {
         }
         target = r.readPath;
         fromRemote = r.fromRemote;
+      }
+      if (!target || !isAuthorizedLocalPath(target)) {
+        sendJson(res, 403, { ok: false, error: '路径不在允许打开的目录范围内' });
+        return;
       }
       const how = macOpenArgs(target, Boolean(body.reveal));
       let r;
@@ -6436,7 +6515,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/api/open-url') {
       const body = await readJsonBody(req);
       let raw = String(body.url || '').trim();
-      if (!raw) raw = require('./cloudcli-bridge').CLOUDCLI_URL;
+      if (!raw) raw = require('../integrations/cloudcli/cloudcli-bridge').CLOUDCLI_URL;
       let parsed;
       try { parsed = new URL(raw); }
       catch {
@@ -6480,13 +6559,28 @@ const server = http.createServer(async (req, res) => {
       const nodeId = String(body.nodeId || '').trim();
       const srcInfo = resolveAnyFilePathToLocalAndRemote(body.sourcePath || '', cwd, nodeId);
       const dstDirInfo = resolveAnyFilePathToLocalAndRemote(body.targetDirPath || cwd, cwd, nodeId);
-      if (!srcInfo.localPath || !dstDirInfo.localPath || !srcInfo.localPath.startsWith(BASE_TAKT_DIR) || !dstDirInfo.localPath.startsWith(BASE_TAKT_DIR)) {
+      const srcRoot = (srcInfo.node && srcInfo.node.localWorkDir) ? path.resolve(srcInfo.node.localWorkDir) : path.resolve(BASE_TAKT_DIR);
+      const dstRoot = (dstDirInfo.node && dstDirInfo.node.localWorkDir) ? path.resolve(dstDirInfo.node.localWorkDir) : path.resolve(BASE_TAKT_DIR);
+      if (
+        !srcInfo.localPath
+        || !dstDirInfo.localPath
+        || !isAuthorizedLocalPath(srcInfo.localPath, { roots: [srcRoot] })
+        || !isAuthorizedLocalPath(dstDirInfo.localPath, { roots: [dstRoot] })
+      ) {
         sendJson(res, 400, { ok: false, error: '非法路径：仅允许在本地工作区内拖拽移动' });
         return;
       }
       const baseName = path.basename(srcInfo.localPath);
-      const newLocalPath = path.join(dstDirInfo.localPath, baseName);
-      if (newLocalPath === srcInfo.localPath || newLocalPath.startsWith(srcInfo.localPath + path.sep)) {
+      if (!baseName || baseName === '.' || baseName === '..') {
+        sendJson(res, 400, { ok: false, error: '非法文件名' });
+        return;
+      }
+      const newLocalPath = path.resolve(dstDirInfo.localPath, baseName);
+      if (!isAuthorizedLocalPath(newLocalPath, { roots: [dstRoot] })) {
+        sendJson(res, 400, { ok: false, error: '目标路径超出本地工作区' });
+        return;
+      }
+      if (isPathInside(newLocalPath, srcInfo.localPath)) {
         sendJson(res, 400, { ok: false, error: '不能将目录移动到其自身或子目录中' });
         return;
       }
@@ -6506,14 +6600,20 @@ const server = http.createServer(async (req, res) => {
       const cwd = String(body.cwd || '').trim();
       const nodeId = String(body.nodeId || '').trim();
       const dstDirInfo = resolveAnyFilePathToLocalAndRemote(body.targetDirPath || cwd, cwd, nodeId);
-      const fileName = path.basename(String(body.fileName || '').trim());
+      const dstRoot = (dstDirInfo.node && dstDirInfo.node.localWorkDir) ? path.resolve(dstDirInfo.node.localWorkDir) : path.resolve(BASE_TAKT_DIR);
+      const rawFileName = String(body.fileName || '').trim();
+      const fileName = path.basename(rawFileName);
       const contentBase64 = String(body.contentBase64 || '');
-      if (!fileName || !dstDirInfo.localPath || !dstDirInfo.localPath.startsWith(BASE_TAKT_DIR)) {
+      if (!rawFileName || rawFileName === '.' || rawFileName === '..' || !fileName || fileName === '.' || fileName === '..' || !dstDirInfo.localPath || !isAuthorizedLocalPath(dstDirInfo.localPath, { roots: [dstRoot] })) {
         sendJson(res, 400, { ok: false, error: '无效的文件名或目标目录' });
         return;
       }
+      const dstFileLocal = path.resolve(dstDirInfo.localPath, fileName);
+      if (!isAuthorizedLocalPath(dstFileLocal, { roots: [dstRoot] })) {
+        sendJson(res, 400, { ok: false, error: '目标文件路径超出本地工作区' });
+        return;
+      }
       await fsp.mkdir(dstDirInfo.localPath, { recursive: true });
-      const dstFileLocal = path.join(dstDirInfo.localPath, fileName);
       const buf = Buffer.from(contentBase64, 'base64');
       await fsp.writeFile(dstFileLocal, buf);
       sendJson(res, 200, { ok: true, path: dstFileLocal, size: buf.length });
@@ -6526,12 +6626,18 @@ const server = http.createServer(async (req, res) => {
       const cwd = String(body.cwd || '').trim();
       const nodeId = String(body.nodeId || '').trim();
       const parentInfo = resolveAnyFilePathToLocalAndRemote(body.parentDirPath || cwd, cwd, nodeId);
-      const folderName = path.basename(String(body.name || '').trim());
-      if (!folderName || !parentInfo.localPath || !parentInfo.localPath.startsWith(BASE_TAKT_DIR)) {
-        sendJson(res, 400, { ok: false, error: '目录名不能为空' });
+      const parentRoot = (parentInfo.node && parentInfo.node.localWorkDir) ? path.resolve(parentInfo.node.localWorkDir) : path.resolve(BASE_TAKT_DIR);
+      const rawFolderName = String(body.name || '').trim();
+      const folderName = path.basename(rawFolderName);
+      if (!rawFolderName || rawFolderName === '.' || rawFolderName === '..' || !folderName || folderName === '.' || folderName === '..' || !parentInfo.localPath || !isAuthorizedLocalPath(parentInfo.localPath, { roots: [parentRoot] })) {
+        sendJson(res, 400, { ok: false, error: '目录名不能为空或包含非法路径' });
         return;
       }
-      const newLocal = path.join(parentInfo.localPath, folderName);
+      const newLocal = path.resolve(parentInfo.localPath, folderName);
+      if (!isAuthorizedLocalPath(newLocal, { roots: [parentRoot] })) {
+        sendJson(res, 400, { ok: false, error: '目标目录超出本地工作区' });
+        return;
+      }
       await fsp.mkdir(newLocal, { recursive: true });
       sendJson(res, 200, { ok: true, path: newLocal });
       return;
@@ -6561,7 +6667,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (cfg.IS_WIN) {
         const launcherJs = path.join(__dirname, 'native-ssh-session.js');
-        await runCmd('cmd.exe', ['/c', 'start', 'cmd.exe', '/k', process.execPath, launcherJs, tabId, cwd, sshHost], 4000);
+        await runCmd('cmd.exe', ['/c', 'start', '', 'cmd.exe', '/k', process.execPath, launcherJs, tabId, cwd, sshHost], 4000);
         sendJson(res, 200, { ok: true, platform: 'win32' });
         return;
       }
@@ -6849,6 +6955,20 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       fs.createReadStream(jsPath).pipe(res);
       return;
     }
+    if (req.method === 'GET' && u.pathname === '/claudebridge-rules-modal.js') {
+      const jsPath = path.join(PUBLIC_DIR, 'claudebridge-rules-modal.js');
+      if (!fs.existsSync(jsPath)) {
+        res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('claudebridge-rules-modal.js missing');
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/javascript; charset=utf-8',
+        'Cache-Control': 'no-store',
+      });
+      fs.createReadStream(jsPath).pipe(res);
+      return;
+    }
     if (req.method === 'GET' && (u.pathname === '/claudebridge-i18n.js' || u.pathname === '/takt-i18n.js')) {
       const jsPath = path.join(PUBLIC_DIR, 'claudebridge-i18n.js');
       if (!fs.existsSync(jsPath)) {
@@ -7031,7 +7151,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       return;
     }
     if (req.method === 'GET' && u.pathname === '/api/cloudcli/status') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const envDesktop = require('./env-desktop');
       let conn = {};
       let route = null;
@@ -7048,7 +7168,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       return;
     }
     if (req.method === 'GET' && u.pathname === '/api/cloudcli/remote-access') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const envDesktop = require('./env-desktop');
       const prefs = uiPrefs.load();
       const ra = uiPrefs.normalizeCloudcliRemoteAccess(prefs.cloudcliRemoteAccess || {});
@@ -7120,7 +7240,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       return;
     }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/remote-access') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const body = await readJsonBody(req).catch(() => ({}));
       const wantEnabled = !!(body && body.enabled === true);
       if (wantEnabled && body.acked !== true) {
@@ -7184,7 +7304,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       return;
     }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/start') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       let conn = {};
       let route = null;
       try {
@@ -7206,7 +7326,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       return;
     }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/tunnel') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const envDesktop = require('./env-desktop');
       const sshExec = require('./ssh-exec');
       let conn = {};
@@ -7237,7 +7357,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/sync-projects') {
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       let conn = {};
       let route = null;
       try {
@@ -7285,28 +7405,8 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'POST' && u.pathname === '/api/maintain/open-ssh') {
       const body = await readJsonBody(req).catch(() => ({}));
-      const wst = vpsWizard.loadState() || {};
-      const conn = wst.connection || {};
-      const nodes = loadNodes();
-      const primary = nodes.find((n) => n && n.enabled && String(n.sshHost || '').trim())
-        || nodes.find((n) => n && n.enabled)
-        || nodes[0]
-        || null;
-      const host = String(conn.host || (primary && primary.hostName) || '').trim();
-      const user = String(conn.user || (primary && primary.sshUser) || 'dev').trim() || 'dev';
-      const port = Number(conn.port || (primary && primary.sshPort) || 22) || 22;
-      const target = (primary && primary.sshHost && conn.authMethod !== 'password')
-        ? String(primary.sshHost)
-        : (host && host !== 'local' ? `${user}@${host}` : '');
-      const sshArgs = [];
-      if (target && !target.includes('@') && primary && primary.sshHost) {
-        sshArgs.push(target);
-      } else if (host && host !== 'local') {
-        if (port !== 22) sshArgs.push('-p', String(port));
-        if (conn.identityFile) sshArgs.push('-i', String(conn.identityFile));
-        sshArgs.push(`${user}@${host}`);
-      }
-      const sshCmd = sshArgs.length ? ('ssh ' + sshArgs.join(' ')) : '';
+      const ep = resolveVpsSshEndpoint();
+      const { host, user, target, sshArgs, sshCmd } = ep;
       if (body && body.probe === true) {
         sendJson(res, 200, { ok: true, probe: true, sshCmd: sshCmd || null, target: target || null });
         return;
@@ -7317,8 +7417,8 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       }
       try {
         if (process.platform === 'win32') {
-          const child = spawn('cmd.exe', ['/c', 'start', '"云桥台 VPS SSH"', 'ssh', ...sshArgs], { /* intentional-gui */
-            windowsHide: false,
+          const child = spawn('cmd.exe', ['/c', 'start', '', 'cmd.exe', '/k', 'ssh', ...sshArgs], {
+            windowsHide: true,
             detached: true,
             stdio: 'ignore',
           });
@@ -7337,8 +7437,142 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       }
       return;
     }
+
+    if (req.method === 'GET' && u.pathname === '/api/maintain/rdp-status') {
+      const envSafecode = require('./env-safecode');
+      const st = vpsWizard.loadState() || {};
+      const ep = resolveVpsSshEndpoint();
+      const hints = envSafecode.buildSshLaunchHint({
+        ...(st.connection || {}),
+        host: ep.host || (st.connection && st.connection.host),
+        user: ep.user || (st.connection && st.connection.user),
+        port: ep.port || (st.connection && st.connection.port),
+        identityFile: ep.identityFile || '',
+      });
+      const rdpProf = findMatchingLocalRdpFile(ep.host, ep.user);
+      const tunnelActive = await probeTcpPort('127.0.0.1', 13389, 350);
+      sendJson(res, 200, {
+        ok: true,
+        tunnelActive,
+        managedPid: _rdpTunnel && _rdpTunnel.pid ? _rdpTunnel.pid : null,
+        localPort: 13389,
+        rdpProfile: redactRdpProfile(rdpProf),
+        rdpForward: hints.rdpForward,
+        target: ep.target || (ep.host ? `${ep.user}@${ep.host}` : ''),
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/maintain/stop-rdp-tunnel') {
+      const stopped = stopRdpTunnel();
+      await new Promise((r) => setTimeout(r, 150));
+      const tunnelActive = await probeTcpPort('127.0.0.1', 13389, 300);
+      sendJson(res, 200, { ok: true, stopped, tunnelActive });
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/maintain/open-rdp') {
+      const body = await readJsonBody(req).catch(() => ({}));
+      const modeReq = ['auto', 'tunnel', 'direct'].includes(body && body.mode) ? body.mode : 'auto';
+      const purpose = body && body.purpose === 'reauth' ? 'reauth' : 'desktop';
+      const envSafecode = require('./env-safecode');
+      const st = vpsWizard.loadState() || {};
+      const ep = resolveVpsSshEndpoint();
+      const hints = envSafecode.buildSshLaunchHint({
+        ...(st.connection || {}),
+        host: ep.host || (st.connection && st.connection.host),
+        user: ep.user || (st.connection && st.connection.user),
+        port: ep.port || (st.connection && st.connection.port),
+        identityFile: ep.identityFile || '',
+      });
+      const rdpProf = findMatchingLocalRdpFile(ep.host, ep.user);
+      const tunnelActive = await probeTcpPort('127.0.0.1', 13389, 350);
+
+      if (body && body.probe === true) {
+        let preferredMode = modeReq;
+        if (preferredMode === 'auto') {
+          preferredMode = (rdpProf && await probeTcpPort(rdpProf.host, rdpProf.port, 1200)) ? 'direct' : 'tunnel';
+        }
+        sendJson(res, 200, {
+          ok: true,
+          probe: true,
+          preferredMode,
+          rdpProfile: redactRdpProfile(rdpProf),
+          tunnelActive,
+          rdpForward: hints.rdpForward,
+          loginCmd: 'claude auth login',
+        });
+        return;
+      }
+
+      if (process.platform !== 'win32') {
+        sendJson(res, 400, {
+          ok: false,
+          error: '当前仅支持在 Windows 下自动拉起 mstsc.exe；请手动运行免密转发命令',
+          rdpForward: hints.rdpForward,
+        });
+        return;
+      }
+
+      let effectiveMode = modeReq;
+      if (effectiveMode === 'auto') {
+        if (rdpProf && await probeTcpPort(rdpProf.host, rdpProf.port, 1500)) {
+          effectiveMode = 'direct';
+        } else {
+          effectiveMode = 'tunnel';
+        }
+      }
+      if (effectiveMode === 'direct' && !rdpProf && (!ep.host || ep.host === 'local')) {
+        sendJson(res, 400, { ok: false, error: '未找到可用的本机桌面 RDP 档案或 VPS 主机地址' });
+        return;
+      }
+
+      let tunnelInfo = { reused: false, pid: null };
+      if (effectiveMode === 'tunnel') {
+        try {
+          tunnelInfo = await ensureRdpTunnel(ep, 13389);
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+          return;
+        }
+      }
+
+      const mstscArgs = effectiveMode === 'tunnel'
+        ? ['/v:127.0.0.1:13389']
+        : (rdpProf ? [rdpProf.path] : [`/v:${ep.host}:3389`]);
+
+      if (!(body && body.skipMstsc === true)) {
+        try {
+          const child = spawn('mstsc.exe', mstscArgs, {
+            /* intentional-gui */
+            windowsHide: false,
+            detached: true,
+            stdio: 'ignore',
+          });
+          child.unref();
+        } catch (e) {
+          sendJson(res, 500, { ok: false, error: '启动 mstsc.exe 失败：' + (e && e.message ? e.message : String(e)) });
+          return;
+        }
+      }
+
+      sendJson(res, 200, {
+        ok: true,
+        launched: !(body && body.skipMstsc === true),
+        mode: effectiveMode,
+        target: effectiveMode === 'tunnel'
+          ? '127.0.0.1:13389'
+          : (rdpProf ? rdpProf.address : `${ep.host}:3389`),
+        rdpProfile: redactRdpProfile(rdpProf),
+        tunnelReused: Boolean(tunnelInfo.reused),
+        managedPid: tunnelInfo.pid || null,
+        loginCmd: 'claude auth login',
+        purpose,
+      });
+      return;
+    }
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/open') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const envDesktop = require('./env-desktop');
       let conn = {};
       let route = null;
@@ -7369,7 +7603,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     // One-click: ensure CloudCLI up (local or tunnel) then optionally open browser to 3001.
     if (req.method === 'POST' && u.pathname === '/api/cloudcli/ensure') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const envDesktop = require('./env-desktop');
       const sshExec = require('./ssh-exec');
       const body = await readJsonBody(req).catch(() => ({}));
@@ -7582,12 +7816,12 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     if (req.method === 'GET' && u.pathname === '/api/updates/overview') {
       const envUpstream = require('./env-upstream');
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       let remoteExtra = null;
       if (u.searchParams.get('probeRemote') === '1') {
         try {
           const wst = vpsWizard.loadState() || {};
-          if (wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route)) {
+          if (isVpsReadyForOps(wst, bridge)) {
             const r = await vpsWizard.runRemoteScript(envDesktop.buildRemoteToolsInspectScript(), { timeoutMs: 18000 });
             const parsed = parseRemoteToolsJson(r.output || '');
             if (parsed) remoteExtra = envUpstream.recordRemoteInstalled(parsed);
@@ -7610,7 +7844,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     if (req.method === 'POST' && u.pathname === '/api/updates/check') {
       const envUpstream = require('./env-upstream');
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       try {
         const wst = vpsWizard.loadState() || {};
         const canRemote = Boolean(wst && (wst.stage === 'done' || wst.stage === 'verify') && bridge.wantsVpsConnection(wst.connection, wst.route));
@@ -7671,7 +7905,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'GET' && u.pathname === '/api/vps/disk') {
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       try {
         const force = String(u.searchParams.get('force') || '') === '1';
         const now = Date.now();
@@ -7680,7 +7914,11 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           return;
         }
         const wst = vpsWizard.loadState() || {};
-        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        const readyNodes = loadNodes().filter((n) => n && n.enabled && String(n.sshHost || '').trim());
+        const canRemote = Boolean(
+          wst && bridge.wantsVpsConnection(wst.connection, wst.route)
+          && (wst.stage === 'done' || isVpsNodeOperational(wst, readyNodes, bridge))
+        );
         if (!canRemote) {
           sendJson(res, 200, { ok: false, skipped: true, error: 'VPS 未就绪，跳过磁盘探测' });
           return;
@@ -7704,35 +7942,46 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'POST' && u.pathname === '/api/vps/disk-cleanup') {
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       try {
         const wst = vpsWizard.loadState() || {};
-        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        const readyNodes = loadNodes().filter((n) => n && n.enabled && String(n.sshHost || '').trim());
+        const canRemote = Boolean(
+          wst && bridge.wantsVpsConnection(wst.connection, wst.route)
+          && (wst.stage === 'done' || isVpsNodeOperational(wst, readyNodes, bridge))
+        );
         if (!canRemote) {
           sendJson(res, 400, { ok: false, error: '尚未连接完成 VPS 节点，无法清理远端缓存。' });
           return;
         }
-        const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsSafeCacheCleanupScript(), { timeoutMs: 120000, keepTail: true });
-        const cleanup = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_CLEANUP_JSON');
-        if (!cleanup) {
-          sendJson(res, 500, {
-            ok: false,
-            error: '清理已执行但未能解析结果',
-            outputTail: String(r.output || '').slice(-800),
+        if (!_vpsDiskCleanupInflight) {
+          _vpsDiskCleanupInflight = (async () => {
+            const r = await vpsWizard.runRemoteScript(envDesktop.buildVpsSafeCacheCleanupScript(), { timeoutMs: 120000, keepTail: true });
+            const cleanup = parseTaggedJsonMarker(r.output || '', 'TAKT_VPS_DISK_CLEANUP_JSON');
+            if (!cleanup) {
+              return { ok: false, statusCode: 500, error: '清理已执行但未能解析结果', outputTail: String(r.output || '').slice(-800) };
+            }
+            _vpsDiskCache = {
+              at: Date.now(),
+              disk: {
+                totalMb: Number(cleanup.totalMb) || 0,
+                usedMb: Number(cleanup.usedMb) || 0,
+                availMb: Number(cleanup.afterAvailMb) || 0,
+                usePct: Number(cleanup.usePct) || 0,
+              },
+              error: null,
+            };
+            return { ok: true, cleanup, disk: _vpsDiskCache.disk, outputTail: String(r.output || '').slice(-600) };
+          })().finally(() => {
+            _vpsDiskCleanupInflight = null;
           });
+        }
+        const out = await _vpsDiskCleanupInflight;
+        if (!out || !out.ok) {
+          sendJson(res, (out && out.statusCode) || 500, out || { ok: false, error: '清理执行失败' });
           return;
         }
-        _vpsDiskCache = {
-          at: Date.now(),
-          disk: {
-            totalMb: Number(cleanup.totalMb) || 0,
-            usedMb: Number(cleanup.usedMb) || 0,
-            availMb: Number(cleanup.afterAvailMb) || 0,
-            usePct: Number(cleanup.usePct) || 0,
-          },
-          error: null,
-        };
-        sendJson(res, 200, { ok: true, cleanup, disk: _vpsDiskCache.disk, outputTail: String(r.output || '').slice(-600) });
+        sendJson(res, 200, out);
       } catch (e) {
         sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
       }
@@ -7740,10 +7989,14 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'GET' && u.pathname === '/api/vps/disk-guard/status') {
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       try {
         const wst = vpsWizard.loadState() || {};
-        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        const readyNodes = loadNodes().filter((n) => n && n.enabled && String(n.sshHost || '').trim());
+        const canRemote = Boolean(
+          wst && bridge.wantsVpsConnection(wst.connection, wst.route)
+          && (wst.stage === 'done' || isVpsNodeOperational(wst, readyNodes, bridge))
+        );
         if (!canRemote) {
           sendJson(res, 200, { ok: false, skipped: true, error: 'VPS 未配置或未完成连接' });
           return;
@@ -7776,10 +8029,14 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     }
     if (req.method === 'POST' && u.pathname === '/api/vps/disk-guard/apply') {
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       try {
         const wst = vpsWizard.loadState() || {};
-        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        const readyNodes = loadNodes().filter((n) => n && n.enabled && String(n.sshHost || '').trim());
+        const canRemote = Boolean(
+          wst && bridge.wantsVpsConnection(wst.connection, wst.route)
+          && (wst.stage === 'done' || isVpsNodeOperational(wst, readyNodes, bridge))
+        );
         if (!canRemote) {
           sendJson(res, 400, { ok: false, error: '尚未连接完成 VPS 节点，无法应用磁盘治理。' });
           return;
@@ -7844,13 +8101,13 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     if (req.method === 'POST' && u.pathname === '/api/updates/upgrade') {
       const envUpstream = require('./env-upstream');
       const envDesktop = require('./env-desktop');
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const body = await readJsonBody(req);
       const target = String((body && body.target) || 'all');
       const logs = [];
       try {
         const wst = vpsWizard.loadState() || {};
-        const canRemote = Boolean(wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route));
+        const canRemote = isVpsReadyForOps(wst, bridge);
         const curSummary = envUpstream.getUpdatesSummary();
 
         if ((target === 'cloudcli' || target === 'all') && canRemote) {
@@ -7874,6 +8131,17 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
             if (!r.ok && !/CLAUDE_UPGRADE_OK/.test(String(r.output || ''))) {
               throw new Error('Claude Code 升级失败：' + String(r.output || '').slice(-400));
             }
+            try {
+              require('./claude-models-filter').resetModelsCacheForTest();
+              require('./vps-claude-auto-sync').getDefaultAutoSync({
+                onModelsUpdated: (info) => {
+                  try {
+                    const plugin = aionuiPluginManager.getLoadedPlugin();
+                    if (plugin && typeof plugin.notifyModelsUpdated === 'function') plugin.notifyModelsUpdated(info);
+                  } catch { /* ignore */ }
+                },
+              }).checkAndSyncNow({ force: true, allowUpgrade: false }).catch(() => {});
+            } catch { /* ignore post-upgrade model sync errors */ }
           }
         } else if (target === 'claude' && !canRemote) {
           throw new Error('尚未连接完成 VPS 节点，无法升级远端 Claude Code。');
@@ -8097,8 +8365,27 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
     if (req.method === 'GET' && u.pathname === '/api/maintain/launch-hints') {
       const envSafecode = require('./env-safecode');
       const st = vpsWizard.loadState();
-      const hints = envSafecode.buildSshLaunchHint(st.connection || {});
-      sendJson(res, 200, { ok: true, hints, connected: !!(st.connection && st.fingerprint && st.fingerprint.confirmed) });
+      const ep = resolveVpsSshEndpoint();
+      const hints = envSafecode.buildSshLaunchHint({
+        ...(st.connection || {}),
+        host: ep.host || (st.connection && st.connection.host),
+        user: ep.user || (st.connection && st.connection.user),
+        port: ep.port || (st.connection && st.connection.port),
+        identityFile: ep.identityFile || '',
+      });
+      const rdpProf = findMatchingLocalRdpFile(ep.host, ep.user);
+      const tunnelActive = await probeTcpPort('127.0.0.1', 13389, 300);
+      sendJson(res, 200, {
+        ok: true,
+        hints,
+        connected: !!(st.connection && st.fingerprint && st.fingerprint.confirmed),
+        rdpProfile: redactRdpProfile(rdpProf),
+        rdpTunnel: {
+          active: tunnelActive,
+          managedPid: _rdpTunnel && _rdpTunnel.pid ? _rdpTunnel.pid : null,
+          localPort: 13389,
+        },
+      });
       return;
     }
     if (req.method === 'POST' && u.pathname === '/api/maintain/ip-policy/preview') {
@@ -8225,23 +8512,25 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       const readyNodes = nodes.filter((n) => n && n.enabled && String(n.sshHost || '').trim());
       const primary = readyNodes[0] || nodes.find((n) => n && n.enabled) || nodes[0] || null;
       let cloudcli = { up: false };
+      let wizFull = {};
       let wizConn = {};
       let wizRoute = null;
+      let bridgeMod = null;
       try {
-        const bridge = require('./cloudcli-bridge');
+        bridgeMod = require('../integrations/cloudcli/cloudcli-bridge');
         const envDesktop = require('./env-desktop');
         try {
-          const st = vpsWizard.loadState() || {};
-          wizConn = st.connection || {};
-          wizRoute = st.route || null;
-        } catch { wizConn = {}; wizRoute = null; }
+          wizFull = vpsWizard.loadState() || {};
+          wizConn = wizFull.connection || {};
+          wizRoute = wizFull.route || null;
+        } catch { wizFull = {}; wizConn = {}; wizRoute = null; }
         const hints = envDesktop.buildSshForwardHint(wizConn);
-        cloudcli = await bridge.status({ ...hints, connection: wizConn, route: wizRoute });
+        cloudcli = await bridgeMod.status({ ...hints, connection: wizConn, route: wizRoute });
       } catch (e) {
         cloudcli = { up: false, error: e && e.message ? e.message : String(e) };
       }
       const stage = (wiz && wiz.stage) || 'idle';
-      const configured = stage === 'done' && readyNodes.length > 0;
+      const configured = isVpsNodeOperational(wizFull, readyNodes, bridgeMod);
       const defaultWork = (primary && primary.localWorkDir) || LOCAL_WORK_DIR;
       const projectsList = uiPrefs.normalizeProjects(prefs.projects, prefs.workDir || defaultWork, prefs.extraDirs || []);
       const activeProj = projectsList.find((p) => p.id === prefs.activeProjectId) || projectsList[0] || null;
@@ -8485,20 +8774,24 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         localWorkDir: workDir,
         remoteWorkDir,
       });
-      const extraDirEntries = (linkSync.entries && linkSync.entries.length)
+      const rawExtraDirEntries = (linkSync.entries && linkSync.entries.length)
         ? linkSync.entries
         : uiPrefs.describeExtraDirs(activeExtra, workDir);
+      const rawProjRootEntries = uiPrefs.describeProjectRoots(prefs.projectRoots || []);
+      const enrichedPaths = enrichUiPathsWithMounts(prefs, rawExtraDirEntries, rawProjRootEntries);
       sendJson(res, 200, {
         ok: true,
         locale: uiPrefs.normalizeLocale(prefs.locale),
         prefs,
         projects: projectsList,
+        projectRoots: uiPrefs.normalizeProjectRoots(prefs.projectRoots || []),
+        projectRootEntries: enrichedPaths.projectRootEntries,
         activeProjectId: (activeProj && activeProj.id) || prefs.activeProjectId || 'proj_default',
         projectLinkSyncs: allLinks.projects || [],
         chatsRoot: claudeChatsMount.getChatsRoot(),
         workDir,
         linksDir: linkSync.linksDir || null,
-        extraDirEntries,
+        extraDirEntries: enrichedPaths.extraDirEntries,
         linkSync: {
           ok: !!linkSync.ok,
           linkedCount: linkSync.linkedCount || 0,
@@ -8628,6 +8921,32 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         }
         next.extraDirs = normalized;
       }
+      if (Object.prototype.hasOwnProperty.call(body || {}, 'projectRoots')) {
+        if (!Array.isArray(body.projectRoots)) {
+          sendJson(res, 400, { ok: false, error: 'projectRoots 必须是字符串数组' });
+          return;
+        }
+        const rawNonEmpty = body.projectRoots
+          .map((x) => uiPrefs.stripPathQuotes(String((x && typeof x === 'object' ? (x.path || x.dir) : x) || '')))
+          .filter(Boolean);
+        for (const d of rawNonEmpty) {
+          if (!platform.pathLooksLocal(d) || !uiPrefs.looksAbsolute(d)) {
+            sendJson(res, 400, { ok: false, error: '项目总目录必须是本机绝对路径：' + d });
+            return;
+          }
+          const resolved = uiPrefs.normalizeOnePath(d) || path.resolve(d);
+          if (/^[A-Za-z]:[\\/]?$/.test(resolved) || resolved === '/' || /^\\\\[^\\]+\\[^\\]+[\\/]?$/.test(resolved)) {
+            sendJson(res, 400, { ok: false, error: '不能直接将整盘根目录设为项目总目录：' + d });
+            return;
+          }
+          const sens = acpBridge.isSensitiveMountPath(resolved);
+          if (sens && sens.blocked) {
+            sendJson(res, 400, { ok: false, error: `禁止将系统/敏感目录（${sens.reason}）设为项目总目录：` + d });
+            return;
+          }
+        }
+        next.projectRoots = uiPrefs.normalizeProjectRoots(rawNonEmpty);
+      }
 
       if (next.chatsDir) {
         try {
@@ -8673,9 +8992,15 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         localWorkDir: workDir,
         remoteWorkDir,
       });
-      const extraDirEntries = linkSync.entries && linkSync.entries.length
+      const rawPostExtraEntries = linkSync.entries && linkSync.entries.length
         ? linkSync.entries
         : uiPrefs.describeExtraDirs(extraDirs, workDir);
+      const enrichedPostPaths = enrichUiPathsWithMounts(
+        prefs,
+        rawPostExtraEntries,
+        uiPrefs.describeProjectRoots(prefs.projectRoots || [])
+      );
+      const extraDirEntries = enrichedPostPaths.extraDirEntries;
       const linked = {
         workDir,
         chatsDir: claudeChatsMount.getChatsRoot(),
@@ -8686,7 +9011,7 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         addDir,
       };
       try {
-        const bridge = require('./cloudcli-bridge');
+        const bridge = require('../integrations/cloudcli/cloudcli-bridge');
         bridge.writeWorkdirHint({
           workDir: linked.workDir,
           chatsDir: linked.chatsDir,
@@ -8700,10 +9025,18 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
           activeProjectId: prefs.activeProjectId || 'proj_default',
         });
       } catch (_e) { /* ignore */ }
+      try {
+        require('../mcp-server/privacy-shield').invalidateRootsCache();
+      } catch (_e) { /* ignore */ }
+      try {
+        const sshHost = resolveActiveSshHost();
+        if (sshHost) acpBridge.syncSandboxConfig({ sshHost, prefs, includeAionUiWorkspaces: true });
+      } catch (_e) { /* ignore */ }
 
       // Scheme A: one guide sync only (debounced) when project paths / active project change
       if (
         Object.prototype.hasOwnProperty.call(body || {}, 'projects') ||
+        Object.prototype.hasOwnProperty.call(body || {}, 'projectRoots') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'activeProjectId') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'workDir') ||
         Object.prototype.hasOwnProperty.call(body || {}, 'extraDirs')
@@ -8715,9 +9048,9 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
       if (body && body.awaitRemoteSync === true) {
         try {
           const wst = vpsWizard.loadState() || {};
-          const bridge = require('./cloudcli-bridge');
+          const bridge = require('../integrations/cloudcli/cloudcli-bridge');
           const envDesktop = require('./env-desktop');
-          if (wst && wst.stage === 'done' && bridge.wantsVpsConnection(wst.connection, wst.route)) {
+          if (isVpsReadyForOps(wst, bridge)) {
             const projects = buildDesiredRemoteProjects({ conn: wst.connection, remoteWorkDir, addDir, prefs, workDir });
             const r = await vpsWizard.runRemoteScript(envDesktop.buildCloudCliProjectsSyncScript({ projects }), { timeoutMs: 25000 });
             cloudcliProjectsSync = parseCloudProjects(r.output || '') || { ok: !!r.ok, synced: projects.length, paths: projects.map((p) => p.path) };
@@ -8738,6 +9071,8 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
         locale: uiPrefs.normalizeLocale(prefs.locale),
         prefs,
         projects: prefs.projects || [],
+        projectRoots: uiPrefs.normalizeProjectRoots(prefs.projectRoots || []),
+        projectRootEntries: enrichedPostPaths.projectRootEntries,
         activeProjectId: prefs.activeProjectId || 'proj_default',
         projectLinkSyncs: allLinks.projects || [],
         paths: linked,
@@ -8758,6 +9093,44 @@ if (req.method === 'GET' && (u.pathname === '/welcome' || u.pathname === '/welco
             (cloudcliProjectsSync && cloudcliProjectsSync.ok
               ? `；已同步 ${cloudcliProjectsSync.synced || 0} 个项目到远端工作台。`
               : '。')),
+      });
+      return;
+    }
+
+    if (req.method === 'GET' && u.pathname === '/api/system/auto-start') {
+      const st = autoStart.getAutoStartStatus();
+      const pref = uiPrefs.normalizeAutoStart(uiPrefs.load().autoStart);
+      sendJson(res, 200, {
+        ...st,
+        startMinimized: st.enabled ? st.startMinimized : pref.startMinimized,
+      });
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/system/auto-start') {
+      const body = await readJsonBody(req);
+      if (typeof (body && body.enabled) !== 'boolean') {
+        sendJson(res, 400, { ok: false, error: 'enabled 必须是布尔值' });
+        return;
+      }
+      const startMinimized = body.startMinimized !== false;
+      const st = autoStart.setAutoStart({ enabled: body.enabled, startMinimized });
+      if (!st || !st.ok) {
+        sendJson(res, 400, { ok: false, error: (st && st.error) || '设置开机自动启动失败', ...st });
+        return;
+      }
+      uiPrefs.save({
+        autoStart: {
+          enabled: st.enabled,
+          startMinimized,
+        },
+      });
+      sendJson(res, 200, {
+        ...st,
+        startMinimized: st.enabled ? st.startMinimized : startMinimized,
+        note: st.enabled
+          ? (st.startMinimized ? '已开启开机自动启动（登录时静默收进系统托盘）' : '已开启开机自动启动')
+          : '已关闭开机自动启动',
       });
       return;
     }
@@ -9009,7 +9382,7 @@ async function buildUnifiedBridgeStatus() {
   const prefs = uiPrefs.load();
   const tools = uiPrefs.describeLocalTools(prefs.localTools);
   const sshCfg = tools.sshBridge || uiPrefs.normalizeSshBridge({});
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   const nodes = loadNodes();
   const primary = nodes.find((n) => n && n.enabled && String(n.sshHost || '').trim()) || nodes.find((n) => n && n.enabled) || nodes[0] || null;
   const activeWorkDir = prefs.workDir || (primary && primary.localWorkDir) || LOCAL_WORK_DIR;
@@ -9064,10 +9437,12 @@ async function buildUnifiedBridgeStatus() {
     mcpPrivacy: !!(mcpHealth && (mcpHealth.privacyShield || mcpHealth.up)),
     note: '对外仅暴露虚拟路径与脱敏输出；隐藏本机盘符/用户名/主机名/时区/非回环 IP。',
   };
+  const vpsConfigured = isVpsReadyForOps(vpsWizard.loadState() || {}, bridge);
   return {
     ok: true,
     activeScheme,
     savedScheme: tools.activeScheme || 'A',
+    vpsConfigured,
     localTools: tools,
     mcpPort: cfg.MCP_PORT,
     mcpServer: mcpHealth,
@@ -9085,7 +9460,7 @@ async function buildUnifiedBridgeStatus() {
 }
 
 async function activateSchemeBOnVpsAsync(sshCfgInput = {}, opts = {}) {
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   const curPrefs = uiPrefs.load();
   const prevCfg = (curPrefs.localTools && curPrefs.localTools.sshBridge) || uiPrefs.normalizeSshBridge({});
   const nextCfg = uiPrefs.normalizeSshBridge({ ...prevCfg, ...(sshCfgInput || {}) });
@@ -9263,8 +9638,44 @@ print("TAKT_SSH_BRIDGE_JSON:" + json.dumps({
       return;
     }
 
+    if ((req.method === 'POST' || req.method === 'GET') && u.pathname === '/api/bridge/mcp-tunnel/ensure') {
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
+      const prefs = uiPrefs.load();
+      const scheme = (prefs.localTools && prefs.localTools.activeScheme) || 'A';
+      if (scheme !== 'A') {
+        sendJson(res, 200, { ok: true, skipped: 'scheme-not-a', activeScheme: scheme });
+        return;
+      }
+      const wst = vpsWizard.loadState() || {};
+      if (!wst || !bridge.wantsVpsConnection(wst.connection, wst.route)) {
+        sendJson(res, 200, { ok: true, skipped: 'no-vps' });
+        return;
+      }
+      const mcpPort = Number(cfg.MCP_PORT || 18765);
+      const localHealth = await ensureLocalMcpServerUp(mcpPort);
+      if (!localHealth) {
+        sendJson(res, 503, { ok: false, mcpPort, error: '本机 MCP 服务未就绪' });
+        return;
+      }
+      const force = u.searchParams.get('force') === '1';
+      const fast = u.searchParams.get('fast') === '1';
+      const out = await bridge.ensureMcpTunnelReady({
+        connection: wst.connection,
+        route: wst.route,
+        mcpPort,
+        force,
+        fast,
+      });
+      sendJson(res, out && out.ok ? 200 : 502, {
+        ok: !!(out && out.ok),
+        ...out,
+        mcpPort,
+      });
+      return;
+    }
+
     if (req.method === 'POST' && u.pathname === '/api/local-tools/stop-mcp') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       await bridge.stopMcpReverseTunnelAsync(cfg.MCP_PORT);
       sendJson(res, 200, {
         ok: true,
@@ -9290,7 +9701,7 @@ print("TAKT_SSH_BRIDGE_JSON:" + json.dumps({
     }
 
     if (req.method === 'POST' && u.pathname === '/api/bridge/select-scheme') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const body = await readJsonBody(req).catch(() => ({}));
       const target = String((body && body.scheme) || '').trim();
       if (target !== 'A' && target !== 'B' && target !== 'none') {
@@ -9375,7 +9786,7 @@ print("TAKT_SSH_BRIDGE_JSON:" + json.dumps({
     }
 
     if (req.method === 'POST' && u.pathname === '/api/bridge/ssh/test') {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       const curPrefs = uiPrefs.load();
       const sshCfg = (curPrefs.localTools && curPrefs.localTools.sshBridge) || uiPrefs.normalizeSshBridge({});
       const wst = vpsWizard.loadState() || {};
@@ -9495,6 +9906,144 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
       return;
     }
 
+    if (req.method === 'GET' && u.pathname === '/api/bridge/local-mcps') {
+      try {
+        const curPrefs = uiPrefs.load();
+        const lt = (curPrefs && curPrefs.localTools) || {};
+        const list = getManagedLocalMcpsList();
+        const syncedIds = Array.isArray(lt.syncedLocalMcpIds) ? lt.syncedLocalMcpIds : [];
+        const syncedSet = new Set(syncedIds);
+        const syncedAt = String(lt.localMcpsSyncedAt || '');
+        const items = await Promise.all(list.map(async (item) => {
+          const inSynced = syncedSet.has(item.id);
+          const enabled = item.enabled !== false;
+          const syncState = enabled
+            ? (inSynced ? 'synced' : 'pending_add')
+            : (inSynced ? 'pending_remove' : 'disabled');
+          return {
+            ...item,
+            syncState,
+            probe: await localMcpProbe.probeEntry(item),
+          };
+        }));
+        const itemIds = new Set(items.map((x) => x.id));
+        const hasPendingSync = items.some((x) => x.syncState === 'pending_add' || x.syncState === 'pending_remove')
+          || syncedIds.some((id) => !itemIds.has(id));
+        sendJson(res, 200, {
+          ok: true,
+          mcpPort: Number(cfg.MCP_PORT || 18765),
+          items,
+          syncedIds,
+          syncedAt,
+          hasPendingSync,
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/bridge/local-mcps/discover') {
+      try {
+        const curPrefs = uiPrefs.load();
+        const existing = getManagedLocalMcpsList();
+        const existingIds = new Set(existing.map((x) => x.id));
+        const discovered = uiPrefs.discoverLocalMcps({ workDir: curPrefs.workDir || '' });
+        const items = await Promise.all(discovered.map(async (item) => ({
+          ...item,
+          alreadySaved: existingIds.has(item.id),
+          probe: await localMcpProbe.probeEntry(item),
+        })));
+        sendJson(res, 200, {
+          ok: true,
+          discovered: items,
+          note: items.length
+            ? `已从本机 Godot/Antigravity/Cursor 配置发现 ${items.length} 个本机 MCP 服务。`
+            : '未从本机配置自动发现额外的 MCP 服务，可手动添加 HTTP 或 Stdio 条目。',
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/bridge/local-mcps') {
+      try {
+        const body = await readJsonBody(req);
+        const rawList = Array.isArray(body && body.items)
+          ? body.items
+          : (Array.isArray(body && body.localMcps) ? body.localMcps : null);
+        if (!rawList) {
+          sendJson(res, 400, { ok: false, error: '需要 items 数组' });
+          return;
+        }
+        const saved = uiPrefs.save({ localTools: { localMcps: rawList } });
+        const lt = (saved && saved.localTools) || {};
+        const normalized = lt.localMcps || [];
+        const syncedIds = Array.isArray(lt.syncedLocalMcpIds) ? lt.syncedLocalMcpIds : [];
+        const syncedSet = new Set(syncedIds);
+        const syncedAt = String(lt.localMcpsSyncedAt || '');
+        const items = await Promise.all(normalized.map(async (item) => {
+          const inSynced = syncedSet.has(item.id);
+          const enabled = item.enabled !== false;
+          const syncState = enabled
+            ? (inSynced ? 'synced' : 'pending_add')
+            : (inSynced ? 'pending_remove' : 'disabled');
+          return {
+            ...item,
+            syncState,
+            probe: await localMcpProbe.probeEntry(item),
+          };
+        }));
+        const itemIds = new Set(items.map((x) => x.id));
+        const hasPendingSync = items.some((x) => x.syncState === 'pending_add' || x.syncState === 'pending_remove')
+          || syncedIds.some((id) => !itemIds.has(id));
+        sendJson(res, 200, {
+          ok: true,
+          items,
+          syncedIds,
+          syncedAt,
+          hasPendingSync,
+          note: hasPendingSync
+            ? '本机 MCP 清单已保存，存在待同步改动，请点击「同步到 VPS Claude」生效。'
+            : '本机 MCP 代理清单已保存，当前与 VPS Claude 一致。',
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
+    if (req.method === 'POST' && u.pathname === '/api/bridge/local-mcps/sync') {
+      try {
+        const body = await readJsonBody(req);
+        const rawList = Array.isArray(body && body.items)
+          ? body.items
+          : (Array.isArray(body && body.localMcps) ? body.localMcps : null);
+        if (rawList) {
+          uiPrefs.save({ localTools: { localMcps: rawList } });
+        }
+        const curPrefs = uiPrefs.load();
+        const sshCfg = (curPrefs.localTools && curPrefs.localTools.sshBridge) || uiPrefs.normalizeSshBridge({});
+        await stopAllSchemeBTunnelsAsync(sshCfg, { stopExternal: true });
+        const actA = await activateSchemeAOnVpsAsync();
+        if (actA.ok) {
+          uiPrefs.save({ localTools: { activeScheme: 'A' } });
+        }
+        const enabledIds = getManagedLocalMcpsList().filter((m) => m.enabled !== false).map((m) => m.id);
+        sendJson(res, actA.statusCode || (actA.ok ? 200 : 500), {
+          ...actA,
+          syncedIds: enabledIds,
+          note: actA.ok
+            ? `已同步 ${enabledIds.length} 个本机 MCP 到 VPS Claude（${enabledIds.join(', ') || '仅保留基础工具'}）。`
+            : actA.error,
+        });
+      } catch (e) {
+        sendJson(res, 500, { ok: false, error: e && e.message ? e.message : String(e) });
+      }
+      return;
+    }
+
     // Open a local folder/file in Explorer / Finder (restricted to known roots).
     if (req.method === 'POST' && u.pathname === '/api/open-local-path') {
       const body = await readJsonBody(req);
@@ -9517,6 +10066,9 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
       for (const d of uiPrefs.normalizeExtraDirs(prefs.extraDirs || [])) {
         allowedRoots.push(path.resolve(d));
       }
+      for (const pr of uiPrefs.normalizeProjectRoots(prefs.projectRoots || [])) {
+        allowedRoots.push(path.resolve(pr));
+      }
       for (const proj of (prefs.projects || [])) {
         if (proj && proj.mainDir && platform.pathLooksLocal(proj.mainDir)) {
           try { allowedRoots.push(path.resolve(proj.mainDir)); } catch (_e) { /* skip */ }
@@ -9527,12 +10079,33 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
           }
         }
       }
-      // Settings UI may open a typed absolute extraDir before save — allow exact path only.
+      // Settings UI may open a typed absolute extraDir before save — allow exact path only (no prefix bypass).
+      let exactPendingExtra = '';
       const pendingExtra = uiPrefs.stripPathQuotes(body.pendingExtra || '');
       if (pendingExtra && platform.pathLooksLocal(pendingExtra)) {
-        try { allowedRoots.push(path.resolve(pendingExtra)); } catch (_e) { /* skip */ }
+        try { exactPendingExtra = path.resolve(pendingExtra); } catch (_e) { /* skip */ }
       }
-      const okRoot = allowedRoots.some((root) => target === root || target.startsWith(root + path.sep));
+      const realTarget = resolveRealPathOrParent(target);
+      try {
+        const privacy = require('../mcp-server/privacy-shield');
+        if (
+          privacy
+          && typeof privacy.isBlockedSecretPath === 'function'
+          && (privacy.isBlockedSecretPath(target) || privacy.isBlockedSecretPath(realTarget))
+        ) {
+          sendJson(res, 403, { ok: false, error: '路径命中隐私/私钥保护规则，禁止从此入口打开' });
+          return;
+        }
+      } catch (_e) { /* ignore */ }
+      const fold = (p) => (process.platform === 'win32' ? String(p).toLowerCase() : String(p));
+      const targetFold = fold(target);
+      const realTargetFold = fold(realTarget);
+      const okExactPending = Boolean(exactPendingExtra && targetFold === fold(exactPendingExtra));
+      const okRoot = okExactPending || allowedRoots.some((root) => {
+        const rootFold = fold(root);
+        return (targetFold === rootFold || targetFold.startsWith(rootFold + path.sep))
+          && (realTargetFold === rootFold || realTargetFold.startsWith(rootFold + path.sep));
+      });
       if (!okRoot) {
         sendJson(res, 403, { ok: false, error: '路径不在允许打开的目录范围内' });
         return;
@@ -9556,7 +10129,11 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
     res.writeHead(404);
     res.end('Not found');
   } catch (err) {
-    sendJson(res, 500, { ok: false, error: err && err.message, code: err && err.code ? err.code : null, next: err && err.next ? err.next : null });
+    if (!res.headersSent && !res.writableEnded) {
+      sendJson(res, 500, { ok: false, error: err && err.message, code: err && err.code ? err.code : null, next: err && err.next ? err.next : null });
+    } else {
+      try { res.destroy(); } catch {}
+    }
   }
 });
 
@@ -9564,7 +10141,13 @@ print("TAKT_SSH_TEST_JSON:" + json.dumps({"listening": listening, "roundOk": rou
 const wss = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (req, socket, head) => {
-  const u = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+  let u;
+  try {
+    u = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+  } catch {
+    socket.destroy();
+    return;
+  }
   if (!isLoopbackHost(req.headers.host) || (req.headers.origin && !isSameLocalOrigin(req.headers.origin))) {
     socket.destroy();
     return;
@@ -9591,6 +10174,7 @@ wss.on('connection', (ws, _req, u) => {
   const rows = Number(u.searchParams.get('rows') || 36);
 
   Promise.resolve(getOrCreatePtyTab({ tabId, sessionId, title, cwd, resume, mode, nodeId, sshHost })).then((tab) => {
+  if (ws.readyState !== 1) return;
   tab.clients.add(ws);
 
   try {
@@ -9625,25 +10209,33 @@ wss.on('connection', (ws, _req, u) => {
   ws.on('close', () => {
     tab.clients.delete(ws);
   });
-  }).catch((err) => { try { ws.send(JSON.stringify({ type: 'output', data: '\r\n[TAKT] 无法打开终端：' + ((err && err.message) || err) })); } catch {}; try { ws.close(); } catch {} });
+  }).catch((err) => {
+    try {
+      if (ws.readyState === 1) {
+        ws.send(JSON.stringify({ type: 'output', data: '\r\n[TAKT] 无法打开终端：' + ((err && err.message) || err) }));
+      }
+    } catch {}
+    try { ws.close(); } catch {}
+  });
 });
 
 function buildCloudcliEnsureCtx() {
-  const bridge = require('./cloudcli-bridge');
+  const bridge = require('../integrations/cloudcli/cloudcli-bridge');
   const envDesktop = require('./env-desktop');
   const sshExec = require('./ssh-exec');
   let conn = {};
   let route = null;
   let stage = '';
+  let st = {};
   try {
-    const st = vpsWizard.loadState() || {};
+    st = vpsWizard.loadState() || {};
     conn = st.connection || {};
     route = st.route || null;
     stage = String(st.stage || '');
   } catch {
     return { ok: false, skipped: true, reason: 'no_wizard_state', bridge };
   }
-  if (!(stage === 'done' && bridge.wantsVpsConnection(conn, route))) {
+  if (!isVpsReadyForOps(st, bridge)) {
     return { ok: false, skipped: true, reason: 'vps_not_ready', bridge, connection: conn, route, stage };
   }
   const hints = envDesktop.buildSshForwardHint(conn);
@@ -9682,13 +10274,13 @@ function buildCloudcliEnsureCtx() {
 async function bootAutoEnsureCloudcli(reason = 'boot') {
   if (!isCloudcliModuleEnabled()) {
     try {
-      const bridge = require('./cloudcli-bridge');
+      const bridge = require('../integrations/cloudcli/cloudcli-bridge');
       bridge.stopCloudcliTunnelWatchdog();
     } catch { /* ignore */ }
     return { ok: false, skipped: true, reason: 'module_cloudcli_disabled' };
   }
   const ctx = buildCloudcliEnsureCtx();
-  const bridge = ctx.bridge || require('./cloudcli-bridge');
+  const bridge = ctx.bridge || require('../integrations/cloudcli/cloudcli-bridge');
   if (!ctx.ok) {
     return { ok: false, skipped: true, reason: ctx.reason || 'vps_not_ready' };
   }
@@ -9736,15 +10328,16 @@ async function bootAutoEnsureChatsMount(reason = 'boot') {
     }
     let stage = '';
     let conn = {};
+    let st = {};
     try {
-      const st = vpsWizard.loadState() || {};
+      st = vpsWizard.loadState() || {};
       stage = String(st.stage || '');
       conn = st.connection || {};
     } catch {
       return { ...out, skipped: true, reason: 'no_wizard_state' };
     }
-    const bridge = require('./cloudcli-bridge');
-    if (!(stage === 'done' && bridge.wantsVpsConnection(conn))) {
+    const bridge = require('../integrations/cloudcli/cloudcli-bridge');
+    if (!isVpsReadyForOps(st, bridge)) {
       return { ...out, skipped: true, reason: 'vps_not_ready' };
     }
     const nodes = loadNodes();
@@ -9849,14 +10442,66 @@ server.listen(PORT, '127.0.0.1', () => {
     bootAutoEnsureCloudcli('boot').catch(() => {});
   }, 2800);
   if (cloudcliBootTimer && typeof cloudcliBootTimer.unref === 'function') cloudcliBootTimer.unref();
-  try { require('./friday-bridge').installShutdownHooks(); } catch { /* ignore */ }
-  const fridayBootTimer = setTimeout(() => {
-    try {
-      const fridayBridge = require('./friday-bridge');
-      fridayBridge.bootAutoStart({ uiPrefs, getNodeById, vpsWizard, sshExec }).catch(() => {});
-    } catch { /* ignore */ }
-  }, 3600);
-  if (fridayBootTimer && typeof fridayBootTimer.unref === 'function') fridayBootTimer.unref();
+  if (isFridayEnabled()) {
+    try { require('../integrations/friday/friday-bridge').installShutdownHooks(); } catch { /* ignore */ }
+  }
+  try {
+    agyPluginAuto.startReaper();
+    const { scrubSecrets } = require('../integrations/cloudcli/cloudcli-quota-proxy');
+    const unsubLimitsPush = aiToolLimits.onLimitsUpdated((out) => {
+      try {
+        const plugin = aionuiPluginManager.getLoadedPlugin();
+        const hub = plugin && plugin.modules && plugin.modules.liveEventsHub;
+        if (hub && typeof hub.broadcastEvent === 'function') {
+          hub.broadcastEvent('limits-updated', scrubSecrets(out || {}, 0) || out);
+        }
+      } catch { /* ignore */ }
+    });
+    const vpsAutoSync = require('./vps-claude-auto-sync').getDefaultAutoSync({
+      vpsWizard,
+      onModelsUpdated: (info) => {
+        try {
+          const plugin = aionuiPluginManager.getLoadedPlugin();
+          if (plugin && typeof plugin.notifyModelsUpdated === 'function') plugin.notifyModelsUpdated(info);
+        } catch { /* ignore */ }
+      },
+    });
+    vpsAutoSync.start();
+    const sshMuxPool = require('./ssh-mux-pool');
+    const muxServer = sshMuxPool.getDefaultMuxServer();
+    muxServer.start().catch(() => {});
+    const muxWarmTimer = setTimeout(() => {
+      try {
+        const acpBridgeMod = require('./acp-bridge');
+        const pref = typeof acpBridgeMod.resolvePreferredSshHost === 'function'
+          ? String(acpBridgeMod.resolvePreferredSshHost('') || '').trim()
+          : '';
+        const alias = pref;
+        if (alias) muxServer.prewarmAlias(alias).catch(() => {});
+      } catch { /* ignore */ }
+    }, 1800);
+    if (muxWarmTimer && typeof muxWarmTimer.unref === 'function') muxWarmTimer.unref();
+    const stopPluginReaper = () => {
+      try { agyPluginAuto.stopReaper(); } catch { /* ignore */ }
+      try { if (_turnQuotaTimer) { clearTimeout(_turnQuotaTimer); _turnQuotaTimer = null; } } catch { /* ignore */ }
+      try { if (muxWarmTimer) clearTimeout(muxWarmTimer); } catch { /* ignore */ }
+      try { if (typeof unsubLimitsPush === 'function') unsubLimitsPush(); } catch { /* ignore */ }
+      try { vpsAutoSync.stop(); } catch { /* ignore */ }
+      try { muxServer.shutdown(); } catch { /* ignore */ }
+      try { aionuiPluginManager.unloadPluginInstance(); } catch { /* ignore */ }
+    };
+    process.once('SIGINT', stopPluginReaper);
+    process.once('SIGTERM', stopPluginReaper);
+  } catch { /* ignore */ }
+  if (isFridayEnabled()) {
+    const fridayBootTimer = setTimeout(() => {
+      try {
+        const fridayBridge = require('../integrations/friday/friday-bridge');
+        fridayBridge.bootAutoStart({ uiPrefs, getNodeById, vpsWizard, sshExec }).catch(() => {});
+      } catch { /* ignore */ }
+    }, 3600);
+    if (fridayBootTimer && typeof fridayBootTimer.unref === 'function') fridayBootTimer.unref();
+  }
   // Heal remote 18770 sshfs after reboot (dead FUSE can pin all CloudCLI libuv workers).
   const chatsBootTimer = setTimeout(() => {
     bootAutoEnsureChatsMount('boot').catch(() => {});
@@ -9864,31 +10509,31 @@ server.listen(PORT, '127.0.0.1', () => {
   if (chatsBootTimer && typeof chatsBootTimer.unref === 'function') chatsBootTimer.unref();
   const chatsWatchdog = setInterval(() => { chatsMountWatchdogTick().catch(() => {}); }, CHATS_WATCHDOG_MS);
   if (chatsWatchdog && typeof chatsWatchdog.unref === 'function') chatsWatchdog.unref();
+  if (
+    process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1'
+    && process.env.CLAUDEBRIDGE_DISABLE_CHATS_AUTOSYNC !== '1'
+  ) {
+    const chatsAutoSyncBootTimer = setTimeout(() => {
+      syncVpsChatsToLocalAsync({ force: false }).catch(() => {});
+    }, 30000);
+    if (chatsAutoSyncBootTimer && typeof chatsAutoSyncBootTimer.unref === 'function') chatsAutoSyncBootTimer.unref();
+    const chatsAutoSyncLoop = setInterval(() => {
+      syncVpsChatsToLocalAsync({ force: false }).catch(() => {});
+    }, vpsChatsSync.DEFAULT_AUTOSYNC_INTERVAL_MS);
+    if (chatsAutoSyncLoop && typeof chatsAutoSyncLoop.unref === 'function') chatsAutoSyncLoop.unref();
+    const stopChatsAutoSync = () => {
+      try { clearTimeout(chatsAutoSyncBootTimer); } catch { /* ignore */ }
+      try { clearInterval(chatsAutoSyncLoop); } catch { /* ignore */ }
+    };
+    process.once('SIGINT', stopChatsAutoSync);
+    process.once('SIGTERM', stopChatsAutoSync);
+  }
   const vpsDirectBootTimer = setTimeout(() => {
     try { require('./vps-public-direct').resumeIfEnabled(vpsDirectCtx()).catch(() => {}); } catch { /* */ }
   }, 20000);
   if (vpsDirectBootTimer && typeof vpsDirectBootTimer.unref === 'function') vpsDirectBootTimer.unref();
   try { require('./app-updater').startAutoCheckLoop(); } catch { /* */ }
-  if (
-    process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1'
-    && process.env.CLAUDEBRIDGE_DISABLE_AIONUI_PATCH_GUARD !== '1'
-  ) {
-    const aionPatchGuardTimer = setTimeout(() => {
-      try {
-        const patch = require('./aionui-media-patch');
-        patch.startAionUiPatchGuard({
-          log: (msg) => {
-            try { fs.appendFileSync(DSH_WEB_LOG, `[${new Date().toISOString()}] ${msg}\n`, 'utf8'); } catch { /* ignore */ }
-          },
-        });
-      } catch { /* ignore */ }
-    }, 6000);
-    if (aionPatchGuardTimer && typeof aionPatchGuardTimer.unref === 'function') aionPatchGuardTimer.unref();
-  }
-  if (process.env.CLAUDEBRIDGE_SKIP_BOOT_TUNNELS !== '1') {
-    const aionRemoteBootTimer = setTimeout(() => {
-      try { require('./aionui-remote-access').resumeIfEnabled(aionuiRemoteCtx()).catch(() => {}); } catch { /* ignore */ }
-    }, 8500);
-    if (aionRemoteBootTimer && typeof aionRemoteBootTimer.unref === 'function') aionRemoteBootTimer.unref();
-  }
+  bindAionUiPluginHostContext();
+  const loadedAionPlugin = aionuiPluginManager.getLoadedPlugin();
+  activateAionUiPluginHooks(loadedAionPlugin);
 });

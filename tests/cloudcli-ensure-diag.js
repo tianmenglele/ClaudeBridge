@@ -10,8 +10,8 @@ const net = require('node:net');
 const path = require('node:path');
 
 const root = path.join(__dirname, '..');
-const bridge = require('../server/cloudcli-bridge');
-const { createCloudCliQuotaProxy } = require('../server/cloudcli-quota-proxy');
+const bridge = require('../integrations/cloudcli/cloudcli-bridge');
+const { createCloudCliQuotaProxy } = require('../integrations/cloudcli/cloudcli-quota-proxy');
 
 function testClassifySevenCodes() {
   const disk = bridge.classifyCloudcliEnsureFailure({
@@ -123,7 +123,7 @@ function testDocktermRemovedFromPublicSurface() {
 }
 
 function testBridgeInternalsSurface() {
-  const bridgeSrc = fs.readFileSync(path.join(root, 'server/cloudcli-bridge.js'), 'utf8');
+  const bridgeSrc = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-bridge.js'), 'utf8');
   assert.match(bridgeSrc, /ensureInflightPromise/);
   assert.match(bridgeSrc, /lastEnsureDiag/);
   assert.match(bridgeSrc, /setLastEnsureDiag/);
@@ -138,7 +138,7 @@ function testBridgeInternalsSurface() {
   assert.doesNotMatch(bridgeSrc, /bound = await bindOnce\(0\)/);
   assert.match(bridgeSrc, /tun\.remoteOk !== true && realMissingInstall/);
 
-  const proxySrc = fs.readFileSync(path.join(root, 'server/cloudcli-quota-proxy.js'), 'utf8');
+  const proxySrc = fs.readFileSync(path.join(root, 'integrations/cloudcli/cloudcli-quota-proxy.js'), 'utf8');
   assert.match(proxySrc, /closeAllConnections/);
   assert.match(proxySrc, /closeIdleConnections/);
 

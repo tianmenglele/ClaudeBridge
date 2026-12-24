@@ -552,7 +552,7 @@ const ok = (status, obj) => Promise.resolve({ ok: status >= 200 && status < 300,
     tunnel: { alive: true, reconnecting: false, lastProbeMs: 420 },
     mcp: { tunnelAlive: true },
   };
-  // 与 server/cloudcli-quota-proxy.js 的 buildWsHookTag 写入 window.__taktWsState 的字段逐字对齐
+  // 与 integrations/cloudcli/cloudcli-quota-proxy.js 的 buildWsHookTag 写入 window.__taktWsState 的字段逐字对齐
   function wsHookState(sessionActivity, extra) {
     return Object.assign({
       state: 'open',

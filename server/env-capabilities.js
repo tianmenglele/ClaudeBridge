@@ -16,7 +16,7 @@ const CAPABILITIES = [
     side: 'local',
     href: '/monitor.html',
     accent: 'acc',
-    source: 'takt + cc-hahaeasy 只读对齐',
+    source: '云桥台只读监测',
   },
   {
     id: 'local_rescue',
@@ -26,12 +26,12 @@ const CAPABILITIES = [
     side: 'local',
     href: '/rescue.html',
     accent: 'warn',
-    source: 'takt',
+    source: '云桥台',
   },
   {
     id: 'local_cloudcli',
     title: '本机 CloudCLI（可选）',
-    blurb: '用浏览器管本机 Claude Code 会话。第三方 AGPL 软件，需你本人安装；TAKT 不内嵌其源码。',
+    blurb: '用浏览器管本机 Claude Code 会话。第三方 AGPL 软件，需你本人安装；云桥台不内嵌其源码。',
     routes: ['local'],
     side: 'local',
     href: '/tools.html#cloudcli-local',
@@ -47,7 +47,7 @@ const CAPABILITIES = [
     side: 'local',
     href: '/wizard.html?route=local',
     accent: 'ok',
-    source: 'takt',
+    source: '云桥台',
   },
   {
     id: 'remote_ssh_wizard',
@@ -57,7 +57,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/wizard.html',
     accent: 'acc',
-    source: 'takt',
+    source: '云桥台',
   },
   {
     id: 'remote_liveness',
@@ -67,7 +67,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/wizard.html',
     accent: 'ok',
-    source: 'takt（参考 Claude-Guardian 实践）',
+    source: '云桥台（参考 Claude-Guardian 实践）',
   },
   {
     id: 'remote_novnc',
@@ -77,7 +77,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/wizard.html',
     accent: 'acc',
-    source: 'takt + safe-code 远程桌面思路',
+    source: '云桥台 + safe-code 远程桌面思路',
   },
   {
     id: 'remote_zh_locale',
@@ -118,7 +118,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/wizard.html',
     accent: 'warn',
-    source: 'takt',
+    source: '云桥台',
   },
   {
     id: 'remote_syncthing',
@@ -128,7 +128,7 @@ const CAPABILITIES = [
     side: 'both',
     href: '/',
     accent: 'ok',
-    source: 'takt（对应 safe-code 目录挂载需求）',
+    source: '云桥台（对应 safe-code 目录挂载需求）',
   },
   {
     id: 'remote_egress',
@@ -138,7 +138,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/wizard.html',
     accent: 'ok',
-    source: 'takt（safe-code IP 管理的只读替代）',
+    source: '云桥台（safe-code IP 管理的只读替代）',
   },
   {
     id: 'remote_maintain',
@@ -148,7 +148,7 @@ const CAPABILITIES = [
     side: 'remote',
     href: '/maintain.html',
     accent: 'warn',
-    source: 'takt + safe-code 维护思路',
+    source: '云桥台 + safe-code 维护思路',
   },
   {
     id: 'remote_xfce',
@@ -168,8 +168,8 @@ function forRoute(routeId) {
   const items = CAPABILITIES.filter((c) => (c.routes || []).includes(route));
   const notes = [
     '按欢迎页/向导所选路线显示能力；本机不做远程桌面/远程 CloudCLI 安装。',
-    'CloudCLI（claudecodeui）为 AGPL：TAKT 只提供安装命令与隧道，不内嵌其源码。',
-    'FAswitch 的多账号档案、登录钩子、降智/KYC 等不纳入 TAKT。',
+    'CloudCLI（claudecodeui）为 AGPL：云桥台只提供安装命令与隧道，不内嵌其源码。',
+    'FAswitch 的多账号档案、登录钩子、降智/KYC 等不纳入云桥台。',
     'Safe Code 对齐项已接入：向导可勾选系统更新/工作用户/XFCE+xrdp/Chrome/Fcitx5；WebDAV 与出入口/本机控制等为 C 档，见「维护」页并需风险确认。',
     'Syncthing 仍是目录同步的默认稳妥选择；WebDAV 为高风险可选项。',
   ];

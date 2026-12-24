@@ -8,10 +8,10 @@
 
 1. **模块化多客户端中心 (`server/module-registry.js`, `/modules`)**：
    - 将 AionUi (ACP 隐身桥)、CloudCLI、Friday、SSH 终端解耦为独立启停模块，偏好持久化在 `$CLAUDEBRIDGE_HOME/ui-prefs.json`，停用模块在应用启动时跳过拉起对应隧道。
-2. **AionUi ACP 隐身桥与 7 项自由勾选补丁 (`server/acp-stdio-proxy.js`, `server/aionui-media-patch.js`)**：
+2. **AionUi ACP 隐身桥与模块化增强补丁 (`server/acp-stdio-proxy.js`, `aionui-bridge-plugin/server/aionui-media-patch.js`)**：
    - 通过 JSON-RPC stdio 代理将远端虚拟路径（`/workspace`、`/extra/<alias>`、`[[AION_FILES]]`）实时重写为本机受控路径；
-   - 按 `aionuiPatchFeatures` 勾选清单条件注入 `app.asar` 与运行时脚本，并由状态指纹检查、ESM/CJS 跨版本降级、10 秒看门狗与开机任务 `AionUi-Patch-Guard`（`scripts/ensure-aionui-patch.ps1`）保障升级不丢失；支持一键同步 VPS `CLAUDE.md` 媒体直发规则与 `/api/__cb/local-media` HTTP Range `206` 流播放。
-3. **5 层内核隔离手机 5G 远程访问 (`server/aionui-remote-access.js`)**：
+   - 按 `aionuiPatchFeatures` 勾选清单（3 大分组共 14 项独立开关）条件注入 `app.asar` 与运行时脚本，并由状态指纹检查、ESM/CJS 跨版本降级、10 秒看门狗与开机任务 `AionUi-Patch-Guard`（`scripts/ensure-aionui-patch.ps1`）保障升级不丢失；支持一键同步 VPS `CLAUDE.md` 媒体直发规则与 `/api/__cb/local-media` HTTP Range `206` 流播放。
+3. **5 层内核隔离手机 5G 远程访问 (`aionui-bridge-plugin/server/aionui-remote-access.js`)**：
    - **第 1 层**：独立网络命名空间 `aion_ns` + `/dev/net/tun` + `AF_PACKET` cBPF + `SOCK_RAW` 跨命名空间桥接（免 `veth` / `xt_nat` 内核模块）；
    - **第 2 层**：宿主机 `INPUT` 链顶部对目标端口与 `80` 端口双 `DROP`，宿主机 `ss` 零监听、`ufw` 零日志，并配 `aion-firewall-guard.timer` 周期校验；
    - **第 3 层**：低权限用户 `aionproxy` 在 `aion_ns` 内运行 Caddy（`protocols h1 h2`、`Alt-Svc "clear"`、`log output discard`、去转发头、`client_auth require_and_verify` + 自动 Let's Encrypt HTTPS）；
@@ -45,8 +45,8 @@
 2. 建立 MCP 反向隧道：`ssh -M -S <sock> -Nf -R 18765:127.0.0.1:18765 -R 49620:127.0.0.1:49620 <host>`；
 3. 在服务器上运行一小段 `python3`：
    - 创建远端工作目录（非 root 自动回退到 `~/Documents/work` / `~/work`）；
-   - 把 `mac-industrial` MCP（URL + `Authorization: Bearer <token>`）写入 `~/.claude.json`；
-   - 在 `~/.claude/settings.json` 里把 `mcp__mac-industrial` 加入 `permissions.allow`，`mac_host_exec` 加入 `permissions.ask`；
+   - 把跨平台主服务 `takt-local-tools`（macOS 旧节点兼容 `mac-industrial`）MCP（URL + `Authorization: Bearer <token>`）写入 `~/.claude.json`；
+   - 在 `~/.claude/settings.json` 里配置对应 `permissions.allow`（如文件读写与白名单开发工具）与高危命令 `permissions.ask`；
    - 上报服务器的 Syncthing 设备 ID；
 4. 通过两端各自的本地 REST API（`PUT /rest/config/devices/<id>` + `PUT /rest/config/folders/<id>`）**双向配对 Syncthing**，无需手动操作即可开始同步。
 

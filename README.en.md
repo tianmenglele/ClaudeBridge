@@ -76,7 +76,7 @@ flowchart LR
 ### Modular Architecture
 
 - **ClaudeBridge Core (`server/`, `mcp-server/`, `scripts/`)**: multi-VPS SSH workbench, setup wizard, Privacy Shield, ACP stdio bridge, **43 MCP tools** (`takt-local-tools` primary, legacy macOS `mac-industrial` compatibility), unlimited incremental VPS chat sync & 3-gate cold archival (`vps-chats-sync`), and a clean default data directory `~/.claudebridge/` (legacy `~/.takt-ai/` preserved automatically if present).
-- **Optional [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)** (independent sibling or GitHub package, configurable via `CLAUDEBRIDGE_AIONUI_PLUGIN_REPO`): one-click **install / update / enable / disable / uninstall** embedded directly inside ClaudeBridge `/modules` (supports local directory or GitHub Releases). ClaudeBridge runs 100% standalone when the plugin is absent.
+- **Bundled AionUi Plugin & Patches (`plugins/aionui-bridge-plugin/`, mirrored from [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin))**: repo checkouts, GitHub Download ZIP, and Release portable ZIPs all ship with the complete AionUi plugin and patches out of the box (14 UI/media patches, team roles & native fast guard, live SSE activity hub, 4-pool model routing, DB slimmer, side-question interject, and 5G mTLS remote access). Toggle, update, or uninstall from `/modules` (maintainers sync updates via `npm run sync:plugin`); ClaudeBridge still runs 100% standalone when disabled.
 - **Optional `integrations/` Directory**: isolates `integrations/cloudcli/` and `integrations/collab/`; `integrations/friday/` is shielded by default and only enabled when `CLAUDEBRIDGE_ENABLE_FRIDAY=1` is set.
 
 ---

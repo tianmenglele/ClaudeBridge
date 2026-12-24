@@ -185,7 +185,7 @@ function testEnhanceScriptStatic() {
   assert.ok(js.includes('.katex .base{display:inline!important;white-space:normal!important;width:auto!important}'), 'heading KaTeX must allow natural line wrapping and CJK sans fallback');
   assert.ok(js.includes('"Microsoft YaHei"') && js.includes('installAttachmentOnlySend') && js.includes('ATTACH_ONLY_CONTENT') && js.includes('hideEmptyAttachmentBubbles') && js.includes('sendbox-send-btn'), 'must include CJK fallback and pure-image sending hooks');
   // 反重力极简正文去噪：停用过程播报强拆卡、收敛彩色药丸为克制语义色（ok/err/file）
-  const enhanceRootMatch = js.match(/function enhanceRoot\(shadowRoot\)\s*\{[\s\S]*?\n  \}/);
+  const enhanceRootMatch = js.match(/function enhanceRoot\(shadowRoot(?:\s*,\s*[^)]*)?\)\s*\{[\s\S]*?\n  \}/);
   assert.ok(enhanceRootMatch && enhanceRootMatch[0].includes('cleanupNarrationView(') && !enhanceRootMatch[0].includes('enhanceNarrations('), 'enhanceRoot must clean up narration cards instead of wrapping paragraphs into stacked cards');
   for (const sym of [
     'isSelfShadowMutationRecord', 'isOwnInjectedNode',
@@ -2745,7 +2745,7 @@ function testColorTagFixAndIdleLeadQuickQuery() {
   {
     const ownFnCode = extractNamedFunction(meSrc, 'isOwnInjectedNode');
     const relFnCode = extractNamedFunction(meSrc, 'hasRelevantMutation');
-    const moCtx = vm.createContext({});
+    const moCtx = vm.createContext({ collectNewShadowHosts: () => {} });
     vm.runInContext(ownFnCode + '\n' + relFnCode, moCtx);
     const makeNode = (attrs = {}, matchedClosest = false) => ({
       nodeType: 1,

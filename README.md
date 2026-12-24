@@ -76,7 +76,7 @@ flowchart LR
 ### 模块化仓库与目录架构
 
 - **ClaudeBridge 核心（`server/`、`mcp-server/`、`scripts/`）**：多 VPS SSH 工作台与初始化向导、Privacy Shield 隐私盾、ACP stdio 隐身桥、**43 个本机 MCP 工具**（跨平台默认服务器名 `takt-local-tools`，兼容旧版 macOS `mac-industrial`）、`vps-chats-sync` 无大小上限增量同步与三重门禁冷归档；默认干净数据目录 `~/.claudebridge/`（若检测到既有 `~/.takt-ai/` 自动保留兼容）。
-- **可选独立插件 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)**（独立同级目录或 GitHub 仓库，可通过 `CLAUDEBRIDGE_AIONUI_PLUGIN_REPO` 自定义）：直接在工作台 `/modules` 页面内嵌一键 **安装 / 更新 / 启用 / 停用 / 卸载**（支持本地目录或 GitHub Releases）。未安装该插件时，ClaudeBridge 核心仍可 100% 独立运行。
+- **内置 AionUi 全套插件补丁（`plugins/aionui-bridge-plugin/`，同时提供独立仓库 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)）**：仓库源码、GitHub Download ZIP 与 Release 便携包均已默认开箱内置全部 AionUi 增强插件与补丁（14 项 UI/媒体补丁、团队分工与原生快速守卫、实时活动 SSE 看板、四池模型路由、数据库瘦身、旁白追问与 5G mTLS 远程），可在 `/modules` 页面一键 **启用 / 停用 / 更新 / 卸载**（维护者通过 `npm run sync:plugin` 从同级插件仓同步）；未启用时 ClaudeBridge 核心仍可 100% 独立运行。
 - **可选外部集成目录（`integrations/`）**：按需隔离存放 `integrations/cloudcli/`（CloudCLI 代理、流式渲染与额度浮窗）与 `integrations/collab/`（跨工具状态接入）；`integrations/friday/` 默认处于屏蔽隔离状态，仅在显式设置 `CLAUDEBRIDGE_ENABLE_FRIDAY=1` 时启用。
 
 ---

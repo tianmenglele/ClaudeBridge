@@ -567,8 +567,17 @@ function createAionUiPluginManager(opts = {}) {
         : null;
       tarballUrl = asset ? String(asset.browser_download_url) : String(rel.tarball_url || '');
     } catch (e) {
-      if (!cleanTag) throw e;
-      tarballUrl = `https://github.com/${targetRepo}/archive/refs/tags/${encodeURIComponent(cleanTag)}.tar.gz`;
+      if (!cleanTag) {
+        const errMsg = String((e && e.message) || e || '');
+        if (/404|not found/i.test(errMsg)) {
+          releaseTag = 'main';
+          tarballUrl = `https://github.com/${targetRepo}/archive/refs/heads/main.tar.gz`;
+        } else {
+          throw e;
+        }
+      } else {
+        tarballUrl = `https://github.com/${targetRepo}/archive/refs/tags/${encodeURIComponent(cleanTag)}.tar.gz`;
+      }
     }
     if (!tarballUrl) throw new Error('release_tarball_not_found');
 

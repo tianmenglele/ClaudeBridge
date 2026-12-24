@@ -3,8 +3,8 @@
 ## [Unreleased]
 
 **Modular Decoupling & Optional Plugin Lifecycle**
-- Decoupled **AionUi** enhancements into standalone sibling/GitHub package [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) (`CLAUDEBRIDGE_AIONUI_PLUGIN_REPO` configurable), managed via built-in `/modules` one-click **install / update / enable / disable / uninstall** (`server/aionui-plugin-manager.js`, `server/plugin-host.js`).
-- Added graceful HTTP `503` degradation when `aionui-bridge-plugin` is absent so ClaudeBridge Core runs 100% standalone, backed by dual test suites (`npm run test:core` for standalone core, `npm run test:win-all` for core + plugin integration).
+- Bundled the complete [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) runtime and all AionUi patches directly under `plugins/aionui-bridge-plugin/` (kept in sync via `npm run sync:plugin`) and switched `scripts/pack-release.ps1` to bundle it by default so repo checkouts, Download ZIP, and Release portable ZIPs all ship ready to use out of the box (pass `-ExcludeAionUiPlugin` to omit).
+- Added a `main`-branch archive fallback in `server/aionui-plugin-manager.js` when a plugin repository has no GitHub Release published yet (`HTTP 404`), while keeping graceful HTTP `503` degradation when disabled or uninstalled and dual test suites (`npm run test:core` and `npm run test:win-all`).
 - Isolated optional external integrations under `integrations/{cloudcli,collab,friday}/`, and shielded the **Friday** workbench integration by default unless explicitly opted in with `CLAUDEBRIDGE_ENABLE_FRIDAY=1`.
 
 **Backend Modularization & Incremental VPS Chat Sync**

@@ -34,6 +34,7 @@
     "doctor": "bash scripts/doctor.sh",
     "lint": "eslint .",
     "check": "node scripts/syntax-check.js",
+    "sync:plugin": "node scripts/sync-bundled-plugin.js",
     "postinstall": "node scripts/postinstall.js",
     "start:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/start.ps1",
     "stop:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop.ps1",

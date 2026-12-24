@@ -8,6 +8,7 @@ param(
   [string]$Tag = '',
   [switch]$SkipBuild,
   [switch]$BundleAionUiPlugin,
+  [switch]$ExcludeAionUiPlugin,
   [string]$StageOutputDir = '',
   [switch]$NoZip
 )
@@ -67,26 +68,34 @@ foreach ($dir in @('server', 'mcp-server', 'integrations', 'scripts')) {
 }
 
 $bundledPluginVersion = ''
-if ($BundleAionUiPlugin) {
-  $pluginSrc = Join-Path (Split-Path -Parent $RepoRoot) 'aionui-bridge-plugin'
-  if (-not (Test-Path -LiteralPath (Join-Path $pluginSrc 'manifest.json'))) {
-    throw "Sibling aionui-bridge-plugin not found at $pluginSrc"
+if (-not $ExcludeAionUiPlugin) {
+  $siblingPluginSrc = Join-Path (Split-Path -Parent $RepoRoot) 'aionui-bridge-plugin'
+  $embeddedPluginSrc = Join-Path $RepoRoot 'plugins\aionui-bridge-plugin'
+  $pluginSrc = if (Test-Path -LiteralPath (Join-Path $siblingPluginSrc 'manifest.json')) {
+    $siblingPluginSrc
+  } elseif (Test-Path -LiteralPath (Join-Path $embeddedPluginSrc 'manifest.json')) {
+    $embeddedPluginSrc
+  } else {
+    ''
+  }
+  if (-not $pluginSrc) {
+    throw "aionui-bridge-plugin not found at $siblingPluginSrc or $embeddedPluginSrc"
   }
   $pluginDst = Join-Path $StageDir 'plugins\aionui-bridge-plugin'
   New-Item -ItemType Directory -Force -Path $pluginDst | Out-Null
-  $skipDirs = @('.git', 'node_modules', 'tests', 'work', 'dist', '.cursor', '.agents', 'coverage')
+  $skipDirs = @('.git', '.github', 'node_modules', 'tests', 'work', 'dist', 'releases', '.cursor', '.agents', 'coverage')
   Get-ChildItem -LiteralPath $pluginSrc -Force | ForEach-Object {
     if ($skipDirs -contains $_.Name) { return }
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $pluginDst $_.Name) -Recurse -Force
   }
   Get-ChildItem -Path $pluginDst -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
     $_.Name -like '*.bak' -or $_.Name -like '*.bak.*' -or $_.Name -eq '.DS_Store' -or $_.Name -eq 'Thumbs.db' -or
-    $_.Name -eq '.env' -or $_.Name -like '.env.*' -or $_.Name -like '*.log' -or
-    $_.Name -like '*.sqlite' -or $_.Name -like '*.sqlite-*' -or $_.Name -like '*.tmp'
+    $_.Name -eq '.env' -or $_.Name -like '.env.*' -or $_.Name -like '*.log' -or $_.Name -like '*.tgz' -or
+    $_.Name -like '*.sqlite' -or $_.Name -like '*.sqlite-*' -or $_.Name -like '*.tmp' -or $_.Name -eq '.gitignore'
   } | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   $pm = Get-Content -LiteralPath (Join-Path $pluginDst 'manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
   $bundledPluginVersion = [string]$pm.version
-  Write-Host "  OK bundled aionui-bridge-plugin v$bundledPluginVersion"
+  Write-Host "  OK bundled aionui-bridge-plugin v$bundledPluginVersion (from $pluginSrc)"
 }
 
 # Remove any backup/temporary files inside staged tree

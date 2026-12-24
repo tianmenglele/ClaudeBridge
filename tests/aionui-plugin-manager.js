@@ -9,6 +9,8 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const HOST_ROOT = path.resolve(__dirname, '..');
 const SIBLING_PLUGIN = path.resolve(HOST_ROOT, '..', 'aionui-bridge-plugin');
+const BUNDLED_PLUGIN = path.join(HOST_ROOT, 'plugins', 'aionui-bridge-plugin');
+const REAL_PLUGIN_DIR = fs.existsSync(path.join(SIBLING_PLUGIN, 'manifest.json')) ? SIBLING_PLUGIN : BUNDLED_PLUGIN;
 const { createAionUiPluginManager } = require('../server/aionui-plugin-manager');
 
 function findFreePort() {
@@ -348,6 +350,49 @@ tf.close()
       assert.equal(fs.existsSync(path.join(tmp, 'escape.txt')), false);
     }
 
+    // Fallback to refs/heads/main tarball when /releases/latest returns HTTP 404
+    const goodTarOut = path.join(tmp, 'good-main.tar.gz');
+    const pyGood = spawnSync('python', ['-c', `
+import tarfile, io, sys, json
+tf = tarfile.open(sys.argv[1], 'w:gz')
+mf = json.dumps({"id": "aionui-bridge-plugin", "version": "1.0.0", "entry": "index.js"}).encode("utf-8")
+i1 = tarfile.TarInfo(name='aionui-bridge-plugin-main/manifest.json')
+i1.size = len(mf)
+tf.addfile(i1, io.BytesIO(mf))
+js = b"module.exports = { createPlugin: () => ({ id: 'aionui-bridge-plugin', version: '1.0.0', stopShutdownHooks() {} }) };"
+i2 = tarfile.TarInfo(name='aionui-bridge-plugin-main/index.js')
+i2.size = len(js)
+tf.addfile(i2, io.BytesIO(js))
+tf.close()
+`, goodTarOut], { encoding: 'utf8', windowsHide: true });
+    if (pyGood.status === 0 && fs.existsSync(goodTarOut)) {
+      const goodBuf = fs.readFileSync(goodTarOut);
+      const seenUrls = [];
+      const fallbackHome = path.join(tmp, 'gh-fallback-home');
+      fs.mkdirSync(fallbackHome, { recursive: true });
+      const fallbackPm = createAionUiPluginManager({
+        resolveDataHome: () => fallbackHome,
+        repoRoot: path.join(tmp, 'host'),
+        siblingDir: '',
+        uiPrefs: makeMemoryPrefs(),
+        envDir: '',
+        envDisabled: false,
+        fetchBuffer: async (url) => {
+          seenUrls.push(String(url));
+          if (String(url).endsWith('/releases/latest')) {
+            throw new Error('HTTP 404 Not Found');
+          }
+          return goodBuf;
+        },
+      });
+      const fbRes = await fallbackPm.install({ source: 'github', repo: 'owner/repo' });
+      assert.equal(fbRes.ok, true);
+      assert.equal(fbRes.status.source, 'github');
+      assert.equal(fbRes.status.version, '1.0.0');
+      assert.ok(seenUrls[0] && seenUrls[0].endsWith('/releases/latest'));
+      assert.equal(seenUrls[1], 'https://github.com/owner/repo/archive/refs/heads/main.tar.gz');
+    }
+
     console.log('aionui-plugin-manager offline lifecycle & security: ok');
   } finally {
     try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* ignore */ }
@@ -400,9 +445,9 @@ async function testHttpStandaloneAndIntegratedModes() {
     try { fs.rmSync(tmpA, { recursive: true, force: true }); } catch { /* ignore */ }
   }
 
-  // 2. Integrated mode (real sibling plugin)
-  if (!fs.existsSync(path.join(SIBLING_PLUGIN, 'manifest.json'))) {
-    console.log('HTTP integrated mode: skipped (sibling plugin absent)');
+  // 2. Integrated mode (real sibling or bundled plugin)
+  if (!fs.existsSync(path.join(REAL_PLUGIN_DIR, 'manifest.json'))) {
+    console.log('HTTP integrated mode: skipped (plugin absent)');
     return;
   }
   const tmpB = fs.mkdtempSync(path.join(os.tmpdir(), 'cb-pm-http-on-'));
@@ -424,7 +469,7 @@ async function testHttpStandaloneAndIntegratedModes() {
       HOME: tmpB,
       CLAUDEBRIDGE_SKIP_BOOT_TUNNELS: '1',
       CLAUDEBRIDGE_DISABLE_AIONUI_PATCH_GUARD: '1',
-      CLAUDEBRIDGE_AIONUI_PLUGIN_DIR: SIBLING_PLUGIN,
+      CLAUDEBRIDGE_AIONUI_PLUGIN_DIR: REAL_PLUGIN_DIR,
     },
   });
   try {

@@ -6,6 +6,7 @@ module.exports = [
       'node_modules/**',
       'build/**',
       'desktop/**',
+      'plugins/**',
       'work/**',
       'WebView2Runtime/**',
       'winapp/**',

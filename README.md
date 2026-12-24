@@ -1,36 +1,42 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner-v11.png" alt="云桥台 ClaudeBridge 顶部主视觉" width="100%" />
+<img src="docs/assets/hero-banner-v12.png" alt="云桥台 ClaudeBridge 顶部主视觉" width="100%" />
 
 <br/><br/>
 
+[![CI](https://github.com/tianmenglele/ClaudeBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/tianmenglele/ClaudeBridge/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/tianmenglele/ClaudeBridge?style=flat-square&color=3B82F6&label=最新版本)](https://github.com/tianmenglele/ClaudeBridge/releases/latest)
-[![Windows Portable](https://img.shields.io/badge/Windows%20x64-便携包%20ZIP%20免装%20Node-10B981?style=flat-square)](https://github.com/tianmenglele/ClaudeBridge/releases/latest)
-[![Auto Update](https://img.shields.io/badge/GitHub-自动检测推送更新-F59E0B?style=flat-square)](#三步快速上手)
+[![Built-in Plugin](https://img.shields.io/badge/AionUi_插件-默认内置_38_文件-10B981?style=flat-square)](plugins/aionui-bridge-plugin)
+[![Node](https://img.shields.io/badge/Node.js-%3E%3D22.13-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
-**简体中文** · [English](README.en.md) · [下载便携包](https://github.com/tianmenglele/ClaudeBridge/releases/latest) · [使用指南](docs/zh-CN/SETUP.md) · [架构说明](docs/zh-CN/ARCHITECTURE.md) · [配置项](docs/CONFIGURATION.md) · [MCP 工具](docs/MCP-TOOLS.md) · [安全说明](docs/SECURITY.md)
+**简体中文** · [English](README.en.md) · [多 AI 协同原理](#一图看懂多-ai-协同与隐私隐身) · [全栈架构](#全栈工作原理) · [界面一览](#界面一览) · [快速上手](#三步快速上手) · [14 项补丁](#内置-aionui-全套增强补丁与手机-5g-安全远程) · [致谢](#致谢与借鉴学习)
 
 </div>
 
 ---
 
-## 一图看懂云桥台
+**云桥台（ClaudeBridge）** 是一款**本地优先、隐私隔离**的远程 Claude Code、**AionUi 多 AI 协同**与 CloudCLI 模块化桌面工作台：
 
-**云桥台（ClaudeBridge）**是一款**本地优先、隐私隔离**的远程 Claude Code、**AionUi** 与 CloudCLI 模块化桌面工作台与 SSH 桥接管家：**源代码、媒体素材与历史对话全部留在本机磁盘，大模型推理算力与公网出口完全运行在远端 Linux VPS**，让本地创作工具、AionUi 多 AI 桌面/手机端与远端算力兼得。
+- **源代码、媒体素材与历史对话全部留在本机磁盘**，大模型算力与公网出口完全运行在远端 Linux VPS；
+- **开箱自带全部 AionUi 插件与 14 项增强补丁**（已默认内置 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) 全部 38 个运行文件，下载即用，无需另装）。
+
+---
+
+## 一图看懂：多 AI 协同与隐私隐身
 
 <div align="center">
-  <img src="docs/assets/demo-tour-v11.gif" alt="云桥台 v1.1.0 实机功能演示动图" width="94%" />
+  <img src="docs/assets/multi-ai-collab-v12.jpg" alt="AionUi 多 AI 协同与 VPS Claude 原理图" width="100%" />
   <br/>
-  <sub>实机演示（v1.1.0 真实界面脱敏录制）：概览主页 → 模块中心 AionUi 14 项补丁自由勾选 → 手机 5G 5 层隔离 mTLS 与 .p12 证书 → 目录与聊天归档 → 隐私盾本机桥接 → 组件更新</sub>
+  <sub>云端 VPS Claude 负责规划拍板与终审验收，本机 Antigravity / Cursor 直接改代码跑测试；中间经过云桥台隐身脱敏通道，盘符、用户名与指纹绝不外泄。</sub>
 </div>
 
 ---
 
-## 工作原理
+## 全栈工作原理
 
 <div align="center">
-  <img src="docs/assets/architecture-visual-v11.png" alt="云桥台架构与 SSH 加密隧道原理图" width="100%" />
+  <img src="docs/assets/architecture-visual-v12.png" alt="云桥台全栈架构与 5 层内核隔离原理图" width="100%" />
 </div>
 
 <details>
@@ -41,9 +47,9 @@ flowchart LR
   subgraph PC["本机工作站（Windows / macOS）"]
     EXE["ClaudeBridge.exe / 浏览器\n（WinForms + WebView2 · 中/英双语）"]
     WB["工作台后端 :3080\n多客户端中心 · 媒体流 · 额度代理"]
-    AION["AionUi 桌面/WebUI :25808\n（ACP 隐身桥 · 14 项自由勾选补丁 + 开机自愈）"]
+    AION["AionUi 桌面/WebUI :25808\n（内置 38 文件插件 · 14 项补丁 + 4 层自愈）"]
     CLIPROXY["CloudCLI 桥接代理 :3001\n（默认 127.0.0.1；按需开跨端与二维码）"]
-    MCP["本机 MCP 服务 :18765\nPrivacy Shield · Godot · Blender"]
+    MCP["本机 MCP 服务 :18765\nPrivacy Shield · 43 白名单工具"]
     SOCKS["临时 SOCKS5 重置卡浏览器\n（Fail-Closed 隔离 Chrome/Edge）"]
     LOCAL[("本机项目、媒体与聊天归档\n~/.claudebridge · _extra_dirs")]
     EXE <--> WB
@@ -57,7 +63,7 @@ flowchart LR
   subgraph VPS["远端 Linux VPS（计算与公网出口）"]
     NS["5 层隔离网络命名空间 aion_ns\n（cBPF + TUN · Caddy mTLS 零日志）"]
     CCLI["用户隔离 CloudCLI :3101..3115\n（外部 AGPL-3.0 独立进程）"]
-    TMUX["tmux + Claude Code\n（含媒体直发规则同步）"]
+    TMUX["tmux + Claude Code\n（云端队长 · 媒体直发规则同步）"]
     EG(("VPS 固定出口\nOAuth 额度 · claude.ai"))
     CCLI --> TMUX
     TMUX --> EG
@@ -73,30 +79,43 @@ flowchart LR
 
 </details>
 
-### 模块化仓库与目录架构
+### 仓库模块组成
 
-- **ClaudeBridge 核心（`server/`、`mcp-server/`、`scripts/`）**：多 VPS SSH 工作台与初始化向导、Privacy Shield 隐私盾、ACP stdio 隐身桥、**43 个本机 MCP 工具**（跨平台默认服务器名 `takt-local-tools`，兼容旧版 macOS `mac-industrial`）、`vps-chats-sync` 无大小上限增量同步与三重门禁冷归档；默认干净数据目录 `~/.claudebridge/`（若检测到既有 `~/.takt-ai/` 自动保留兼容）。
-- **内置 AionUi 全套插件补丁（`plugins/aionui-bridge-plugin/`，同时提供独立仓库 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)）**：仓库源码、GitHub Download ZIP 与 Release 便携包均已默认开箱内置全部 AionUi 增强插件与补丁（14 项 UI/媒体补丁、团队分工与原生快速守卫、实时活动 SSE 看板、四池模型路由、数据库瘦身、旁白追问与 5G mTLS 远程），可在 `/modules` 页面一键 **启用 / 停用 / 更新 / 卸载**（维护者通过 `npm run sync:plugin` 从同级插件仓同步）；未启用时 ClaudeBridge 核心仍可 100% 独立运行。
-- **可选外部集成目录（`integrations/`）**：按需隔离存放 `integrations/cloudcli/`（CloudCLI 代理、流式渲染与额度浮窗）与 `integrations/collab/`（跨工具状态接入）；`integrations/friday/` 默认处于屏蔽隔离状态，仅在显式设置 `CLAUDEBRIDGE_ENABLE_FRIDAY=1` 时启用。
+- **ClaudeBridge 核心（`server/`、`mcp-server/`、`scripts/`）**：多 VPS SSH 工作台与初始化向导、Privacy Shield 隐私盾、ACP stdio 隐身桥（含多步计费累加剔除防 `99%` 误报压缩）、**43 个本机 MCP 工具**（`takt-local-tools` 主名，兼容 `mac-industrial`）、`vps-chats-sync` 无上限增量同步与三重门禁冷归档、`npm run deploy:local` 不可变双目录本地发布；新装默认干净目录 `~/.claudebridge/`（若检测到旧版 `~/.takt-ai/` 自动保留兼容）。
+- **默认内置全套 AionUi 插件与补丁（`plugins/aionui-bridge-plugin/`，同步自独立仓 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)）**：仓库源码、Download ZIP 与 Release 便携包均默认完整自带（38 个纯净运行文件）；在 `/modules` 页面一键启停、更新或还原原版，维护者只需执行 `npm run sync:plugin` 即可同步。未启用时核心仍可 100% 独立运行。
+- **可选外部集成（`integrations/`）**：按需隔离 `integrations/cloudcli/` 与 `integrations/collab/`；`integrations/friday/` 默认处于屏蔽隔离状态（仅设 `CLAUDEBRIDGE_ENABLE_FRIDAY=1` 时启用）。
+
+---
+
+## 实测性能与工程亮点
+
+| 维度 | 实测结果 | 解决的问题 |
+|:--|:--|:--|
+| **Windows 原生快速守卫** | 二次唤醒 **`57.1 ms`**（Python `87.4 ms`，耗时 **-35%**） | 系统 `csc.exe` 零依赖编译 `team-roles-guard.exe`，敏感路径原样回退 Python 拦截 |
+| **大历史库 SQLite 增量缓存** | 效能读取 **`0.21 ms`**（原 `2,829.9 ms`）；侧栏 **`0.37 ms`** | 基于 273.9 MB 真实 AionUi 库实测，`rowid` 增量水位告别全表反复扫描 |
+| **ACP 代理用量精准度** | 彻底剔除多步计费累加值 `result.usage` | 解决 `99% / 135.5 万` 假爆窗误报，杜绝队长 `HTTP 422` 自动压缩循环 |
+| **开发与使用零打断隔离** | `npm run deploy:local` → 不可变版本目录 | 开发、修 Bug 与测试绝不杀掉正在运行的工作台，切换与秒级回退一键完成 |
 
 ---
 
 ## 界面一览
 
+> 下列截图均为**真实最新界面 + 全脱敏演示数据**（`StarfieldDemo`、`203.*.*.42`、`demo***@example.com`），无任何真实隐私信息。
+
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-home-v11.png" alt="概览主页与多客户端切换" width="100%" />
-      <br/><b>概览主页</b>：VPS 连通状态（IP 默认遮罩）、Claude 5h/7d 实时额度、扩展客户端状态（AionUi 就绪）、VPS 磁盘清理与当前工作区一屏掌控（Friday 默认隐藏隔离，仅设 <code>CLAUDEBRIDGE_ENABLE_FRIDAY=1</code> 时启用）。
+      <img src="docs/assets/screen-home-v12.png" alt="概览主页（AionUi 14/14 就绪与 43 工具）" width="100%" />
+      <br/><b>概览主页</b>：AionUi <code>14/14</code> 补丁就绪、VPS 连通状态（IP 默认遮罩）、Claude 5h/7d 实时额度、硬盘监控清理与 <code>43</code> 本机 MCP 隐私盾共享一屏掌控。
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-modules-v11.png" alt="模块中心与 AionUi 14 项补丁自由勾选" width="100%" />
-      <br/><b>模块中心 · AionUi 14 项补丁自由勾选</b>：自由开关缺陷修复、内联视频/B 站式倍速、画廊灯箱、复制下载、全格式粘贴、中文右键、输入框偏好、快速退出修复、团队极简顶栏、侧栏项目置顶与全文搜索、官方 Agents 限流重连、额度与分工规则面板及子代理效率可视化，支持一键开机自愈与还原原版。
+      <img src="docs/assets/screen-modules-v12.png" alt="模块中心 14 项 AionUi 补丁分组自由勾选" width="100%" />
+      <br/><b>模块中心 · 14 项补丁分组自由勾选</b>：清晰分为「缺陷与体验修复」「媒体与界面美化」「云桥台挂件入口」三组，支持全选、仅修复与媒体、全不选及开机自愈守护。
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-remote-v11.png" alt="手机 5G 安全远程与双版 .p12 证书" width="100%" />
+      <img src="docs/assets/screen-remote-v12.png" alt="手机 5G 安全远程与双版 .p12 证书" width="100%" />
       <br/><b>手机 5G 安全远程（5 层隔离 + mTLS）</b>：零硬编码一键部署到任意 VPS，网页下载现代/兼容双版 <code>.p12</code>、秒级轮换作废旧证书，并附带一键防泄露自检。
     </td>
     <td width="50%">
@@ -110,8 +129,8 @@ flowchart LR
       <br/><b>本机桥接</b>：推荐启用方案 A（反向 MCP <code>:18765</code> + Privacy Shield 隐私盾），让远端 Claude 零本机 Shell 直联本地 <b>Godot / Blender</b> 与自定义白名单工具。
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-updates-v11.png" alt="组件更新" width="100%" />
-      <br/><b>组件更新</b>：内置 GitHub Releases 自动检测与 SHA-256 一键热更新，集中管理 VPS Claude / CloudCLI 与上游安全规则同步。
+      <img src="docs/assets/screen-updates-v12.png" alt="组件更新" width="100%" />
+      <br/><b>组件更新</b>：内置 GitHub Releases 自动检测与 SHA-256 一键热更新，集中管理 Claude Code CLI / CloudCLI、内置 <code>aionui-bridge-plugin</code> 与上游安全规则同步。
     </td>
   </tr>
 </table>
@@ -121,14 +140,14 @@ flowchart LR
 ## 三步快速上手
 
 <div align="center">
-  <img src="docs/assets/workflow-3steps-v11.png" alt="三步开启云桥台流程图" width="100%" />
+  <img src="docs/assets/workflow-3steps-v12.png" alt="三步开启云桥台流程图" width="100%" />
 </div>
 
 ### 方式一：下载便携包直接运行（推荐 · 零环境依赖）
 
 1. 前往 **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** 下载最新 **`ClaudeBridge-win-x64-v*.zip`** 并解压到任意文件夹。
-2. 直接双击目录中的 **`ClaudeBridge.exe`** 启动（随包内置便携版 `Node.js` 运行时与生产依赖，无需预装 Node；既有 `~/.claudebridge` 或 `~/.takt-ai` 配置自动保留）。
-3. **自动更新推送**：运行期间后台每 30 分钟自动检测 GitHub 新版本，一旦发布新 Release 会弹出托盘通知气泡与主页提醒，在 **组件更新** 页点击 **立即更新并重启** 即可全自动校验 SHA-256 并热替换升级。
+2. 双击目录中的 **`ClaudeBridge.exe`** 启动（随包内置便携版 `Node.js` 运行时、生产依赖与全套 38 文件 AionUi 插件，无需预装 Node；既有 `~/.claudebridge` 或 `~/.takt-ai` 配置自动保留）。
+3. **自动更新推送**：后台每 30 分钟自动检测 GitHub 新版本并弹出托盘气泡提醒，前往 **组件更新** 点击 **立即更新并重启** 即可完成 SHA-256 校验与热替换。
 
 ### 方式二：从源码编译 / 打便携包（Windows）
 
@@ -136,13 +155,18 @@ flowchart LR
 git clone https://github.com/tianmenglele/ClaudeBridge.git
 cd ClaudeBridge
 npm install
-npm run build:win     # 编译单文件 ClaudeBridge.exe 并同步到根目录与 winapp/publish
-# 或执行 npm run pack:win 直接在 dist\ 生成免装 Node 的完整便携 ZIP
+npm run build:win     # 编译单文件 ClaudeBridge.exe
+npm run pack:win      # 在 dist\ 生成免装 Node 且自带全套 AionUi 插件的便携 ZIP
+# 如需排除 AionUi 插件：powershell -File scripts/pack-release.ps1 -ExcludeAionUiPlugin
 ```
 
-双击根目录 **`ClaudeBridge.exe`** 后，首次运行自动进入 3 步连接向导；点击 **启动工作台** 即可打开 `127.0.0.1:3001` 工作台并随时点击 **`EN / 中`** 切换双语，关闭窗口可最小化至托盘保活隧道。
+### 方式三：开发与日常使用双目录隔离发布（Windows）
 
-### 方式三：纯命令行启动服务（Windows / macOS / Linux）
+```powershell
+npm run deploy:local  # 在不可变 releases/<tag>/ 目录预置新版，不中断当前运行版
+```
+
+### 方式四：纯命令行启动服务（Windows / macOS / Linux）
 
 ```powershell
 # Windows PowerShell
@@ -159,19 +183,18 @@ bash scripts/start.sh # 浏览器访问 http://127.0.0.1:3080/
 
 ---
 
-## 进阶：AionUi 自由定制补丁与手机 5G 安全远程
+## 内置 AionUi 全套增强补丁与手机 5G 安全远程
 
-如果你同时使用 **AionUi**，云桥台已将所有本地增强与零泄露手机远程方案拆分为可选独立插件 [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)（可在工作台 `/modules` 页面一键安装、更新、启用、停用或卸载，也可脱离云桥台独立运行）：
+云桥台**默认已完整内置** [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin)（位于 `plugins/aionui-bridge-plugin/`，同时保留独立仓库供纯本地 AionUi 用户单独使用）：
 
-1. **AionUi 增强补丁 · 14 项功能自由勾选（主页「自定义增强补丁…」或 `模块管理` 页）**：
-   - 分为「缺陷与体验修复」「媒体与界面美化」「云桥台挂件入口」三组，支持自由勾选/取消勾选以下 14 项能力：**内联视频/音频与 B 站式倍速菜单**、**图片画廊/表格排版与灯箱**、**图片一键复制与下载**、**全渠道图片/文件粘贴拖拽与纯图直发**、**原生中文右键菜单**、**输入框发送快捷键与追问模式**、**多 AI 实时额度状态挂件**、**Windows 路径兼容修复**、**快速退出与重开防闪退修复**、**团队顶栏极简图标模式**、**侧栏项目目录/置顶列表与全文搜索**、**官方 Agents 连接/断开与限流自动重连**、**AI 分工与规则勾选面板**、**子代理徽章/对话体量与一键清上下文**。
-   - **四重抗更新保障**：支持保存个性化开关清单并注册 **开机计划任务自愈（`AionUi-Patch-Guard`）**、10 秒轮询看门狗、跨版本 ESM/CJS 兼容降级，以及应用升级前的脏补丁保护（也可一键「全不选 / 还原原版」）。
-2. **手机 5G 安全远程访问（`模块管理 → 手机 5G 安全远程访问`）**：
-   - 点击 **一键部署到 VPS** 即可在任意用户的 Linux VPS 自动创建受限隧道账号、独立网络命名空间（`aion_ns` + cBPF/TUN）、宿主机端口双 DROP、低权限 Caddy（零访问日志 + 自动 Let's Encrypt HTTPS + mTLS），并按人现签双版 `.p12` 客户端证书：
-     - **现代版 `aion-client-modern.p12`**：适配 iOS 15+、Android 11+；
-     - **兼容版 `aion-client-legacy.p12`**：采用 legacy 加密兜底老旧 Android 机型。
-   - 页面提供 **一键下载 `.p12`**、**复制导入密码**、**轮换手机证书**（秒级作废旧证书）与 **防泄露自检**。
-   - 导入指引：iPhone 存至「文件」点击后在 `设置 → 通用 → VPN 与设备管理` 安装描述文件并使用 **Safari** 打开；Android 在 `设置 → 安全 → 加密与凭据 / 安装用户证书` 导入后使用 **Chrome** 打开。
+1. **14 项自由勾选增强补丁（`模块中心 → AionUi 增强补丁`）**：
+   - **缺陷与体验修复（5）**：全渠道图片/文件粘贴拖拽与纯图直发、原生中文右键菜单、输入框发送快捷键与追问模式、Windows 路径兼容修复、快速退出与重开防闪退修复。
+   - **媒体与界面美化（7）**：内联音视频播放（含 B 站式 `0.5x–2.0x` 垂直倍速菜单）、图片画廊/表格排版与灯箱、图片预览一键复制与下载、团队顶栏极简图标模式、侧栏项目目录/置顶列表与 `Ctrl+K` 全文搜索、官方 Agents 连接/断开与限流自动重连、子代理徽章与实时效率看板。
+   - **云桥台挂件入口（2）**：多 AI 实时额度状态挂件、AI 分工与受保护规则勾选面板。
+   - **四重抗更新保障**：指纹精确检测 + 跨版本 ESM/CJS 兼容降级 + 10 秒看门狗轮询 + 开机计划任务 `AionUi-Patch-Guard`（可随时一键还原原版）。
+2. **手机 5G 安全远程访问（`模块中心 → 手机 5G 安全远程访问`）**：
+   - 一键部署到任意 Linux VPS：受限 `aiontunnel` 账号 + 独立 `aion_ns` 网络命名空间（cBPF/TUN）+ 宿主机端口双 DROP + 低权限零日志 Caddy 自动 HTTPS 与 mTLS。
+   - 按人现签 **现代版 `aion-client-modern.p12`**（iOS 15+ / Android 11+）与 **兼容版 `aion-client-legacy.p12`**（老旧 Android），支持网页下载、复制导入密码、秒级轮换作废旧证与一键防泄露自检。
 
 ---
 
@@ -179,42 +202,38 @@ bash scripts/start.sh # 浏览器访问 http://127.0.0.1:3080/
 
 | 模块 | 核心价值 | 关键机制 |
 |---|---|---|
-| **模块化多客户端中心 (`/modules`)** | 按需开关或并行协同多种客户端 | 统一管理原生 SSH 终端、可选插件 `aionui-bridge-plugin` 一键安装/更新/启停/卸载，以及 `integrations/cloudcli` 与 `integrations/collab`（`integrations/friday` 默认屏蔽，仅 `CLAUDEBRIDGE_ENABLE_FRIDAY=1` 时启用）；停用模块重启不自启 |
-| **AionUi 自由增强补丁 & 抗更新** | 解决看图、粘贴、倍速、排版与升级丢功能 | 14 项功能可按需勾选并随 `app.asar` 注入，配合开机计划任务自愈、轮询守护、跨版本降级与干净还原原版 |
-| **手机 5G 安全远程（5 层内核隔离）** | 5G 免 VPN 直连，VPS 普通账号零感知 | 独立 `aion_ns` + cBPF/TUN 桥接 + 宿主机双 DROP + Caddy mTLS 零日志 + 受限 Unix Socket 隧道 + 独立双版 `.p12` 分发与轮换 |
-| **本地富媒体播放器 & 规则同步** | 聊天里直接流畅播大视频/看大图 | 本地 `/api/__cb/local-media` 支持 HTTP Range `206` 秒拖播放，一键同步 VPS `CLAUDE.md` AionUi 媒体直发规范 |
-| **Privacy Shield 隐私盾** | 代码、聊天与系统指纹不裸奔上云 | `mcp-server/privacy-shield.js` 将真实路径映射为 `/workspace`、`/extra/<alias>` 与 `/chats`，屏蔽本机盘符、用户名、主机名并拦截 `.ssh` 越权访问 |
-| **方案 A 反向 MCP 桥接** | 远端 Claude 联动本地创作引擎 | 经 `ssh -R 18765` 与 Bearer Token 鉴权暴露 **43 个本机 MCP 工具**（`takt-local-tools`，兼容旧版 `mac-industrial`），涵盖授权文件读写及 **Godot / Blender** / 白名单工具（`local_custom_tool_run`），禁用任意本机 Shell |
-| **VPS 增量同步与冷归档** | 防止远程大对话滞留或截断丢失 | `vps-chats-sync` 支持 64 MB 分块断点续传增量拉取（独立记录远端偏移兼容 `chats-jsonl-slim` 瘦身）与三重门禁校验后安全冷归档至本机 |
-| **CloudCLI 实时额度浮窗** | 会话页面直接看额度与切换推理强度 | 向代理页面（`:3001`）注入 `claudebridge-quota.js`，仅借 VPS 出口拉取 `5h / 7d / Sonnet / Opus / Extra Usage`（60 秒缓存），内建 Codex 风格模型/强度选择器 |
-| **VPS 磁盘监控与保活治理** | 防止远程小盘服务器被缓存/日志打满 | 概览页一键清理旧版 Claude / npm / journal / apt 缓存，维护页手动治理 `systemd-journald` 上限、`logrotate` 与 `swap / earlyoom` |
-| **Fail-Closed 隔离重置浏览器** | 一键安全打开 `claude.ai` 重置卡 | 探测到活跃 VPS SOCKS5 SSH 隧道后才拉起隔离 Chrome/Edge（`MAP * ~NOTFOUND` 防漏连），隧道断开立即拒连，禁止跨端触发 |
-| **按需跨端访问与离线 QR** | 手机/平板临时安全接入同一工作台 | 默认仅绑 `127.0.0.1`，确认安全告知后按需开放局域网 / Tailscale，生成纯离线二维码并在远程端顶部常驻警示横幅 |
+| **模块化多客户端中心 (`/modules`)** | 按需开关或并行协同多种客户端 | 统一管理原生 SSH 终端、**默认内置** `aionui-bridge-plugin` 启停/更新/卸载，以及 `integrations/cloudcli` 与 `integrations/collab`（`integrations/friday` 默认屏蔽） |
+| **AionUi 自由增强补丁 & 抗更新** | 解决看图、粘贴、倍速、排版与升级丢功能 | 14 项功能自由勾选并随 `app.asar` 注入，配开机自愈、看门狗、跨版本降级与一键还原 |
+| **5G 安全远程（5 层内核隔离）** | 5G 免 VPN 直连，VPS 普通账号零感知 | 独立 `aion_ns` + cBPF/TUN + 宿主机双 DROP + 零日志 Caddy mTLS + 双版 `.p12` 分发与轮换 |
+| **Privacy Shield 隐私盾** | 代码、聊天与系统指纹不裸奔上云 | 真实路径映射 `/workspace`、`/extra/<alias>` 与 `/chats`，屏蔽本机盘符、用户名与主机名并拦截 `.ssh` |
+| **方案 A 反向 MCP 桥接** | 远端 Claude 联动本地创作引擎 | `ssh -R 18765` + Bearer Token 暴露 **43 个本机 MCP 工具**（Godot / Blender / 白名单检索），禁用任意本机 Shell |
+| **VPS 增量同步与冷归档** | 防止远程大对话滞留或截断丢失 | `vps-chats-sync` 64 MB 分块断点续传（兼容 `chats-jsonl-slim`）+ 三重门禁校验冷归档至本机 |
+| **CloudCLI 实时额度浮窗** | 会话页面直接看额度与切换推理强度 | 仅借 VPS 出口拉取 `5h / 7d / Sonnet / Opus / Extra`（60 秒缓存），内建模型/强度选择器 |
+| **VPS 磁盘监控与隔离重置浏览器** | 防小盘打满与安全打开 `claude.ai` | 一键清理旧缓存与 `journald / swap / earlyoom` 治理；SOCKS5 熔断隔离浏览器防漏连 |
 
 ---
 
 ## 安全边界与配置兼容性
 
-- **默认严格回环监听**：工作台（`:3080`）、MCP（`:18765`）与 CloudCLI 代理（`:3001`）默认仅绑定 `127.0.0.1`，全部接口校验 `Host` / `Origin` 拦截跨站请求；MCP 采用 `~/.claudebridge/mcp-token`（`0600`）Bearer Token 鉴权。
-- **数据目录零重配平滑兼容**：新装默认使用 `~/.claudebridge` 与 `CLAUDEBRIDGE_*` 环境变量，同时自动识别并保留老用户的 `~/.takt-ai` 目录及 `TAKT_*` 变量（包括节点配置、多项目路径、`ui-prefs.json` 与对话数据库）。
-- **自动化验证全覆盖**：`npm run lint`、`npm run check`、`npm run test:core`（不依赖插件的纯核心回归）、`npm run test:win-all`（核心 + 插件集成全量回归，含向导、CSP、静默 spawn、SFTP、自动更新校验）、`npm run test:selfcheck`（运行于临时隔离目录，绝不触碰真实配置）。
+- **默认严格回环监听**：工作台（`:3080`）、MCP（`:18765`）与 CloudCLI 代理（`:3001`）默认仅绑 `127.0.0.1`，校验 `Host` / `Origin` 拦截跨站请求；MCP 凭 `~/.claudebridge/mcp-token`（`0600`）鉴权。
+- **平滑兼容既有配置**：新装默认 `~/.claudebridge` 与 `CLAUDEBRIDGE_*`，同时自动识别保留老用户的 `~/.takt-ai` 目录及 `TAKT_*` 变量。
+- **全套自动化校验**：`lint`、`check`（181 个 JS 文件）、`test:core`（纯核心无插件）、`test:win-all`（核心 + 全部 AionUi 集成）与 `test:selfcheck`（临时隔离目录，绝不碰真实配置）。
 
 ---
 
 ## 致谢与借鉴学习
 
-**云桥台（ClaudeBridge）** 的诞生离不开以下优秀开源项目、社区实践与工程设计思路的启发和支撑，在此向所有原作者致以诚挚感谢（本项目严格遵守各开源协议边界）：
+感谢以下优秀开源项目与社区实践（严格遵守各协议边界）：
 
-| 项目 / 来源 | 协议 | 我们借鉴学习了什么 | 边界与实现方式 |
+| 项目 / 来源 | 协议 | 借鉴与学习点 | 边界与实现方式 |
 |---|---|---|---|
-| **[TAKT-UI-CC](https://github.com/willwill85/TAKT-UI-CC)** | MIT | 本项目上游核心基座，奠定了多机 Claude Code 工作台、SSH 向导与指纹核验框架 | 基于 MIT 协议深度重构并扩展 Windows 原生壳、隐私盾与自动更新 |
-| **[CloudCLI / claudecodeui](https://github.com/siteboon/claudecodeui)** | AGPL-3.0 | 现代化的远程 Claude Web 工作台体验、聚焦单一步骤的新手引导与按需工具设计理念 | **严守 AGPL 边界：不内嵌、不打包对方源码**；仅作为用户按需安装的外部独立进程经 `SSH -L` 隧道接入，并叠加自研轻量额度条 |
-| **[Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian)** | GPL-3.0 | 本机 / VM / VPS 三路线分流、内存预算、`swap` / `earlyoom` 保活建议以及防火墙 C 档永不自动执行的分级安全规范 | **严守 GPL 边界：零拷贝脚本或 Skill 源码**；仅吸收公开工程实践并在 MIT 代码中独立重研 |
-| **[safe-code](https://github.com/Muchuaner/safe-code)** | MIT | 远端 VPS 中文 `locale` / 时区一键环境治理、临时 `noVNC` 仅听回环与隧道化运维思路 | 自研 `env-safecode.js` 等脚本落地并适配本机目录直连路线 |
-| **OpenAI Codex 界面交互灵感** | 设计参考 | 设置/浮窗中紧凑直观的「模型 + 推理强度（Effort）」双联切换交互样式 | 纯前端自研实现，适配 Claude `--model` 与 `--effort` 参数 |
-| **FAswitch 运维思路参考** | 闭源工具 | 本机代理状态与出口网络一致性检查视角 | 仅启发「环境监测 / 网络急救」中的只读代理探测，绝不做多账号档案或登录劫持 |
+| **[TAKT-UI-CC](https://github.com/willwill85/TAKT-UI-CC)** | MIT | 上游核心基座（多机工作台、SSH 向导与指纹核验） | MIT 深度重构扩展 Windows 原生壳、隐私盾与自动更新 |
+| **[CloudCLI / claudecodeui](https://github.com/siteboon/claudecodeui)** | AGPL-3.0 | 现代远程 Claude Web 体验与聚焦单步引导思路 | **严守 AGPL：不内嵌不打包对方源码**，仅作外部独立进程经 `SSH -L` 接入 |
+| **[Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian)** | GPL-3.0 | 本机 / VM / VPS 分流、内存预算与 `swap / earlyoom` 保活规范 | **严守 GPL：零拷贝脚本源码**，仅在 MIT 代码中独立重研 |
+| **[safe-code](https://github.com/Muchuaner/safe-code)** | MIT | 远端中文 `locale`/时区治理与仅回环 `noVNC` 思路 | 自研 `env-safecode.js` 等脚本落地 |
+| **OpenAI Codex Picker UX** | 设计参考 | 紧凑直观的「模型 + 推理强度」双联切换交互 | 纯前端自研实现 |
 
-同时感谢支撑本项目的底层开源生态组件：**[AionUi](https://github.com/iOfficeAI/AionUi)**（Apache-2.0 · 支持通过 ACP 隐身桥接入多 AI 协作）、**[Caddy](https://github.com/caddyserver/caddy)**（Apache-2.0）、**[xterm.js](https://github.com/xtermjs/xterm.js)**（MIT）、**[node-pty](https://github.com/microsoft/node-pty)**（MIT）、**[ssh2](https://github.com/mscdex/ssh2)**（MIT）、**[ws](https://github.com/websockets/ws)**（MIT）、**[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)**（MIT）、**[tmux](https://github.com/tmux/tmux)**（ISC）、**[Syncthing](https://syncthing.net)**（MPL-2.0）与 **Microsoft Edge WebView2**。完整第三方许可与声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+同时感谢 **[AionUi](https://github.com/iOfficeAI/AionUi)**（Apache-2.0）、**[Caddy](https://github.com/caddyserver/caddy)**（Apache-2.0）、**[xterm.js](https://github.com/xtermjs/xterm.js)**（MIT）、**[node-pty](https://github.com/microsoft/node-pty)**（MIT）、**[ssh2](https://github.com/mscdex/ssh2)**（MIT）、**[ws](https://github.com/websockets/ws)**（MIT）、**[tmux](https://github.com/tmux/tmux)**（ISC）、**[Syncthing](https://syncthing.net)**（MPL-2.0）与 **Microsoft Edge WebView2**。详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ---
 
@@ -222,9 +241,11 @@ bash scripts/start.sh # 浏览器访问 http://127.0.0.1:3080/
 
 | 命令 | 用途 |
 |---|---|
-| `npm run lint` / `npm run check` | 运行 ESLint 与核心 JS / Shell 语法检查 |
-| `npm run test:core` | 运行不依赖 `aionui-bridge-plugin` 的独立核心单元测试 |
-| `npm run test:win-all` | 运行核心 + 插件集成全量自动化单元测试（向导 / 安全校验 / CSP / SFTP / 自动更新） |
-| `npm run test:selfcheck` | 运行隔离临时目录全页面与 API 集成自检（`work/ui-dashboard-selfcheck.js`） |
-| `npm run build:win` / `npm run pack:win` | 发布 `ClaudeBridge.exe` 或构建免装 Node 的完整便携安装包 ZIP |
+| `npm run lint` / `npm run check` | 运行 ESLint 与递归 JS / Shell 语法检查（181 个 JS 文件） |
+| `npm run sync:plugin` | 从同级 `aionui-bridge-plugin` 同步干净运行时文件至 `plugins/aionui-bridge-plugin/` |
+| `npm run test:core` | 运行不依赖插件的纯核心单元测试 |
+| `npm run test:win-all` | 运行核心 + 全部 AionUi 集成自动化测试 |
+| `npm run test:selfcheck` | 运行隔离临时目录全页面与 API 自检 |
+| `npm run deploy:local` | 在本机不可变目录预置新版（不中断运行中的桌面端） |
+| `npm run build:win` / `npm run pack:win` | 编译 `ClaudeBridge.exe` 或构建自带全套插件的便携安装包 ZIP |
 | `npm run doctor:win` | 一键体检本机依赖、Node、SSH 指纹、隧道与服务健康状态 |

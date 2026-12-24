@@ -83,7 +83,7 @@ if (-not $ExcludeAionUiPlugin) {
   }
   $pluginDst = Join-Path $StageDir 'plugins\aionui-bridge-plugin'
   New-Item -ItemType Directory -Force -Path $pluginDst | Out-Null
-  $skipDirs = @('.git', '.github', 'node_modules', 'tests', 'work', 'dist', 'releases', '.cursor', '.agents', 'coverage')
+  $skipDirs = @('.git', '.github', 'docs', 'node_modules', 'tests', 'work', 'dist', 'releases', '.cursor', '.agents', 'coverage')
   Get-ChildItem -LiteralPath $pluginSrc -Force | ForEach-Object {
     if ($skipDirs -contains $_.Name) { return }
     Copy-Item -LiteralPath $_.FullName -Destination (Join-Path $pluginDst $_.Name) -Recurse -Force

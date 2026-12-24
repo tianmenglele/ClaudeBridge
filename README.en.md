@@ -1,51 +1,57 @@
 <div align="center">
 
-<img src="docs/assets/hero-banner-v11.png" alt="ClaudeBridge Hero Banner" width="100%" />
+<img src="docs/assets/hero-banner-en-v12.png" alt="ClaudeBridge Hero Banner" width="100%" />
 
 <br/><br/>
 
-[![Latest Release](https://img.shields.io/github/v/release/tianmenglele/ClaudeBridge?style=flat-square&color=3B82F6&label=Latest)](https://github.com/tianmenglele/ClaudeBridge/releases/latest)
-[![Windows Portable](https://img.shields.io/badge/Windows%20x64-Portable%20ZIP%20(No%20Node%20Needed)-10B981?style=flat-square)](https://github.com/tianmenglele/ClaudeBridge/releases/latest)
-[![Auto Update](https://img.shields.io/badge/GitHub-Auto%20Update%20%26%20Push-F59E0B?style=flat-square)](#3-step-quick-start)
+[![CI](https://github.com/tianmenglele/ClaudeBridge/actions/workflows/ci.yml/badge.svg)](https://github.com/tianmenglele/ClaudeBridge/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/tianmenglele/ClaudeBridge?style=flat-square&color=3B82F6&label=Release)](https://github.com/tianmenglele/ClaudeBridge/releases/latest)
+[![Built-in Plugin](https://img.shields.io/badge/AionUi_Plugin-Bundled_38_Files-10B981?style=flat-square)](plugins/aionui-bridge-plugin)
+[![Node](https://img.shields.io/badge/Node.js-%3E%3D22.13-339933?style=flat-square&logo=node.js&logoColor=white)](package.json)
 [![License: MIT](https://img.shields.io/badge/License-MIT-64748B?style=flat-square)](LICENSE)
 
-[简体中文](README.md) · **English** · [Download Portable](https://github.com/tianmenglele/ClaudeBridge/releases/latest) · [Setup](docs/SETUP.md) · [Architecture](docs/ARCHITECTURE.md) · [Configuration](docs/CONFIGURATION.md) · [MCP Tools](docs/MCP-TOOLS.md) · [Security](docs/SECURITY.md)
+[简体中文](README.md) · **English** · [Multi-AI Collab](#multi-ai-collab--privacy-tunnel-at-a-glance) · [Architecture](#full-stack-architecture) · [Visual Tour](#visual-tour) · [Quick Start](#3-step-quick-start) · [14 Patches](#built-in-aionui-patches--5g-mtls-mobile-access) · [Acknowledgments](#acknowledgments--inspirations)
 
 </div>
 
 ---
 
-## See It in Action
+**ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** desktop workbench for remote Claude Code, **AionUi multi-AI collaboration**, and CloudCLI:
 
-**ClaudeBridge (云桥台)** is a **local-first, privacy-isolated** modular workbench and SSH bridge hub for remote **Claude Code**, **AionUi**, and **CloudCLI**: **your source code, media assets, and chat archives stay on your local disk, while model compute and network egress run strictly inside your Linux VPS**.
+- **Source code, media assets, and chat archives stay on your local disk** while LLM compute and egress run on your remote Linux VPS;
+- **Ships out of the box with all 38 runtime files and 14 toggleable patches** of [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) bundled directly in the repository and portable releases.
+
+---
+
+## Multi-AI Collab & Privacy Tunnel at a Glance
 
 <div align="center">
-  <img src="docs/assets/demo-tour-v11.gif" alt="ClaudeBridge v1.1.0 Interactive Tour GIF" width="94%" />
+  <img src="docs/assets/multi-ai-collab-en-v12.jpg" alt="AionUi Multi-AI Collab & VPS Claude Architecture" width="100%" />
   <br/>
-  <sub>Live Tour (v1.1.0 real UI capture, sanitized): Overview → Modular AionUi 14-Feature Patch Toggles → 5-Layer 5G mTLS & Dual .p12 Certs → Local Dirs & Chats → Privacy Shield Bridge → Updates</sub>
+  <sub>VPS Claude plans, dispatches, and reviews while local Antigravity / Cursor teammates edit code and run tests — every message and path passes through the ClaudeBridge stealth tunnel with zero host leaks.</sub>
 </div>
 
 ---
 
-## How It Works
+## Full-Stack Architecture
 
 <div align="center">
-  <img src="docs/assets/architecture-visual-v11.png" alt="ClaudeBridge Architecture & SSH Tunnels" width="100%" />
+  <img src="docs/assets/architecture-visual-v12.png" alt="ClaudeBridge Full-Stack Architecture & 5-Layer Isolation" width="100%" />
 </div>
 
 <details>
-<summary>Expand text architecture diagram (Mermaid)</summary>
+<summary>Expand Mermaid Architecture Diagram</summary>
 
 ```mermaid
 flowchart LR
   subgraph PC["Local Workstation (Windows / macOS)"]
-    EXE["ClaudeBridge.exe / Browser\n(WinForms + WebView2 · zh-CN / en)"]
-    WB["Workbench Server :3080\nModular Clients · Media · Quota Proxy"]
-    AION["AionUi Desktop/WebUI :25808\n(ACP Stealth Bridge · 14-Feature Patch + Guard)"]
-    CLIPROXY["CloudCLI Bridge Proxy :3001\n(127.0.0.1 default; opt-in LAN/Tailscale QR)"]
-    MCP["Local MCP Server :18765\nPrivacy Shield · Godot · Blender"]
-    SOCKS["Ephemeral SOCKS5 Reset Browser\n(Fail-Closed Chrome/Edge profile)"]
-    LOCAL[("Local Projects, Media & Chats\n~/.claudebridge · _extra_dirs")]
+    EXE["ClaudeBridge.exe / Browser\n(WinForms + WebView2 · EN / ZH)"]
+    WB["Workbench Backend :3080\nModules Hub · Media · Quota Proxy"]
+    AION["AionUi Desktop/WebUI :25808\n(Bundled 38-File Plugin · 14 Patches)"]
+    CLIPROXY["CloudCLI Proxy :3001\n(127.0.0.1 Default; Opt-in LAN/QR)"]
+    MCP["Local MCP Server :18765\nPrivacy Shield · 43 Allowlisted Tools"]
+    SOCKS["Ephemeral SOCKS5 Browser\n(Fail-Closed Chrome/Edge)"]
+    LOCAL[("Local Projects, Media & Archives\n~/.claudebridge · _extra_dirs")]
     EXE <--> WB
     WB <--> AION
     WB <--> CLIPROXY
@@ -56,8 +62,8 @@ flowchart LR
 
   subgraph VPS["Remote Linux VPS (Compute & Egress)"]
     NS["5-Layer Isolated NetNS aion_ns\n(cBPF + TUN · Zero-Log Caddy mTLS)"]
-    CCLI["Per-User CloudCLI :3101..3115\n(External AGPL-3.0 process)"]
-    TMUX["tmux + Claude Code\n(incl. Media Guide Sync)"]
+    CCLI["Per-User CloudCLI :3101..3115\n(External AGPL-3.0 Process)"]
+    TMUX["tmux + Claude Code\n(Cloud Lead · Media Guide Sync)"]
     EG(("VPS Egress\nOAuth Quota · claude.ai"))
     CCLI --> TMUX
     TMUX --> EG
@@ -73,31 +79,44 @@ flowchart LR
 
 </details>
 
-### Modular Architecture
+### Modular Repository Structure
 
-- **ClaudeBridge Core (`server/`, `mcp-server/`, `scripts/`)**: multi-VPS SSH workbench, setup wizard, Privacy Shield, ACP stdio bridge, **43 MCP tools** (`takt-local-tools` primary, legacy macOS `mac-industrial` compatibility), unlimited incremental VPS chat sync & 3-gate cold archival (`vps-chats-sync`), and a clean default data directory `~/.claudebridge/` (legacy `~/.takt-ai/` preserved automatically if present).
-- **Bundled AionUi Plugin & Patches (`plugins/aionui-bridge-plugin/`, mirrored from [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin))**: repo checkouts, GitHub Download ZIP, and Release portable ZIPs all ship with the complete AionUi plugin and patches out of the box (14 UI/media patches, team roles & native fast guard, live SSE activity hub, 4-pool model routing, DB slimmer, side-question interject, and 5G mTLS remote access). Toggle, update, or uninstall from `/modules` (maintainers sync updates via `npm run sync:plugin`); ClaudeBridge still runs 100% standalone when disabled.
-- **Optional `integrations/` Directory**: isolates `integrations/cloudcli/` and `integrations/collab/`; `integrations/friday/` is shielded by default and only enabled when `CLAUDEBRIDGE_ENABLE_FRIDAY=1` is set.
+- **ClaudeBridge Core (`server/`, `mcp-server/`, `scripts/`)**: multi-VPS SSH workbench, setup wizard, Privacy Shield, ACP stdio stealth bridge (with billing-rollup stripping to prevent false `99%` context alerts), **43 MCP tools** (`takt-local-tools`, legacy `mac-industrial` compat), unlimited chunked `vps-chats-sync` & 3-gate cold archival, immutable `npm run deploy:local` staging, and `~/.claudebridge/` default data dir (`~/.takt-ai/` preserved seamlessly).
+- **Bundled AionUi Plugin & Patches (`plugins/aionui-bridge-plugin/`, mirrored from [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin))**: repo checkouts, Download ZIP, and portable ZIP releases all include the full 38-file plugin out of the box (toggle, update, or restore in `/modules`; sync via `npm run sync:plugin`). Core stays 100% runnable standalone when disabled.
+- **Optional `integrations/`**: isolates `integrations/cloudcli/` and `integrations/collab/`; `integrations/friday/` is shielded by default behind `CLAUDEBRIDGE_ENABLE_FRIDAY=1`.
+
+---
+
+## Real-World Benchmarks & Highlights
+
+| Area | Measured Result | What It Solves |
+|:--|:--|:--|
+| **Native Windows Fast Guard** | **`57.1 ms`** secondary invoke *(vs `87.4 ms` Python, **-35%**)* | Zero-dep `csc.exe`-compiled `team-roles-guard.exe`, fail-closed Python fallback for sensitive paths |
+| **SQLite Incremental Watermarks** | Efficiency **`0.21 ms`** *(was `2,829.9 ms`)*; sidebar **`0.37 ms`** | Benchmarked on a 273.9 MB real AionUi SQLite DB using `rowid` incremental cursors |
+| **Accurate Context & Leader Safety** | Strips multi-step `result.usage` billing rollups | Ends false `99% / 1.35M` context readings and `HTTP 422` leader auto-compact loops |
+| **Zero-Downtime Local Releases** | `npm run deploy:local` → immutable `releases/<tag>/` | Develop, test, and stage new builds without ever interrupting the running desktop copy |
 
 ---
 
 ## Visual Tour
 
+> All screenshots below show the **latest real UI rendered with fully sanitized demo data** (`StarfieldDemo`, `203.*.*.42`, `demo***@example.com`).
+
 <table>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-home-v11.png" alt="Overview Dashboard & Multi-Client Switcher" width="100%" />
-      <br/><b>Overview Dashboard</b>: Masked VPS status, live 5h/7d OAuth quota, extension client status (AionUi ready), VPS disk cleanup, and workspace summary on one screen (Friday is hidden and shielded by default behind <code>CLAUDEBRIDGE_ENABLE_FRIDAY=1</code>).
+      <img src="docs/assets/screen-home-v12.png" alt="Overview Dashboard (AionUi 14/14 Ready & 43 Tools)" width="100%" />
+      <br/><b>Overview Dashboard</b>: AionUi <code>14/14</code> patches ready, masked VPS status, live 5h/7d quota, VPS disk guard, and <code>43</code> Privacy Shield MCP tools on one screen.
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-modules-v11.png" alt="Modules Hub & Customizable 14-Feature AionUi Patch" width="100%" />
-      <br/><b>Modules Hub · 14-Feature AionUi Patch</b>: Toggle inline video + speed menu, gallery/table lightbox, copy/download, universal paste, localized context menu, composer prefs, path & quit-relaunch fixes, compact team tabs, sidebar folders/search, agent auto-reconnect, quota & role widgets, and subagent efficiency viz, plus logon auto-heal.
+      <img src="docs/assets/screen-modules-v12.png" alt="Modules Hub & 14 Grouped AionUi Patches" width="100%" />
+      <br/><b>Modules Hub · 14 Grouped AionUi Patches</b>: Organized into Fixes & UX, Media & UI, and Widgets with one-click presets and logon auto-heal.
     </td>
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-remote-v11.png" alt="5-Layer Isolated 5G Mobile mTLS Access" width="100%" />
-      <br/><b>5G Mobile Remote (5-Layer mTLS)</b>: Zero-hardcoded one-click deploy to any VPS, download modern & legacy <code>.p12</code> bundles, rotate/revoke client CAs, and run an automated leak audit.
+      <img src="docs/assets/screen-remote-v12.png" alt="5-Layer Isolated 5G Mobile mTLS Access" width="100%" />
+      <br/><b>5G Mobile Remote (5-Layer mTLS)</b>: One-click deploy to any VPS, download modern & legacy <code>.p12</code> bundles, rotate client CAs, and run automated leak audits.
     </td>
     <td width="50%">
       <img src="docs/assets/screen-settings-v11.png" alt="Directories & Settings" width="100%" />
@@ -106,12 +125,12 @@ flowchart LR
   </tr>
   <tr>
     <td width="50%">
-      <img src="docs/assets/screen-bridge-v11.png" alt="Local Bridge" width="100%" />
-      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield and allowlisted <b>Godot / Blender / custom CLI</b> tools — zero arbitrary host shell.
+      <img src="docs/assets/screen-bridge-v11.png" alt="Local Bridge (Scheme A)" width="100%" />
+      <br/><b>Local Bridge (Scheme A)</b>: Reverse MCP over <code>ssh -R :18765</code> with Privacy Shield and allowlisted <b>Godot / Blender / custom CLI</b> tools — zero host shell.
     </td>
     <td width="50%">
-      <img src="docs/assets/screen-updates-v11.png" alt="Updates & Auto-Upgrade" width="100%" />
-      <br/><b>Updates & Rule Sync</b>: GitHub Releases SHA-256 self-update alongside VPS Claude / CloudCLI upgrades and upstream rule sync.
+      <img src="docs/assets/screen-updates-v12.png" alt="Updates & Rule Sync" width="100%" />
+      <br/><b>Updates & Rule Sync</b>: GitHub Releases SHA-256 self-update alongside VPS Claude / CloudCLI, bundled <code>aionui-bridge-plugin</code>, and upstream rule sync.
     </td>
   </tr>
 </table>
@@ -121,54 +140,59 @@ flowchart LR
 ## 3-Step Quick Start
 
 <div align="center">
-  <img src="docs/assets/workflow-3steps-v11.png" alt="3-Step Quick Start Workflow" width="100%" />
+  <img src="docs/assets/workflow-3steps-v12.png" alt="3-Step Quick Start Workflow" width="100%" />
 </div>
 
-### Option A: Ready-to-Run Portable ZIP (Recommended — Zero Preinstall)
+### Option A: Ready-to-Run Portable ZIP *(Recommended — Zero Preinstall)*
 
 1. Download **`ClaudeBridge-win-x64-v*.zip`** from **[GitHub Releases](https://github.com/tianmenglele/ClaudeBridge/releases/latest)** and extract it anywhere.
-2. Double-click **`ClaudeBridge.exe`** inside the folder (bundles a portable `Node.js` runtime and production dependencies; preserves any existing `~/.claudebridge` or `~/.takt-ai` configuration).
-3. **Automatic Update Push**: Background polling checks GitHub every 30 minutes and notifies you via system tray balloon & home banner — go to **Updates** → **Update & restart now** for SHA-256 verified hot replacement.
+2. Double-click **`ClaudeBridge.exe`** (bundles portable `Node.js`, production dependencies, and the complete 38-file AionUi plugin; preserves any existing `~/.claudebridge` or `~/.takt-ai` config).
+3. **Auto Update Push**: Checks GitHub every 30 minutes and notifies via tray balloon; upgrade in one click with SHA-256 verification.
 
-### Option B: Build from Source (Windows)
+### Option B: Build from Source *(Windows)*
 
 ```powershell
 git clone https://github.com/tianmenglele/ClaudeBridge.git
 cd ClaudeBridge
 npm install
-npm run build:win     # Publishes single-file ClaudeBridge.exe to root & winapp/publish
-# Or run `npm run pack:win` to create a portable ZIP in dist\
+npm run build:win     # Publishes single-file ClaudeBridge.exe
+npm run pack:win      # Builds portable ZIP with bundled Node.js & full AionUi plugin
+# Omit plugin if desired: powershell -File scripts/pack-release.ps1 -ExcludeAionUiPlugin
 ```
 
-Double-click **`ClaudeBridge.exe`** at the repository root, finish the 3-step Setup Wizard, click **Launch workbench** to open `127.0.0.1:3001`, toggle **`EN / 中`** anytime, and minimize to the system tray to keep tunnels alive.
-
-### Option C: Headless CLI Services (Windows / macOS / Linux)
+### Option C: Immutable Local Release Staging *(Windows)*
 
 ```powershell
-# Windows PowerShell
+npm run deploy:local  # Stages immutable releases/<tag>/ without interrupting the running copy
+```
+
+### Option D: Headless CLI *(Windows / macOS / Linux)*
+
+```powershell
 npm install
-npm run start:win     # Open http://127.0.0.1:3080/
-npm run stop:win      # Stop local daemons cleanly (remote tmux stays alive)
+npm run start:win     # http://127.0.0.1:3080/
+npm run stop:win
 ```
 
 ```bash
-# macOS / Linux
 npm install
-bash scripts/start.sh # Open http://127.0.0.1:3080/
+bash scripts/start.sh # http://127.0.0.1:3080/
 ```
 
 ---
 
-## Advanced: Modular AionUi Patch & 5G mTLS Mobile Access
+## Built-in AionUi Patches & 5G mTLS Mobile Access
 
-If you also use **AionUi**, these local enhancements and zero-leak mobile remote tools are packaged in the optional [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) — install, update, toggle, or uninstall it in one click from `/modules` (or run it standalone):
+All AionUi enhancements are **bundled by default** under `plugins/aionui-bridge-plugin/` (also published separately as [`aionui-bridge-plugin`](https://github.com/tianmenglele/aionui-bridge-plugin) for local-only AionUi users):
 
-1. **Customizable 14-Feature AionUi Patch (Home → *Customize patch…* or `/modules`)**:
-   - Grouped into *Fixes & UX*, *Media & UI*, and *Widgets*, independently toggle: **inline video/audio playback + Bilibili-style vertical speed menu (`0.5x–2.0x`)**, **gallery/table typography & lightbox**, **one-click image copy & download**, **universal image/file paste & drag-drop**, **native Chinese/localized context menu**, **composer send shortcut & follow-up mode**, **live multi-AI quota widget**, **Windows path compatibility fix**, **fast quit/relaunch race fix**, **compact team icon tabs**, **sidebar project folders, pinned list & full-text search**, **official Agents connect/disconnect & rate-limit auto-reconnect**, **AI team roles & protected-rules panel**, and **subagent badge, conversation size & one-click context clear**.
-   - **4-Layer Update Resilience**: save custom toggles with optional Windows logon auto-heal (`AionUi-Patch-Guard`), 10s watchdog polling, cross-version ESM/CJS fallback, and pre-update dirty-patch protection (or uncheck all to restore vanilla AionUi).
-2. **5G Mobile Remote Access (`Modules → Mobile 5G remote`)**:
-   - Click **Deploy to VPS** to automatically provision a restricted tunnel user, isolated network namespace (`aion_ns` + cBPF/TUN bridge), host top-priority `DROP` firewall guard, unprivileged Caddy (`0` access logs + automatic Let's Encrypt HTTPS via generated `sslip.io` or custom domain + strict mTLS), and dual `.p12` client bundles (`modern` for iOS 15+/Android 11+, `legacy` with PBE-SHA1-3DES for older Android devices).
-   - Download `.p12` bundles, copy import passwords, rotate/revoke client CAs in one click, and run an automated leak audit right from the UI.
+1. **14 Toggleable Patches (`/modules → AionUi patch`)**:
+   - **Fixes & UX (5)**: universal image/file paste & drag-drop + image-only send, localized context menu, send shortcut & follow-up mode, Windows path compat, fast quit/relaunch race fix.
+   - **Media & UI (7)**: inline video/audio player (`0.5x–2.0x` vertical speed menu), gallery/table styling & lightbox, one-click image copy/download, compact team icon tabs, sidebar project folders/pinned list & `Ctrl+K` full-text search, official Agents connect/disconnect & rate-limit auto-reconnect, live subagent/task progress.
+   - **Widgets (2)**: live multi-AI quota widget, configurable team roles & protected-rules modal.
+   - **4-Layer Auto-Heal**: fingerprint detection, ESM/CJS fallback, 10s watchdog polling, and logon task `AionUi-Patch-Guard` (with one-click restore to vanilla).
+2. **5G Mobile Remote Access (`/modules → Mobile 5G remote`)**:
+   - One-click deploy to any Linux VPS: restricted `aiontunnel` user, isolated `aion_ns` (cBPF/TUN), host `DROP` firewall guard, zero-log Caddy automatic HTTPS + strict mTLS.
+   - Per-user dual `.p12` bundles (`modern` for iOS 15+/Android 11+, `legacy` for older Android), one-click download, password copy, CA rotation, and automated leak audit.
 
 ---
 
@@ -176,34 +200,28 @@ If you also use **AionUi**, these local enhancements and zero-leak mobile remote
 
 | Pillar | What It Solves | How It Works |
 |---|---|---|
-| **Modular Client Hub (`/modules`)** | Run or combine clients on demand | Manage native SSH terminal, one-click install/update/toggle/uninstall for optional `aionui-bridge-plugin`, and optional `integrations/cloudcli` & `integrations/collab` (`integrations/friday` is shielded by default behind `CLAUDEBRIDGE_ENABLE_FRIDAY=1`); disabled modules never auto-start |
-| **Customizable AionUi Patch & Guard** | Keep media, paste & UX across updates | 14 independent feature toggles injected into `app.asar`, backed by logon auto-heal, watchdog polling, cross-version fallback & one-click restore |
-| **5-Layer Isolated 5G Mobile mTLS** | VPN-free mobile access with zero leaks | Isolated `aion_ns` + cBPF/TUN + host `DROP` + zero-log Caddy mTLS + Unix Socket SSH tunnel + per-user dual `.p12` issuance & rotation |
-| **Local Rich Media & Guide Sync** | Smooth video/image streaming in chat | HTTP Range `206` streaming over `/api/__cb/local-media` plus one-click VPS `CLAUDE.md` media guidance sync |
-| **Privacy Shield** | Keep paths, chats & hostnames off VPS | `mcp-server/privacy-shield.js` virtualizes authorized folders to `/workspace`, `/extra/<alias>`, and `/chats`, masks drives/usernames, and blocks `.ssh` traversal |
-| **Scheme A MCP Bridge** | Safe remote access to local engines | Reverse `ssh -R 18765` + Bearer token (`0600`) exposes **43 MCP tools** (`takt-local-tools`, legacy `mac-industrial` compat) for file ops, **Godot**, **Blender**, and allowlisted binaries while keeping host shell disabled |
-| **Incremental Chat Sync & Archival** | Keep full histories locally without truncating | `vps-chats-sync` streams 64 MB chunks with independent offset tracking (compatible with `chats-jsonl-slim`) and 3-gate verified cold archival off the VPS |
-| **Live Quota Overlay** | Track limits right inside CloudCLI | Injects `claudebridge-quota.js` onto `:3001`, queries Anthropic OAuth via VPS egress only (60s cache), and adds a Codex-style model + reasoning-effort picker |
-| **VPS Disk Guard & Liveness** | Stop small VPS disks from filling up | One-click cleanup of old Claude CLI builds/npm/journal/apt caches, plus manual `journald`, `logrotate`, and `swap / earlyoom` guards |
-| **Fail-Closed Reset Browser** | Isolated access to `claude.ai/settings/usage` | Spawns a dedicated Chrome/Edge instance routed strictly over ephemeral VPS SOCKS5 (`MAP * ~NOTFOUND`), loopback-only (`403` for LAN clients) |
-| **Migration-Free Compatibility** | Zero-effort upgrades from TAKT setups | Uses `~/.claudebridge` by default while automatically detecting and preserving `~/.takt-ai` and `TAKT_*` environment variables |
+| **Modular Client Hub (`/modules`)** | Combine clients on demand | Manage native SSH terminal, **bundled** `aionui-bridge-plugin`, and optional `integrations/cloudcli` & `integrations/collab` (`integrations/friday` shielded) |
+| **AionUi 14-Patch & Guard** | Keep UX upgrades across updates | Conditional `app.asar` injection with 4-layer auto-heal and one-click restore |
+| **5-Layer Isolated 5G mTLS** | VPN-free mobile access, zero leaks | `aion_ns` + cBPF/TUN + host `DROP` + zero-log Caddy mTLS + dual `.p12` issuance |
+| **Privacy Shield** | Keep paths & fingerprints off VPS | Virtualizes folders to `/workspace`, `/extra/<alias>`, and `/chats`; blocks `.ssh` |
+| **Scheme A MCP Bridge** | Safe access to local engines | `ssh -R 18765` + Bearer token (`0600`) exposes **43 MCP tools** (Godot / Blender / search) without host shell |
+| **Incremental Chat Sync** | Preserve long histories locally | 64 MB chunked `vps-chats-sync` (compat with `chats-jsonl-slim`) + 3-gate cold archival |
+| **Live Quota & Disk Guard** | Track usage & protect small disks | `:3001` quota overlay (60s cache) + one-click cache cleanup & `journald / swap / earlyoom` |
+| **Fail-Closed Reset Browser** | Isolated `claude.ai` access | Dedicated browser strictly over VPS SOCKS5 (`MAP * ~NOTFOUND`), loopback-only |
 
 ---
 
 ## Acknowledgments & Inspirations
 
-**ClaudeBridge (云桥台)** stands on the shoulders of the open-source projects and engineering ideas below. We are deeply grateful to their authors and strictly honor every upstream license boundary:
-
-| Project / Inspiration | License | What We Learned & Adopted | License Boundary & Implementation |
+| Project / Source | License | Adopted Ideas | License Boundary |
 |---|---|---|---|
-| **[TAKT-UI-CC](https://github.com/willwill85/TAKT-UI-CC)** | MIT | Upstream multi-machine Claude Code workbench foundation, SSH wizard, and host-key verification flow | Extended under MIT with the Windows native shell, Privacy Shield, and GitHub auto-updater |
-| **[CloudCLI / claudecodeui](https://github.com/siteboon/claudecodeui)** | AGPL-3.0 | Streamlined web workbench UX, single clear next step onboarding, and opt-in tool discipline | **Strict AGPL isolation: zero source bundled or copied.** Connected only as an external standalone process via `ssh -L` tunnel with a lightweight client overlay |
-| **[Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian)** | GPL-3.0 | Local / VM / VPS route separation, memory budgeting, `swap` / `earlyoom` liveness practices, and never auto-executing C-tier firewall rules | **Strict GPL isolation: zero scripts or skills copied.** Practices re-implemented cleanly in original MIT code |
-| **[safe-code](https://github.com/Muchuaner/safe-code)** | MIT | One-click VPS locale/timezone helpers, loopback-only `noVNC` access, and clean tunnel tooling ideas | Independently implemented in `env-safecode.js` alongside local directory routing |
-| **OpenAI Codex Picker UX** | Design reference | Compact combined model & reasoning-effort (`effort`) switcher ergonomics | Clean custom frontend implementation driving Claude `--model` and `--effort` |
-| **FAswitch Concepts** | Closed source | Read-only awareness of local proxy settings and network egress consistency | Inspired read-only diagnostics in Environment Monitor & Network Rescue only |
+| **[TAKT-UI-CC](https://github.com/willwill85/TAKT-UI-CC)** | MIT | Upstream multi-machine workbench, SSH wizard, and host-key checks | Extended under MIT with Windows shell, Privacy Shield & updater |
+| **[CloudCLI / claudecodeui](https://github.com/siteboon/claudecodeui)** | AGPL-3.0 | Streamlined web workbench UX & single-step onboarding | **Strict AGPL isolation: zero source bundled**, external `ssh -L` process only |
+| **[Claude-Guardian](https://github.com/DUNHKpcc/Claude-Guardian)** | GPL-3.0 | Local/VM/VPS split, memory budgeting, `swap/earlyoom` practices | **Strict GPL isolation: zero scripts copied**, re-implemented in MIT code |
+| **[safe-code](https://github.com/Muchuaner/safe-code)** | MIT | VPS locale/timezone setup & loopback `noVNC` patterns | Independently implemented in `env-safecode.js` |
+| **OpenAI Codex Picker UX** | Design ref | Compact model + reasoning-effort switcher ergonomics | Custom frontend implementation |
 
-Thanks as well to the foundational libraries powering this project: **[AionUi](https://github.com/iOfficeAI/AionUi)** (Apache-2.0 · multi-AI desktop client via ACP Stealth Bridge), **[Caddy](https://github.com/caddyserver/caddy)** (Apache-2.0), **[xterm.js](https://github.com/xtermjs/xterm.js)** (MIT), **[node-pty](https://github.com/microsoft/node-pty)** (MIT), **[ssh2](https://github.com/mscdex/ssh2)** (MIT), **[ws](https://github.com/websockets/ws)** (MIT), **[SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)** (MIT), **[tmux](https://github.com/tmux/tmux)** (ISC), **[Syncthing](https://syncthing.net)** (MPL-2.0), and **Microsoft Edge WebView2**. Full notices live in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Thanks also to **[AionUi](https://github.com/iOfficeAI/AionUi)** (Apache-2.0), **[Caddy](https://github.com/caddyserver/caddy)** (Apache-2.0), **[xterm.js](https://github.com/xtermjs/xterm.js)** (MIT), **[node-pty](https://github.com/microsoft/node-pty)** (MIT), **[ssh2](https://github.com/mscdex/ssh2)** (MIT), **[ws](https://github.com/websockets/ws)** (MIT), **[tmux](https://github.com/tmux/tmux)** (ISC), **[Syncthing](https://syncthing.net)** (MPL-2.0), and **Microsoft Edge WebView2**. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -211,9 +229,11 @@ Thanks as well to the foundational libraries powering this project: **[AionUi](h
 
 | Command | Purpose |
 |---|---|
-| `npm run lint` / `npm run check` | Run ESLint and syntax validation across JS & shell scripts |
-| `npm run test:core` | Run standalone core unit test suites (without `aionui-bridge-plugin`) |
-| `npm run test:win-all` | Run core + plugin integration automated test suites (wizard/security/CSP/SFTP/auto-updater) |
-| `npm run test:selfcheck` | Run isolated full-page dashboard & API self-check (`work/ui-dashboard-selfcheck.js`) |
-| `npm run build:win` / `npm run pack:win` | Publish `ClaudeBridge.exe` or build zero-preinstall portable ZIP archive |
+| `npm run lint` / `npm run check` | Run ESLint and recursive syntax validation (181 JS files) |
+| `npm run sync:plugin` | Mirror clean runtime files from sibling `aionui-bridge-plugin` into `plugins/aionui-bridge-plugin/` |
+| `npm run test:core` | Run standalone core unit tests (without plugin) |
+| `npm run test:win-all` | Run core + full AionUi integration automated tests |
+| `npm run test:selfcheck` | Run isolated full-page dashboard & API self-check |
+| `npm run deploy:local` | Stage immutable local release without interrupting the running app |
+| `npm run build:win` / `npm run pack:win` | Publish `ClaudeBridge.exe` or build portable ZIP with bundled plugin |
 | `npm run doctor:win` | Diagnose local Node runtime, SSH host keys, tunnels, and node health |

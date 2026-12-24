@@ -15,6 +15,7 @@ const DEST_DIR = path.join(HOST_ROOT, 'plugins', 'aionui-bridge-plugin');
 const SKIP_DIRS = new Set([
   '.git',
   '.github',
+  'docs',
   'node_modules',
   'tests',
   'work',

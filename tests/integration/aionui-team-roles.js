@@ -4764,6 +4764,48 @@ for node in ast.walk(tree):
     assert.equal(resNoBackend.state, 'error');
     assert.equal(tabSandbox.getMemberStateMeta(resNoBackend.state, resNoBackend.stateLabel, false).label, '异常');
 
+    // 3b. 非当前标签页：后端 thinking / sidebar working 不得被原生残留 done 覆盖
+    const resInactiveThinking = tabSandbox.resolveMemberTabLiveState(
+      { state: 'thinking', stateLabel: '思考中', detail: '分析中' },
+      '',
+      'done',
+      false,
+      false,
+      false,
+    );
+    assert.equal(resInactiveThinking.state, 'thinking');
+    assert.equal(resInactiveThinking.stateLabel, '思考中');
+    const resInactiveSbWorking = tabSandbox.resolveMemberTabLiveState(
+      { state: 'done', stateLabel: '已完成', detail: '空闲待命' },
+      'working',
+      'done',
+      false,
+      false,
+      false,
+    );
+    assert.equal(resInactiveSbWorking.state, 'working');
+
+    // 3c. 1A 非故障提示折叠：CSS/交互标记 + buildInfoFoldNotice VM 行为 + 侧栏防 spinner 覆盖 + 自动压缩防报错/去重「保留：」
+    assert.ok(trUiSrc.includes('[data-cb-err-info-folded="1"]'), 'missing folded info card CSS marker');
+    assert.ok(trUiSrc.includes('.cb-err-rec-bar.is-folded'), 'missing compact folded bar CSS marker');
+    assert.ok(trUiSrc.includes('data-cb-err-fold-toggle'), 'missing fold toggle button marker');
+    assert.ok(!trUiSrc.includes('if (hasSpinner && tabAct === 0) tabAct = 1;'), 'active team sidebar badge must follow top tabs instead of wakeup spinner');
+    assert.ok(trUiSrc.includes("baseKeep.replace(/^保留[：:]\\s*/, '')"), 'runSlashCompactFlow must strip duplicate 保留： prefix');
+    assert.ok(trUiSrc.includes("d.phase === 'error' || d.lastError"), 'evaluateAutoCompact must skip error/rate-limited sessions');
+    const fnInfoFold = trUiSrc.match(/function buildInfoFoldNotice\([\s\S]*?\n  \}/);
+    assert.ok(fnInfoFold, 'missing buildInfoFoldNotice helper');
+    const foldSandbox = {};
+    vm.runInNewContext(fnInfoFold[0], foldSandbox);
+    const bgActive = foldSandbox.buildInfoFoldNotice({ kind: 'bg_wait_interrupted', isInfo: true }, true, true);
+    assert.equal(bgActive.tag, '非故障提示');
+    assert.ok(bgActive.text.includes('新指令已继续执行'));
+    const bgIdle = foldSandbox.buildInfoFoldNotice({ kind: 'bg_wait_interrupted', isInfo: true }, true, false);
+    assert.equal(bgIdle.tag, '非故障提示');
+    assert.ok(bgIdle.text.includes('非上游故障'));
+    const cancelIdle = foldSandbox.buildInfoFoldNotice({ kind: 'user_cancelled', isInfo: true }, true, false);
+    assert.equal(cancelIdle.tag, '已手动停止');
+    assert.ok(cancelIdle.text.includes('断点续跑'));
+
     // 4. getMemberStateMeta 防串台：冲突标签回退，合法细粒度标签保留
     const metaConflictErr = tabSandbox.getMemberStateMeta('error', '待命', false);
     assert.equal(metaConflictErr.label, '异常');
